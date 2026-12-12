@@ -543,6 +543,7 @@
       align-items: center;
       justify-content: center;
       line-height: 1.2;
+      white-space: nowrap;
       flex-shrink: 0;
     }
 
@@ -1115,7 +1116,7 @@
             <span id="quickTargetVal">70%</span>
             <input type="range" id="quickTargetSlider" min="10" max="100" step="5" value="70" />
           </div>
-          <button class="auto-chip" id="quickAutoRefill" type="button" style="display:none;">Auto-doładuj: OFF</button>
+          <button class="auto-chip" id="quickAutoRefill" type="button" style="display:none;">Auto-test: OFF</button>
         </div>
 
         <div class="tools-strip" id="toolsStrip">
@@ -1135,7 +1136,7 @@
             <span class="drop-sub" id="dropBtnSub">2.2/s</span>
           </button>
           <button class="trial-btn" id="btnTrialBall" type="button">
-            <span>PRÓBNA</span>
+            <span id="trialBtnMain">TEST 0.35×</span>
             <span id="trialBtnSub">12.0s</span>
           </button>
         </div>
@@ -1208,7 +1209,7 @@
 
           <div id="subAchPane" class="list-col" style="display:none;">
             <div class="section-head">
-              <span>Osiągnięcia (+4% ballValue / kafel)</span>
+              <span>Osiągnięcia (+4% wartości / kafel)</span>
               <span class="c-stage" id="achSummaryLabel">0 / 30 (+0%)</span>
             </div>
             <div class="ach-detail-bar" id="achDetailBar">Dotknij kafelka, aby zobaczyć warunek i nagrodę rzędu.</div>
@@ -1270,6 +1271,7 @@
         <div class="modal-card">
           <h2 class="modal-title">Elementy stołu</h2>
           <div class="legend-list" id="legendList"></div>
+          <p class="modal-sub" style="text-align:left; margin-top:2px;">Darmowa kulka testowa daje 35% monet, ale podtrzymuje combo i ładuje event; nie zwraca kulek do magazynu.</p>
           <div class="section-head" style="margin-top:4px;">
             <span>Receptury toru (Przeskok)</span>
           </div>
@@ -1388,23 +1390,23 @@
       // DANE: LEGENDA ELEMENTÓW STOŁU
       // =========================================================================
       const LEGEND_ITEMS = [
-        { name: "Kołek (neutralny)", desc: "Bazowe odbicie, mikro-ładunek ballValue" },
+        { name: "Kołek (neutralny)", desc: "Bazowe odbicie, mały bonus do wartości" },
         { name: "Bąbelek (pomaga)", desc: "Pęka: daje monety lub ładunek" },
-        { name: "Zderzak (pomaga + ryzyko)", desc: "Podbija ballValue, wybija w boki" },
+        { name: "Zderzak (pomaga + ryzyko)", desc: "Podbija wartość kulki, wybija w boki" },
         { name: "Bramka (utrudnia)", desc: "Przepuszcza pionowo, inaczej zrzuca bok" },
         { name: "Wirnik (miesza)", desc: "Zmienia tor, każde muśnięcie mnoży" },
         { name: "Kieszeń (opóźnia + kumuluje)", desc: "Zbiera 3 kulki, wypluwa z premią" },
         { id: "portal", name: "Portal (pomaga + ryzyko)", desc: "Cofa wyżej, losuje kąt wyjścia" },
-        { id: "zone",   name: "Strefa przegrzania (utrudnia + płaci)", desc: "Pompuje ballValue, rozrzuca ku krawędziom" }
+        { id: "zone",   name: "Strefa przegrzania (utrudnia + płaci)", desc: "Pompuje wartość, rozrzuca na boki" }
       ];
 
       // =========================================================================
       // DANE: 3 RECEPTURY TORU (PRZESKOK)
       // =========================================================================
       const RECIPES = [
-        { id: 0, name: "Odbicie Mocy",    seq: "Zderzak → Wirnik → ŚR",     desc: "+1 ładunek zdarzenia i skok ballValue" },
-        { id: 1, name: "Przepływ Bramki", seq: "Bąbelek → Bramka → Zderzak", desc: "+1 ładunek zdarzenia i skok ballValue" },
-        { id: 2, name: "Skok Próżni",     seq: "Portal → Strefa → ŚR",       desc: "+1 ładunek zdarzenia i skok ballValue" }
+        { id: 0, name: "Odbicie Mocy",    seq: "Zderzak → Wirnik → ŚR",     desc: "+1 ładunek zdarzenia i skok wartości kulki" },
+        { id: 1, name: "Przepływ Bramki", seq: "Bąbelek → Bramka → Zderzak", desc: "+1 ładunek zdarzenia i skok wartości kulki" },
+        { id: 2, name: "Skok Próżni",     seq: "Portal → Strefa → ŚR",       desc: "+1 ładunek zdarzenia i skok wartości kulki" }
       ];
 
       // =========================================================================
@@ -1432,10 +1434,22 @@
       // DANE: 4 MODYFIKATORY STOŁU (LOKACJA -> STÓŁ)
       // =========================================================================
       const TABLE_MODIFIERS = [
-        { id: "gate",     name: "Brama",    icon: "⛩️", baseCost: 22, sub: (l) => `+${l + 1} bąbelki nagród` },
-        { id: "workshop", name: "Warsztat", icon: "🔧", baseCost: 28, sub: (l) => `+${l * 30}% ballValue zderzaków` },
-        { id: "vault",    name: "Skarbiec", icon: "🏦", baseCost: 36, sub: (l) => `+${l * 28}% środka` },
-        { id: "tower",    name: "Wieża",    icon: "🗼", baseCost: 44, sub: (l) => `+${l * 25}% ładowania` }
+        {
+          id: "gate", name: "Brama", icon: "⛩️", baseCost: 22,
+          sub: (l, max) => l === 0 ? "+1 bąbelek nagród" : (l < max ? `+${l} → +${l + 1} bąbelki nagród` : `+${l} bąbelki nagród`)
+        },
+        {
+          id: "workshop", name: "Warsztat", icon: "🔧", baseCost: 28,
+          sub: (l, max) => l === 0 ? "+30% wartości zderzaków" : (l < max ? `+${l * 30}% → +${(l + 1) * 30}% wartości zderzaków` : `+${l * 30}% wartości zderzaków`)
+        },
+        {
+          id: "vault", name: "Skarbiec", icon: "🏦", baseCost: 36,
+          sub: (l, max) => l === 0 ? "+28% wypłaty ze środka" : (l < max ? `+${l * 28}% → +${(l + 1) * 28}% ze środka` : `+${l * 28}% wypłaty ze środka`)
+        },
+        {
+          id: "tower", name: "Wieża", icon: "🗼", baseCost: 44,
+          sub: (l, max) => l === 0 ? "+2 kulki Skoku (poz. 2: 2× ⚡)" : (l < max ? `+${l * 2} → +${(l + 1) * 2} kulki Skoku${l === 1 ? " (+2× ⚡)" : ""}` : `+${l * 2} kulek Skoku i 2× ⚡`)
+        }
       ];
 
       // =========================================================================
@@ -1450,20 +1464,56 @@
 
       const RESEARCH_TREE = [
         // Fala I
-        { id: "r_chain",        wave: 1, icon: "⛓️", name: "Łańcuch kołków",      max: 10, unlockStage: 2, base: 140,    sub: (l) => `+${(l * 0.04).toFixed(2)} ballValue po 6+ odbiciach` },
-        { id: "r_refund",       wave: 1, icon: "♻️", name: "Oszczędny odrzut",    max: 6,  unlockStage: 2, base: 240,    sub: (l) => `${l * 4}% szansy zwrotu 1 kulki ze środka` },
-        { id: "r_combo",        wave: 1, icon: "⏱️", name: "Pamięć comba",        max: 8,  unlockStage: 4, base: 950,    sub: (l) => `+${(l * 0.9).toFixed(1)}s okna comba` },
-        { id: "r_calib",        wave: 1, icon: "🎯", name: "Kalibracja zderzaka", max: 8,  unlockStage: 4, base: 1300,   sub: (l) => `-${l * 7}% bocznego odrzutu zderzaka` },
-        { id: "r_bubble",       wave: 1, icon: "🫧", name: "Gęstość bąbelków",    max: 6,  unlockStage: 6, base: 6500,   sub: (l) => `${l * 12}% szybszy powrót bąbelków` },
-        { id: "r_startup",      wave: 1, icon: "🏁", name: "Rozruch etapu",       max: 5,  unlockStage: 8, base: 42000,  sub: (l) => `-${l * 8}% kosztu pierwszych 4 modyfikatorów` },
+        {
+          id: "r_chain", wave: 1, icon: "⛓️", name: "Łańcuch kołków", max: 10, unlockStage: 2, base: 140,
+          sub: (l, max) => l === 0 ? "+0.04 wartości po 6+ odbiciach" : (l < max ? `+${(l * 0.04).toFixed(2)} → +${((l + 1) * 0.04).toFixed(2)} po 6+ odb.` : `+${(l * 0.04).toFixed(2)} wartości po 6+ odb.`)
+        },
+        {
+          id: "r_refund", wave: 1, icon: "♻️", name: "Oszczędny odrzut", max: 6, unlockStage: 2, base: 240,
+          sub: (l, max) => l === 0 ? "+4% zwrotu kulki ze środka" : (l < max ? `${l * 4}% → ${(l + 1) * 4}% zwrotu kulki ze środka` : `${l * 4}% zwrotu kulki ze środka`)
+        },
+        {
+          id: "r_combo", wave: 1, icon: "⏱️", name: "Pamięć comba", max: 8, unlockStage: 4, base: 950,
+          sub: (l, max) => l === 0 ? "+0.9s okna comba" : (l < max ? `+${(l * 0.9).toFixed(1)}s → +${((l + 1) * 0.9).toFixed(1)}s okna comba` : `+${(l * 0.9).toFixed(1)}s okna comba`)
+        },
+        {
+          id: "r_calib", wave: 1, icon: "🎯", name: "Kalibracja zderzaka", max: 8, unlockStage: 4, base: 1300,
+          sub: (l, max) => l === 0 ? "-7% bocznego odrzutu zderzaka" : (l < max ? `-${l * 7}% → -${(l + 1) * 7}% odrzutu zderzaka` : `-${l * 7}% bocznego odrzutu zderzaka`)
+        },
+        {
+          id: "r_bubble", wave: 1, icon: "🫧", name: "Gęstość bąbelków", max: 6, unlockStage: 6, base: 6500,
+          sub: (l, max) => l === 0 ? "+12% szybszy powrót bąbelków" : (l < max ? `${l * 12}% → ${(l + 1) * 12}% powrotu bąbelków` : `${l * 12}% szybszy powrót bąbelków`)
+        },
+        {
+          id: "r_startup", wave: 1, icon: "🏁", name: "Rozruch etapu", max: 5, unlockStage: 8, base: 42000,
+          sub: (l, max) => l === 0 ? "-8% kosztu 4 pierwszych ulepszeń" : (l < max ? `-${l * 8}% → -${(l + 1) * 8}% kosztu startowego` : `-${l * 8}% kosztu 4 pierwszych ulepszeń`)
+        },
         // Fala II (po 1. prestiżu)
-        { id: "r_slipstream",   wave: 2, icon: "🌊", name: "Gładkie odbicia",     max: 6,  unlockStage: 1, base: 1800,   sub: (l) => `+${l * 4}% zachowania pędu na kołkach` },
-        { id: "r_echo_combo",   wave: 2, icon: "🔁", name: "Przeniesienie comba", max: 5,  unlockStage: 1, base: 3400,   sub: (l) => `${l * 15}% premii toru przechodzi na następną kulkę` },
-        { id: "r_edge_play",    wave: 2, icon: "⚖️", name: "Gra na krawędzi",     max: 6,  unlockStage: 2, base: 5200,   sub: (l) => `+${l * 12}% ballValue przy puli ≤ 35% maxBalls` },
+        {
+          id: "r_slipstream", wave: 2, icon: "🌊", name: "Gładkie odbicia", max: 6, unlockStage: 1, base: 1800,
+          sub: (l, max) => l === 0 ? "+4% zachowania pędu na kołkach" : (l < max ? `+${l * 4}% → +${(l + 1) * 4}% pędu na kołkach` : `+${l * 4}% zachowania pędu na kołkach`)
+        },
+        {
+          id: "r_echo_combo", wave: 2, icon: "🔁", name: "Przeniesienie comba", max: 5, unlockStage: 1, base: 3400,
+          sub: (l, max) => l === 0 ? "15% premii toru na kolejną kulkę" : (l < max ? `${l * 15}% → ${(l + 1) * 15}% przeniesienia na kulkę` : `${l * 15}% premii toru na kolejną kulkę`)
+        },
+        {
+          id: "r_edge_play", wave: 2, icon: "⚖️", name: "Gra na krawędzi", max: 6, unlockStage: 2, base: 5200,
+          sub: (l, max) => l === 0 ? "+12% wartości przy puli ≤ 35% limitu" : (l < max ? `+${l * 12}% → +${(l + 1) * 12}% przy ≤ 35% limitu` : `+${l * 12}% wartości przy puli ≤ 35% limitu`)
+        },
         // Fala III (po 1. Galaktyce)
-        { id: "r_bumper_spark", wave: 3, icon: "🔋", name: "Ładowanie bąbelków",  max: 5,  unlockStage: 1, base: 15000,  sub: (l) => `Zderzak skraca odnowę pobliskich bąbelków o ${(l * 1.2).toFixed(1)}s` },
-        { id: "r_pocket_aim",   wave: 3, icon: "🧲", name: "Celownik kieszeni",   max: 5,  unlockStage: 1, base: 26000,  sub: (l) => `Kieszenie celują o ${l * 16}% bliżej środka` },
-        { id: "r_arc_reach",    wave: 3, icon: "⚡", name: "Długi łuk",           max: 4,  unlockStage: 2, base: 42000,  sub: (l) => `Kulka Prądowa razi +${l} celów i dalej` },
+        {
+          id: "r_bumper_spark", wave: 3, icon: "🔋", name: "Ładowanie bąbelków", max: 5, unlockStage: 1, base: 15000,
+          sub: (l, max) => l === 0 ? "Zderzak skraca odnowę bąbelków o 1.2s" : (l < max ? `Odnowa bąbelków: -${(l * 1.2).toFixed(1)}s → -${((l + 1) * 1.2).toFixed(1)}s` : `Zderzak skraca odnowę o ${(l * 1.2).toFixed(1)}s`)
+        },
+        {
+          id: "r_pocket_aim", wave: 3, icon: "🧲", name: "Celownik kieszeni", max: 5, unlockStage: 1, base: 26000,
+          sub: (l, max) => l === 0 ? "Kieszenie celują o 16% bliżej środka" : (l < max ? `Celowanie kieszeni: ${l * 16}% → ${(l + 1) * 16}%` : `Kieszenie celują o ${l * 16}% bliżej środka`)
+        },
+        {
+          id: "r_arc_reach", wave: 3, icon: "⚡", name: "Długi łuk", max: 4, unlockStage: 2, base: 42000,
+          sub: (l, max) => l === 0 ? "Kulka Prądowa razi +1 cel i dalej" : (l < max ? `Prądowa razi: +${l} → +${l + 1} celów` : `Kulka Prądowa razi +${l} celów i dalej`)
+        },
         // Fala IV (po 3 Rdzeniach łącznie)
         { id: "r_move_bumper",  wave: 4, icon: "🛠️", name: "Przestaw zderzak",    max: 1,  unlockStage: 1, base: 85000,  sub: () => "Ręcznie przestawia 1 zderzak na bieżący bieg" },
         { id: "r_move_portal",  wave: 4, icon: "🌀", name: "Przestaw portal",     max: 1,  unlockStage: 1, base: 145000, sub: () => "Ręcznie przestawia 1 wejście portalu na bieżący bieg" }
@@ -1475,11 +1525,11 @@
       // 6 obiektów z row: 5 w tablicy ACHIEVEMENTS (automatycznie pojawią się w siatce).
       // =========================================================================
       const ACHIEVEMENT_ROWS = [
-        { row: 0, title: "Rząd 1 · Pierwsze kroki",   minGalaxies: 0, bonusText: "Nagroda rzędu: Impuls ma o 35% krótszy cooldown" },
+        { row: 0, title: "Rząd 1 · Pierwsze kroki",   minGalaxies: 0, bonusText: "Nagroda rzędu: Impuls odnawia się o 35% szybciej" },
         { row: 1, title: "Rząd 2 · Sztuka toru",      minGalaxies: 0, bonusText: "Nagroda rzędu: Zachowujesz 20% Badań Fali I po Prestiżu" },
         { row: 2, title: "Rząd 3 · Pierwsza podróż",  minGalaxies: 1, bonusText: "Nagroda rzędu: Zatrzask mieści 6 kulek zamiast 4" },
-        { row: 3, title: "Rząd 4 · Pękanie zasad",    minGalaxies: 2, bonusText: "Nagroda rzędu: Przeskok daje +75% dodatkowego ballValue" },
-        { row: 4, title: "Rząd 5 · Władca Rdzeni",    minGalaxies: 3, bonusText: "Nagroda rzędu: +10 maxBalls i +15% mocy Reaktora Rdzeni" }
+        { row: 3, title: "Rząd 4 · Pękanie zasad",    minGalaxies: 2, bonusText: "Nagroda rzędu: Przeskok daje +75% dodatkowej wartości kulki" },
+        { row: 4, title: "Rząd 5 · Władca Rdzeni",    minGalaxies: 3, bonusText: "Nagroda rzędu: +10 do limitu kulek i +15% mocy Reaktora" }
       ];
 
       const ACHIEVEMENTS = [
@@ -1521,35 +1571,74 @@
       ];
 
       const REACTOR_MODES = [
-        { id: "speed",   icon: "⚡", name: "Prędkość", desc: (n, mult) => `+${Math.round(n * 10 * mult)}% regen. i +${Math.round(n * 12 * mult)}% limitu strumienia` },
-        { id: "physics", icon: "🧲", name: "Fizyka",   desc: (n, mult) => `+${Math.round(n * 18 * mult)}% ballValue przeszkód i +${(n * 1.5 * mult).toFixed(1)}% warstw` },
-        { id: "auto",    icon: "🤖", name: "Automaty", desc: (n, mult) => `-${Math.min(45, Math.round(n * 10 * mult))}% CD narzędzi i +${Math.round(n * 20 * mult)}% okna comba` }
+        {
+          id: "speed", icon: "⚡", name: "Prędkość",
+          desc: (n, mult, hasFree) => n === 0
+            ? `+1 💠 daje: +${Math.round(10 * mult)}% regen. i +${Math.round(12 * mult)}% strumienia`
+            : `+${Math.round(n * 10 * mult)}%${hasFree ? `→+${Math.round((n + 1) * 10 * mult)}%` : ""} regen., +${Math.round(n * 12 * mult)}%${hasFree ? `→+${Math.round((n + 1) * 12 * mult)}%` : ""} strum.`
+        },
+        {
+          id: "physics", icon: "🧲", name: "Fizyka",
+          desc: (n, mult, hasFree) => n === 0
+            ? `+1 💠 daje: +${Math.round(18 * mult)}% wart. przeszkód i +${(1.5 * mult).toFixed(1)}% warstw`
+            : `+${Math.round(n * 18 * mult)}%${hasFree ? `→+${Math.round((n + 1) * 18 * mult)}%` : ""} wart., +${(n * 1.5 * mult).toFixed(1)}%${hasFree ? `→+${((n + 1) * 1.5 * mult).toFixed(1)}%` : ""} warstw`
+        },
+        {
+          id: "auto", icon: "🤖", name: "Automaty",
+          desc: (n, mult, hasFree) => n === 0
+            ? `+1 💠 daje: -${Math.min(45, Math.round(10 * mult))}% odnow. i +${Math.round(20 * mult)}% comba`
+            : `-${Math.min(45, Math.round(n * 10 * mult))}%${hasFree ? `→-${Math.min(45, Math.round((n + 1) * 10 * mult))}%` : ""} odnow., +${Math.round(n * 20 * mult)}%${hasFree ? `→+${Math.round((n + 1) * 20 * mult)}%` : ""} comba`
+        }
       ];
 
       // =========================================================================
       // DANE: DRZEWKO ISKIER & DRZEWKO RDZENI
       // =========================================================================
       const SPARK_UPGRADES = [
-        { id: "s_maxballs",   icon: "⚪", name: "Magazyn kulek",      max: 12, cost: (l) => Math.round(1 + l * 1.6),     sub: (l) => `+${l * 5} maxBalls` },
-        { id: "s_regen",      icon: "⏳", name: "Szybsza regeneracja",max: 10, cost: (l) => Math.round(2 + l * 1.9),     sub: (l) => `-${Math.min(50, l * 5)}% czasu regen. kulki` },
-        { id: "s_stream",     icon: "💨", name: "Ciśnienie i Pompa",  max: 10, cost: (l) => Math.round(2 + l * 2.1),     sub: (l) => `+${(l * 4.5).toFixed(1)}/s maks. strumienia` },
-        { id: "s_coins",      icon: "🪙", name: "Mnożnik Monet",      max: 15, cost: (l) => Math.round(1 + Math.pow(l, 1.45) * 1.4), sub: (l) => `+${l * 25}% monet` },
+        {
+          id: "s_maxballs", icon: "⚪", name: "Magazyn kulek", max: 12, cost: (l) => Math.round(1 + l * 1.6),
+          sub: (l, max) => l === 0 ? "+5 do limitu kulek" : (l < max ? `+${l * 5} → +${(l + 1) * 5} do limitu kulek` : `+${l * 5} do limitu kulek`)
+        },
+        {
+          id: "s_regen", icon: "⏳", name: "Szybsza regeneracja", max: 10, cost: (l) => Math.round(2 + l * 1.9),
+          sub: (l, max) => l === 0 ? "-5% czasu regeneracji kulki" : (l < max ? `-${l * 5}% → -${(l + 1) * 5}% czasu regen.` : `-${l * 5}% czasu regeneracji kulki`)
+        },
+        {
+          id: "s_stream", icon: "💨", name: "Ciśnienie i Pompa", max: 10, cost: (l) => Math.round(2 + l * 2.1),
+          sub: (l, max) => l === 0 ? "+4.5/s maks. strumienia" : (l < max ? `+${(l * 4.5).toFixed(1)}/s → +${((l + 1) * 4.5).toFixed(1)}/s strumienia` : `+${(l * 4.5).toFixed(1)}/s maks. strumienia`)
+        },
+        {
+          id: "s_coins", icon: "🪙", name: "Mnożnik Monet", max: 15, cost: (l) => Math.round(1 + Math.pow(l, 1.45) * 1.4),
+          sub: (l, max) => l === 0 ? "+25% monet" : (l < max ? `+${l * 25}% → +${(l + 1) * 25}% monet` : `+${l * 25}% monet`)
+        },
         { id: "s_copper",     icon: "🟠", name: "Kulka: Miedziana",   max: 1,  cost: () => 4,                            sub: () => "Przebija bąbelki bez utraty pędu" },
         { id: "s_electric",   icon: "⚡", name: "Kulka: Prądowa",     max: 1,  cost: () => 14,                           sub: () => "Łuk do 2 kołków/bąbelków ze zderzaka" },
-        { id: "s_tier_luck",  icon: "🎲", name: "Katalizator Warstw", max: 10, cost: (l) => Math.round(3 + l * 2.6),     sub: (l) => `+${l * 4}% szansy wyższej warstwy` },
+        {
+          id: "s_tier_luck", icon: "🎲", name: "Katalizator Warstw", max: 10, cost: (l) => Math.round(3 + l * 2.6),
+          sub: (l, max) => l === 0 ? "+4% szansy wyższej warstwy" : (l < max ? `+${l * 4}% → +${(l + 1) * 4}% wyższej warstwy` : `+${l * 4}% szansy wyższej warstwy`)
+        },
         { id: "s_auto_stream",icon: "🎛️", name: "Auto-strumień",      max: 1,  cost: () => 18,                           sub: () => "Utrzymuje zrzut z suwakiem Ciśnienia" },
-        { id: "s_auto_refill",icon: "🤖", name: "Auto-próbna/doład.", max: 1,  cost: () => 8,                            sub: () => "Auto wypuszcza kulkę próbną (poza wyzwaniami)" }
+        { id: "s_auto_refill",icon: "🤖", name: "Auto-test (0.35×)",  max: 1,  cost: () => 8,                            sub: () => "Sam wypuszcza kulkę testową (poza wyzwaniami)" }
       ];
 
       const CORE_UPGRADES = [
-        { id: "g_splitter",     icon: "🌿", name: "Kulka: Rozszczepna",  max: 1, cost: () => 1,          sub: () => "Dzieli się na 2 przy pierwszym zderzaku" },
-        { id: "g_singularity",  icon: "🟣", name: "Kulka: Osobliwość",   max: 1, cost: () => 3,          sub: () => "Ściąga kulki i mnoży slot ×2.5" },
-        { id: "g_maxballs",     icon: "📦", name: "Rdzeniowy Magazyn",   max: 6, cost: (l) => 1 + l * 2, sub: (l) => `+${l * 10} maxBalls` },
-        { id: "g_start_portal", icon: "🚀", name: "Startowy Skok Etapu", max: 5, cost: (l) => 2 + l * 2, sub: (l) => `Start prestiżu od Etapu ${1 + l}` },
-        { id: "g_hyper_stream", icon: "🌀", name: "Nadstrumień",         max: 6, cost: (l) => 2 + l * 2, sub: (l) => `+${l * 6}/s limitu strumienia` },
-        { id: "g_auto_upgrader",icon: "🏗️", name: "Auto-ulepszacz",      max: 1, cost: () => 1,          sub: () => "Kupuje najtańszy modyfikator stołu" },
-        { id: "g_auto_stage",   icon: "⏭️", name: "Auto-skok etapu",     max: 1, cost: () => 2,          sub: () => "Przechodzi dalej natychmiast po progu" },
-        { id: "g_auto_prestige",icon: "✨", name: "Auto-prestiż",        max: 1, cost: () => 5,          sub: () => "Odpala prestiż powyżej progu Iskier" }
+        { id: "g_splitter",     icon: "🌿", name: "Kulka: Rozszczepna",  max: 1, cost: () => 1, sub: () => "Dzieli się na 2 przy pierwszym zderzaku" },
+        { id: "g_singularity",  icon: "🟣", name: "Kulka: Osobliwość",   max: 1, cost: () => 3, sub: () => "Ściąga kulki i mnoży slot ×2.5" },
+        {
+          id: "g_maxballs", icon: "📦", name: "Rdzeniowy Magazyn", max: 6, cost: (l) => 1 + l * 2,
+          sub: (l, max) => l === 0 ? "+10 do limitu kulek" : (l < max ? `+${l * 10} → +${(l + 1) * 10} do limitu kulek` : `+${l * 10} do limitu kulek`)
+        },
+        {
+          id: "g_start_portal", icon: "🚀", name: "Startowy Skok Etapu", max: 5, cost: (l) => 2 + l * 2,
+          sub: (l, max) => l === 0 ? "Start prestiżu od Etapu 2" : (l < max ? `Start po prestiżu: Etap ${1 + l} → ${2 + l}` : `Start prestiżu od Etapu ${1 + l}`)
+        },
+        {
+          id: "g_hyper_stream", icon: "🌀", name: "Nadstrumień", max: 6, cost: (l) => 2 + l * 2,
+          sub: (l, max) => l === 0 ? "+6/s limitu strumienia" : (l < max ? `+${l * 6}/s → +${(l + 1) * 6}/s strumienia` : `+${l * 6}/s limitu strumienia`)
+        },
+        { id: "g_auto_upgrader",icon: "🏗️", name: "Auto-ulepszacz",      max: 1, cost: () => 1, sub: () => "Kupuje najtańszy modyfikator stołu" },
+        { id: "g_auto_stage",   icon: "⏭️", name: "Auto-skok etapu",     max: 1, cost: () => 2, sub: () => "Przechodzi dalej natychmiast po progu" },
+        { id: "g_auto_prestige",icon: "✨", name: "Auto-prestiż",        max: 1, cost: () => 5, sub: () => "Odpala prestiż powyżej progu Iskier" }
       ];
 
       // =========================================================================
@@ -1578,7 +1667,7 @@
           id: "edge_tax", icon: "💸", name: "Podatek od krawędzi", ruleShort: "Krawędź zabiera % monet",
           unlockCond: () => state.highestStage >= 4, unlockText: "Etap 4",
           budgets: [25, 22, 19, 16, 14], targets: [2, 3, 4, 5, 6],
-          rewardDesc: (lvl) => `+${lvl * 4} maxBalls`
+          rewardDesc: (lvl) => `+${lvl * 4} do limitu kulek`
         },
         {
           id: "cold_emitter", icon: "❄️", name: "Zimny emiter", ruleShort: "Brak bonusu Ciśnienia",
@@ -1590,13 +1679,13 @@
           id: "labyrinth", icon: "🚧", name: "Labirynt", ruleShort: "Gęste bramki 1-kier.",
           unlockCond: () => state.highestStage >= 6, unlockText: "Etap 6",
           budgets: [24, 21, 18, 16, 14], targets: [3, 4, 5, 5, 6],
-          rewardDesc: (lvl) => `+${(lvl * 0.16).toFixed(2)} ballValue z bramki`
+          rewardDesc: (lvl) => `+${(lvl * 0.16).toFixed(2)} wartości kulki z bramki`
         },
         {
           id: "mill", icon: "🌀", name: "Młyn", ruleShort: "Dodatkowe wirniki",
           unlockCond: () => state.highestStage >= 6, unlockText: "Etap 6",
           budgets: [24, 20, 18, 15, 13], targets: [3, 4, 5, 6, 7],
-          rewardDesc: (lvl) => `+${(lvl * 0.16).toFixed(2)} ballValue z wirnika`
+          rewardDesc: (lvl) => `+${(lvl * 0.16).toFixed(2)} wartości kulki z wirnika`
         },
         {
           id: "jam", icon: "⏳", name: "Zator", ruleShort: "Kieszenie chcą więcej kulek",
@@ -1623,8 +1712,8 @@
       // =========================================================================
       const EVENTS = [
         { id: "gold_center", name: "Złoty środek",     icon: "🏆", desc: "Środkowe przegródki +35%, skrajne -20%." },
-        { id: "slick_pegs",  name: "Śliskie kołki",    icon: "⚡", desc: "Szybszy lot, +25% ballValue za odbicia." },
-        { id: "surge",       name: "Przypływ",         icon: "🌊", desc: "Regeneracja kulek szybsza o 25% (do maxBalls)." },
+        { id: "slick_pegs",  name: "Śliskie kołki",    icon: "⚡", desc: "Szybszy lot, +25% wartości kulki za odbicia." },
+        { id: "surge",       name: "Przypływ",         icon: "🌊", desc: "Regeneracja kulek szybsza o 25% (do limitu kulek)." },
         { id: "bubble_echo", name: "Echo bąbelków",    icon: "🫧", desc: "Zbity bąbelek odradza się raz jako mniejszy." },
         { id: "fast_pocket", name: "Ruchome kieszenie",icon: "📥", desc: "Kieszeń wypluwa serię już przy 2 kulkach." },
         { id: "tier_hunter", name: "Łowca warstw",     icon: "🎯", desc: "+12% szansy na odblokowaną wyższą warstwę kulki." }
@@ -1872,7 +1961,7 @@
         if (state.achievements.indexOf(id) !== -1) return;
         state.achievements.push(id);
         const a = ACHIEVEMENTS.find((x) => x.id === id);
-        if (a) showToast(`🏆 ${a.name} (+4% ballValue)`, "var(--accent-emerald)");
+        if (a) showToast(`🏆 ${a.name} (+4% wartości kulki)`, "var(--accent-emerald)");
         playSound("ach", 740, 0.14, "sine", 0.03, 1080);
       }
 
@@ -4105,14 +4194,19 @@
           dropMain.textContent = isHolding ? "OCZEKIWANIE (ZRZUT)" : `NASTĘPNA ZA ${left.toFixed(1)}s`;
           dropSub.textContent = "Przytrzymaj";
           trialBtn.classList.add("show");
+          const trialMain = document.getElementById("trialBtnMain");
+          const trialSub = document.getElementById("trialBtnSub");
           if (state.trialCooldown <= 0) {
             trialBtn.classList.add("ready");
             trialBtn.disabled = false;
-            document.getElementById("trialBtnSub").textContent = "0.35x GOTOWA";
+            trialMain.textContent = "TEST 0.35× · GOTOWE";
+            trialSub.style.display = "none";
           } else {
             trialBtn.classList.remove("ready");
             trialBtn.disabled = true;
-            document.getElementById("trialBtnSub").textContent = `${state.trialCooldown.toFixed(1)}s`;
+            trialMain.textContent = "TEST 0.35×";
+            trialSub.style.display = "block";
+            trialSub.textContent = `${state.trialCooldown.toFixed(1)}s`;
           }
         }
 
@@ -4203,7 +4297,7 @@
 
         const qRefill = document.getElementById("quickAutoRefill");
         qRefill.style.display = hasRefillAuto ? "inline-block" : "none";
-        qRefill.textContent = `Auto-próbna: ${state.autos.refillOn ? "ON" : "OFF"}`;
+        qRefill.textContent = `Auto-test: ${state.autos.refillOn ? "ON" : "OFF"}`;
         qRefill.classList.toggle("on", state.autos.refillOn);
 
         // Live countdown dla Poświęcenia stołu
@@ -4257,7 +4351,7 @@
             <div class="item-icon">${m.icon}</div>
             <div class="item-info">
               <div class="item-name">${m.name} (${lvl}/${cap})</div>
-              <div class="item-sub">${m.sub(lvl)}</div>
+              <div class="item-sub">${m.sub(lvl, cap)}</div>
               <div class="lvl-dots">${dots}</div>
             </div>
             <button class="act-btn ${maxed ? "maxed" : (ready ? "ready" : "")}" ${maxed || !ready ? "disabled" : ""}>
@@ -4324,7 +4418,7 @@
               <div class="item-icon">${r.icon}</div>
               <div class="item-info">
                 <div class="item-name">${r.name} (${lvl}/${r.max})</div>
-                <div class="item-sub">${unlocked ? r.sub(lvl) : `Odblokuje się na Etapie ${r.unlockStage}`}</div>
+                <div class="item-sub">${unlocked ? r.sub(lvl, r.max) : `Odblokuje się na Etapie ${r.unlockStage}`}</div>
               </div>
               <button class="act-btn ${!unlocked ? "" : (maxed ? (isReposition ? "cyan-ready" : "maxed") : (ready ? "amber-ready" : ""))}" ${!unlocked || (maxed && !isReposition) || (!maxed && !ready) ? "disabled" : ""}>
                 ${!unlocked ? `Etap ${r.unlockStage}` : (maxed ? (isReposition ? "USTAW" : "MAKS") : fmt(cost))}
@@ -4394,7 +4488,7 @@
             <div class="item-icon">${u.icon}</div>
             <div class="item-info">
               <div class="item-name">${u.name} (${lvl}/${u.max})</div>
-              <div class="item-sub">${u.sub(lvl)}</div>
+              <div class="item-sub">${u.sub(lvl, u.max)}</div>
             </div>
             <button class="act-btn ${maxed ? "maxed" : (ready ? "spark-ready" : "")}" ${maxed || !ready ? "disabled" : ""}>
               ${maxed ? "MAKS" : `${fmt(cost)} ⚡`}
@@ -4622,7 +4716,7 @@
             row.innerHTML = `
               <div class="item-info">
                 <div class="item-name">${m.icon} ${m.name} (${count})</div>
-                <div class="item-sub">${m.desc(count, rxMult)}</div>
+                <div class="item-sub">${m.desc(count, rxMult, freeC > 0)}</div>
               </div>
               <button class="act-btn ${freeC > 0 ? "core-ready" : ""}" style="min-width:56px; height:30px;" ${freeC > 0 ? "" : "disabled"}>+1 💠</button>
             `;
@@ -4660,7 +4754,7 @@
             <div class="item-icon">${u.icon}</div>
             <div class="item-info">
               <div class="item-name">${u.name} (${lvl}/${u.max})</div>
-              <div class="item-sub">${u.sub(lvl)}</div>
+              <div class="item-sub">${u.sub(lvl, u.max)}</div>
               ${autoHtml}
             </div>
             <button class="act-btn ${maxed ? "maxed" : (ready ? "core-ready" : "")}" data-buy="1" ${maxed || !ready ? "disabled" : ""}>
