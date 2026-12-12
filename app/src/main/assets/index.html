@@ -1,33 +1,34 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="pl" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
   <title>Plinko Imperium</title>
   <style>
     :root {
-      --bg-outer: #090a0d;
       --bg-app: #111317;
-      --bg-card: #181b22;
-      --bg-elevated: #20242e;
-      --border-color: #262b36;
-      --text-main: #f3f4f6;
-      --text-muted: #8b93a7;
-      --accent-gold: #f59e0b;
-      --accent-cyan: #22d3ee;
-      --accent-emerald: #10b981;
-      --accent-violet: #a78bfa;
-      --accent-rose: #f43f5e;
-      --board-bg: #13161c;
+      --bg-card: #181B22;
+      --bg-elevated: #20242E;
+      --border-color: #272D3A;
+      --text-main: #F3F5F8;
+      --text-muted: #8B93A4;
+      --accent-gold: #F5B841;
+      --accent-cyan: #38BDF8;
+      --accent-emerald: #34D399;
+      --accent-violet: #A78BFA;
+      --accent-rose: #FB7185;
+      --accent-amber: #FB923C;
+      --board-bg: #13161C;
     }
 
-    body.theme-amoled {
-      --bg-outer: #000000;
+    html[data-theme="amoled"] {
       --bg-app: #000000;
-      --bg-card: #090a0d;
-      --bg-elevated: #111318;
-      --border-color: #1e222b;
-      --board-bg: #000000;
+      --bg-card: #090A0D;
+      --bg-elevated: #111319;
+      --border-color: #1E222B;
+      --text-main: #F5F7FA;
+      --text-muted: #7C8496;
+      --board-bg: #030406;
     }
 
     * {
@@ -42,79 +43,105 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      overflow: hidden;
-      background: var(--bg-outer);
+      background: var(--bg-app);
       color: var(--text-main);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      touch-action: manipulation;
+      overflow: hidden;
     }
 
     body {
       display: flex;
-      align-items: center;
       justify-content: center;
+      align-items: center;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
     }
 
     .app-shell {
-      position: relative;
       width: 100%;
-      height: 100%;
       max-width: 440px;
+      height: 100%;
       max-height: 920px;
       background: var(--bg-app);
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      border-left: 1px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+      position: relative;
     }
 
-    @media (min-width: 520px) and (min-height: 680px) {
+    @media (max-width: 460px) {
       .app-shell {
-        width: min(430px, calc(94vh * 9 / 16));
-        height: min(880px, 94vh);
-        border-radius: 22px;
-        border: 1px solid var(--border-color);
+        max-height: 100%;
+        border-left: none;
+        border-right: none;
       }
     }
 
-    /* Minimal Top HUD: 4 numbers + compact action icons */
+    /* HUD */
     .hud {
-      flex-shrink: 0;
-      padding: 8px 10px;
+      padding: 8px 10px 6px;
       background: var(--bg-app);
       border-bottom: 1px solid var(--border-color);
       display: flex;
       flex-direction: column;
       gap: 6px;
+      flex-shrink: 0;
     }
 
     .hud-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
+    }
+
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
     }
 
     .app-title {
       font-size: 13px;
       font-weight: 800;
-      letter-spacing: 0.3px;
-      color: var(--text-main);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
+    .tag-chip {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--accent-cyan);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .tag-chip.challenge {
+      border-color: var(--accent-rose);
+      color: var(--accent-rose);
+    }
+
     .hud-actions {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       flex-shrink: 0;
     }
 
     .mini-btn {
-      height: 30px;
+      height: 28px;
       padding: 0 9px;
-      border-radius: 8px;
+      border-radius: 7px;
       border: 1px solid var(--border-color);
       background: var(--bg-card);
       color: var(--text-main);
@@ -124,32 +151,32 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
     }
 
     .mini-btn.icon-only {
-      width: 30px;
+      width: 28px;
       padding: 0;
-      font-size: 14px;
-    }
-
-    .mini-btn:active {
-      opacity: 0.75;
+      font-size: 13px;
     }
 
     .hud-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
+      gap: 5px;
+    }
+
+    .hud-grid.five {
+      grid-template-columns: repeat(5, 1fr);
     }
 
     .stat-box {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
-      border-radius: 10px;
-      padding: 6px 7px;
+      border-radius: 9px;
+      padding: 5px 6px;
       display: flex;
       flex-direction: column;
+      gap: 1px;
       min-width: 0;
     }
 
@@ -157,108 +184,69 @@
       font-size: 9px;
       font-weight: 700;
       text-transform: uppercase;
+      letter-spacing: 0.3px;
       color: var(--text-muted);
-      letter-spacing: 0.4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .stat-val {
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      margin-top: 1px;
     }
 
     .c-stage { color: var(--accent-emerald); }
     .c-coins { color: var(--accent-gold); }
     .c-balls { color: var(--accent-cyan); }
     .c-sparks { color: var(--accent-violet); }
+    .c-cores { color: var(--accent-rose); }
+    .c-amber { color: var(--accent-amber); }
 
-    /* Navigation Tabs */
-    .tabs {
-      flex-shrink: 0;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      padding: 6px 10px;
-      background: var(--bg-app);
-      border-bottom: 1px solid var(--border-color);
-    }
-
-    .tab-btn {
-      height: 38px;
-      border-radius: 10px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-card);
-      color: var(--text-muted);
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .tab-btn.active {
-      background: var(--bg-elevated);
-      color: var(--text-main);
-      border-color: var(--accent-cyan);
-    }
-
-    .badge {
-      display: none;
-      font-size: 10px;
-      font-weight: 900;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: var(--accent-emerald);
-      color: #041e14;
-    }
-
-    .badge.show {
-      display: inline-block;
-    }
-
-    /* Main Panes */
+    /* Main Content */
     .main-area {
-      position: relative;
       flex: 1;
       min-height: 0;
+      position: relative;
       display: flex;
       flex-direction: column;
-      overflow: hidden;
     }
 
     .pane {
       display: none;
-      width: 100%;
-      height: 100%;
+      flex: 1;
+      min-height: 0;
       flex-direction: column;
     }
 
-    .pane.active {
-      display: flex;
-    }
+    .pane.active { display: flex; }
 
-    /* Status Strip */
+    /* Board Strip */
     .board-strip {
-      flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 5px 10px;
-      background: var(--bg-app);
-      border-bottom: 1px solid var(--border-color);
-      font-size: 11px;
-      font-weight: 700;
+      gap: 6px;
+      padding: 6px 10px 4px;
+      flex-shrink: 0;
+    }
+
+    .strip-left {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      min-width: 0;
     }
 
     .pill {
-      padding: 3px 8px;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
       border-radius: 999px;
       background: var(--bg-card);
       border: 1px solid var(--border-color);
@@ -266,175 +254,45 @@
       white-space: nowrap;
     }
 
-    .pill.skok-on {
-      border-color: var(--accent-gold);
-      color: var(--accent-gold);
-    }
-
-    .pill.boost-on {
-      border-color: var(--accent-emerald);
-      color: var(--accent-emerald);
-    }
+    .pill.skok-on { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .pill.boost-on { border-color: var(--accent-emerald); color: var(--accent-emerald); }
+    .pill.damp-on { border-color: var(--accent-rose); color: var(--accent-rose); }
+    .pill.gal-on { border-color: var(--accent-violet); color: var(--accent-violet); }
 
     .charge-wrap {
       display: flex;
       align-items: center;
-      gap: 5px;
-      color: var(--text-muted);
-    }
-
-    .pips {
-      display: flex;
-      gap: 3px;
-    }
-
-    .pip {
-      width: 10px;
-      height: 7px;
-      border-radius: 2px;
-      background: var(--border-color);
-    }
-
-    .pip.on {
-      background: var(--accent-violet);
-    }
-
-    /* Canvas */
-    .canvas-wrap {
-      position: relative;
-      flex: 1;
-      min-height: 0;
-      width: 100%;
-      background: var(--board-bg);
-    }
-
-    canvas#plinkoCanvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-    }
-
-    .aim-hint {
-      position: absolute;
-      top: 6px;
-      left: 50%;
-      transform: translateX(-50%);
+      gap: 4px;
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 800;
       color: var(--text-muted);
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      padding: 3px 8px;
-      border-radius: 999px;
-      pointer-events: none;
-      white-space: nowrap;
-    }
-
-    .aim-hint.hidden {
-      display: none;
-    }
-
-    /* Bottom Controls */
-    .controls {
       flex-shrink: 0;
-      padding: 8px 10px 10px;
-      background: var(--bg-app);
-      border-top: 1px solid var(--border-color);
+    }
+
+    .pips { display: flex; gap: 3px; }
+    .pip { width: 8px; height: 5px; border-radius: 999px; background: var(--border-color); }
+    .pip.on { background: var(--accent-cyan); }
+
+    /* Pressure Bar */
+    .pressure-row {
+      padding: 2px 10px 4px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
+      flex-shrink: 0;
     }
 
-    .mult-btn {
-      height: 50px;
-      min-width: 86px;
-      padding: 0 10px;
-      border-radius: 12px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-card);
-      color: var(--text-main);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-
-    .mult-btn:active {
-      opacity: 0.8;
-    }
-
-    .mult-sub {
-      font-size: 9px;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-    }
-
-    .mult-val {
-      font-size: 18px;
-      font-weight: 900;
-      color: var(--accent-cyan);
-      line-height: 1.1;
-    }
-
-    .drop-btn {
-      flex: 1;
-      height: 50px;
-      border-radius: 12px;
-      border: 1px solid #d97706;
-      background: var(--accent-gold);
-      color: #111317;
-      font-size: 16px;
-      font-weight: 900;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-    }
-
-    .drop-btn:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-
-    .drop-btn:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    .drop-tag {
-      font-size: 11px;
-      font-weight: 800;
-      background: rgba(0, 0, 0, 0.14);
-      padding: 2px 7px;
-      border-radius: 999px;
-    }
-
-    /* Lokacja + Prestiż Pane */
-    .loc-scroll {
-      flex: 1;
-      overflow-y: auto;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .section-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 12px;
+    .pressure-lbl {
+      font-size: 10px;
       font-weight: 800;
       color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
+      white-space: nowrap;
+      min-width: 96px;
+      font-variant-numeric: tabular-nums;
     }
 
-    .progress-bar {
-      width: 100%;
+    .pressure-track {
+      flex: 1;
       height: 6px;
       border-radius: 999px;
       background: var(--bg-card);
@@ -442,10 +300,264 @@
       overflow: hidden;
     }
 
+    .pressure-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent-cyan);
+      transition: background-color 0.15s;
+    }
+
+    .rate-lbl {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Canvas */
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      margin: 0 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      background: var(--board-bg);
+      position: relative;
+      overflow: hidden;
+    }
+
+    canvas#plinkoCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .aim-hint {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 999px;
+      padding: 3px 9px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .aim-hint.hidden { display: none; }
+
+    .flight-toast {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--bg-card);
+      border: 1px solid var(--accent-gold);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-main);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      white-space: nowrap;
+      z-index: 5;
+    }
+
+    .flight-toast.show { opacity: 1; }
+
+    /* Auto Quick Bar above Drop */
+    .auto-strip {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px 0;
+      flex-shrink: 0;
+    }
+
+    .auto-strip.visible { display: flex; }
+
+    .auto-chip {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .auto-chip.on {
+      border-color: var(--accent-emerald);
+      color: var(--accent-emerald);
+      background: var(--bg-elevated);
+    }
+
+    .auto-slider-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      min-width: 0;
+    }
+
+    .auto-slider-wrap input[type="range"] {
+      flex: 1;
+      min-width: 50px;
+      accent-color: var(--accent-cyan);
+    }
+
+    /* Hold Drop Control */
+    .controls {
+      padding: 7px 10px 8px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .drop-btn {
+      flex: 1;
+      height: 52px;
+      border-radius: 13px;
+      border: 1px solid var(--accent-emerald);
+      background: var(--accent-emerald);
+      color: #041e14;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .drop-btn.holding {
+      filter: brightness(1.08);
+      transform: scale(0.99);
+    }
+
+    .drop-btn.refill {
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+      color: #041c24;
+    }
+
+    .drop-btn:disabled {
+      background: var(--bg-card);
+      border-color: var(--border-color);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .drop-sub {
+      font-size: 11px;
+      font-weight: 800;
+      opacity: 0.85;
+    }
+
+    /* Bottom Navigation Tabs */
+    .bottom-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      padding: 6px 10px 8px;
+      background: var(--bg-app);
+      border-top: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      position: relative;
+    }
+
+    .tab-btn.active {
+      color: var(--text-main);
+      background: var(--bg-elevated);
+      border-color: var(--accent-cyan);
+    }
+
+    .tab-badge {
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      font-size: 9px;
+      font-weight: 900;
+      padding: 1px 4px;
+      border-radius: 999px;
+      background: var(--accent-violet);
+      color: #130b2b;
+      display: none;
+    }
+
+    .tab-badge.show { display: inline-block; }
+
+    /* Scrollable Lists */
+    .scroll-pane {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      gap: 8px;
+    }
+
+    .progress-bar {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
     .progress-fill {
       height: 100%;
       background: var(--accent-emerald);
-      transition: width 0.25s ease;
+      transition: width 0.2s ease;
     }
 
     .list-col {
@@ -457,27 +569,27 @@
     .item-card {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
-      border-radius: 12px;
-      padding: 10px;
+      border-radius: 11px;
+      padding: 9px 10px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
     }
 
-    .item-card.done {
-      border-color: var(--accent-emerald);
+    .item-card.locked-card {
+      opacity: 0.65;
     }
 
     .item-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
       background: var(--bg-elevated);
       border: 1px solid var(--border-color);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 20px;
+      font-size: 16px;
       flex-shrink: 0;
     }
 
@@ -486,150 +598,227 @@
       min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
     }
 
     .item-name {
-      font-size: 14px;
+      font-size: 12.5px;
       font-weight: 800;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      color: var(--text-main);
     }
 
     .item-sub {
-      font-size: 11px;
-      font-weight: 700;
+      font-size: 10.5px;
+      font-weight: 600;
       color: var(--text-muted);
+      line-height: 1.3;
     }
 
     .lvl-dots {
       display: flex;
       gap: 4px;
+      margin-top: 2px;
     }
 
     .lvl-dot {
       width: 18px;
-      height: 5px;
+      height: 4px;
       border-radius: 999px;
       background: var(--border-color);
     }
 
-    .lvl-dot.on {
-      background: var(--accent-gold);
-    }
+    .lvl-dot.on { background: var(--accent-gold); }
 
     .act-btn {
-      min-width: 84px;
-      height: 40px;
-      padding: 0 10px;
-      border-radius: 10px;
+      min-width: 78px;
+      height: 36px;
+      padding: 0 9px;
+      border-radius: 9px;
       border: 1px solid var(--border-color);
       background: var(--bg-elevated);
       color: var(--text-muted);
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
       cursor: not-allowed;
-      display: flex;
-      flex-direction: column;
+      flex-shrink: 0;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
+      text-align: center;
+    }
+
+    .act-btn.ready { background: var(--accent-emerald); border-color: var(--accent-emerald); color: #041e14; cursor: pointer; }
+    .act-btn.spark-ready { background: var(--accent-violet); border-color: var(--accent-violet); color: #120929; cursor: pointer; }
+    .act-btn.core-ready { background: var(--accent-rose); border-color: var(--accent-rose); color: #ffffff; cursor: pointer; }
+    .act-btn.cyan-ready { background: var(--accent-cyan); border-color: var(--accent-cyan); color: #041c24; cursor: pointer; }
+    .act-btn.maxed { background: transparent; border-color: var(--accent-emerald); color: var(--accent-emerald); cursor: default; }
+
+    .buy-all-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--accent-emerald);
+      background: var(--accent-emerald);
+      color: #041e14;
+      font-size: 10.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .buy-all-btn:disabled {
+      background: var(--bg-card);
+      border-color: var(--border-color);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    /* Sub-tabs inside Prestige */
+    .sub-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
       flex-shrink: 0;
     }
 
-    .act-btn.ready {
-      background: var(--accent-emerald);
-      border-color: var(--accent-emerald);
-      color: #041e14;
+    .sub-tab {
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 800;
       cursor: pointer;
     }
 
-    .act-btn.spark-ready {
-      background: var(--accent-violet);
+    .sub-tab.active {
       border-color: var(--accent-violet);
-      color: #130b2b;
-      cursor: pointer;
+      color: var(--text-main);
+      background: var(--bg-elevated);
     }
 
-    .act-btn.maxed {
-      background: transparent;
-      border-color: var(--accent-emerald);
-      color: var(--accent-emerald);
-    }
-
-    /* Prestige Panel */
-    .prestige-card {
+    /* Prestige / Galaxy Summary Card */
+    .hero-card {
       background: var(--bg-card);
       border: 1px solid var(--border-color);
       border-radius: 12px;
-      padding: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-    }
-
-    .prestige-card.ready {
-      border-color: var(--accent-violet);
-    }
-
-    .prestige-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
       gap: 8px;
     }
 
-    .prestige-stats {
+    .hero-card.ready { border-color: var(--accent-violet); }
+    .hero-card.core-ready { border-color: var(--accent-rose); }
+
+    .stat-row-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 6px;
     }
 
-    .p-stat {
+    .mini-stat {
       background: var(--bg-app);
       border: 1px solid var(--border-color);
       border-radius: 8px;
       padding: 6px;
     }
 
-    .p-stat-lbl {
-      font-size: 9px;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-    }
+    .mini-stat-l { font-size: 9px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
+    .mini-stat-v { font-size: 12px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
-    .p-stat-val {
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--text-main);
-      margin-top: 2px;
-    }
-
-    .prestige-btn {
-      height: 44px;
+    .wide-btn {
+      height: 40px;
       width: 100%;
       border-radius: 10px;
       border: 1px solid var(--border-color);
       background: var(--bg-elevated);
       color: var(--text-muted);
-      font-size: 14px;
+      font-size: 12.5px;
       font-weight: 900;
       cursor: not-allowed;
     }
 
-    .prestige-btn.ready {
-      background: var(--accent-violet);
-      border-color: var(--accent-violet);
-      color: #120929;
+    .wide-btn.violet { background: var(--accent-violet); border-color: var(--accent-violet); color: #120929; cursor: pointer; }
+    .wide-btn.rose { background: var(--accent-rose); border-color: var(--accent-rose); color: #ffffff; cursor: pointer; }
+
+    /* Galaxy picker */
+    .gal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 11px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .gal-card.current { border-color: var(--accent-cyan); }
+
+    /* Automation row controls */
+    .auto-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      flex-wrap: wrap;
+    }
+
+    .toggle-btn {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-app);
+      color: var(--text-muted);
+      font-size: 10.5px;
+      font-weight: 800;
       cursor: pointer;
     }
+
+    .toggle-btn.on {
+      border-color: var(--accent-emerald);
+      color: var(--accent-emerald);
+    }
+
+    .num-input {
+      width: 68px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 0 6px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Info Box (Board Mechanics & Ball Tiers) */
+    .tiers-strip {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .tier-badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 7px;
+      border-radius: 7px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+
+    .tier-badge.locked { opacity: 0.4; }
 
     /* Modals */
     .modal-backdrop {
       position: absolute;
       inset: 0;
-      background: rgba(0, 0, 0, 0.8);
+      background: rgba(0, 0, 0, 0.82);
       display: none;
       align-items: center;
       justify-content: center;
@@ -637,16 +826,14 @@
       z-index: 40;
     }
 
-    .modal-backdrop.open {
-      display: flex;
-    }
+    .modal-backdrop.open { display: flex; }
 
     .modal-card {
       width: 100%;
-      max-width: 360px;
+      max-width: 330px;
       background: var(--bg-card);
       border: 1px solid var(--border-color);
-      border-radius: 16px;
+      border-radius: 14px;
       padding: 16px;
       display: flex;
       flex-direction: column;
@@ -654,114 +841,42 @@
       text-align: center;
     }
 
-    .modal-title {
-      font-size: 18px;
-      font-weight: 900;
-      margin: 0;
-    }
-
-    .modal-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin: 0;
-    }
-
-    .timer-track {
-      width: 100%;
-      height: 6px;
-      background: var(--bg-app);
-      border: 1px solid var(--border-color);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .timer-fill {
-      height: 100%;
-      width: 100%;
-      background: var(--accent-rose);
-    }
-
-    .chest-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-
-    .chest-btn {
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      padding: 14px 6px;
-      color: var(--text-main);
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .chest-btn.picked {
-      border-color: var(--accent-emerald);
-    }
-
-    .chest-btn.dimmed {
-      opacity: 0.45;
-    }
-
-    .chest-emoji { font-size: 28px; }
-    .chest-label { font-size: 11px; font-weight: 800; }
-
-    .btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
+    .modal-title { font-size: 16px; font-weight: 900; margin: 0; }
+    .modal-sub { font-size: 12px; color: var(--text-muted); margin: 0; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
     .modal-btn {
-      height: 42px;
-      border-radius: 10px;
+      height: 40px;
+      border-radius: 9px;
       border: 1px solid var(--border-color);
       background: var(--bg-elevated);
       color: var(--text-main);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 800;
       cursor: pointer;
-      width: 100%;
     }
 
-    .modal-btn.primary {
-      background: var(--accent-emerald);
-      border-color: var(--accent-emerald);
-      color: #041e14;
-    }
-
-    .modal-btn.violet {
-      background: var(--accent-violet);
-      border-color: var(--accent-violet);
-      color: #120929;
-    }
-
-    .modal-btn.danger {
-      background: var(--accent-rose);
-      border-color: var(--accent-rose);
-      color: #ffffff;
-    }
+    .modal-btn.violet { background: var(--accent-violet); border-color: var(--accent-violet); color: #120929; }
+    .modal-btn.rose { background: var(--accent-rose); border-color: var(--accent-rose); color: #ffffff; }
   </style>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top HUD: strictly 4 numbers -->
+    <!-- Top HUD: 4-5 concise counters -->
     <header class="hud">
       <div class="hud-top">
-        <div class="app-title" id="hudLocTitle">Złota Przystań</div>
+        <div class="title-wrap">
+          <div class="app-title" id="hudTitle">Galaktyka Szklana</div>
+          <span class="tag-chip challenge" id="hudChallengeChip" style="display:none;">Wyzwanie</span>
+        </div>
         <div class="hud-actions">
-          <button class="mini-btn" id="btnTheme" type="button" aria-label="Motyw">Dark</button>
-          <button class="mini-btn icon-only" id="btnMute" type="button" aria-label="Dźwięk">🔊</button>
-          <button class="mini-btn icon-only" id="btnReset" type="button" aria-label="Reset">↺</button>
+          <button class="mini-btn" id="btnTheme" type="button">Dark</button>
+          <button class="mini-btn icon-only" id="btnMute" type="button">🔊</button>
+          <button class="mini-btn icon-only" id="btnReset" type="button">↺</button>
         </div>
       </div>
 
-      <div class="hud-grid">
+      <div class="hud-grid" id="hudGrid">
         <div class="stat-box">
           <span class="stat-label">Etap</span>
           <span class="stat-val c-stage" id="hudStage">1</span>
@@ -772,65 +887,76 @@
         </div>
         <div class="stat-box">
           <span class="stat-label">Kulki</span>
-          <span class="stat-val c-balls">
-            <span id="hudBalls">30</span>
-          </span>
+          <span class="stat-val c-balls" id="hudBalls">25</span>
         </div>
         <div class="stat-box">
           <span class="stat-label">Iskry</span>
           <span class="stat-val c-sparks" id="hudSparks">0</span>
         </div>
+        <div class="stat-box" id="hudCoresBox" style="display:none;">
+          <span class="stat-label">Rdzenie</span>
+          <span class="stat-val c-cores" id="hudCores">0</span>
+        </div>
       </div>
     </header>
 
-    <!-- View Tabs -->
-    <nav class="tabs">
-      <button class="tab-btn active" id="tabBoard" type="button">🎯 Tablica</button>
-      <button class="tab-btn" id="tabLocation" type="button">
-        <span>🏗️ Lokacja</span>
-        <span class="badge" id="locBadge">!</span>
-      </button>
-    </nav>
-
     <main class="main-area">
-      <!-- Tablica Pane -->
+      <!-- 1. TABLICA -->
       <section class="pane active" id="paneBoard">
         <div class="board-strip">
-          <span class="pill" id="skokPill">Skok 2x: 0</span>
-          <span class="pill boost-on" id="boostPill" style="display:none;">+x1</span>
-          <div class="charge-wrap">
-            <span>Zdarzenie</span>
-            <div class="pips" id="chargePips">
-              <span class="pip"></span>
-              <span class="pip"></span>
-              <span class="pip"></span>
-            </div>
+          <div class="strip-left">
+            <span class="pill" id="skokPill">Skok: 0</span>
+            <span class="pill boost-on" id="boostPill" style="display:none;">+x1</span>
+            <span class="pill damp-on" id="dampPill" style="display:none;">Tłumienie: ×1.0</span>
+            <span class="pill gal-on" id="galPill">Szklana</span>
           </div>
+          <div class="charge-wrap">
+            <span>⚡</span>
+            <div class="pips" id="chargePips"></div>
+          </div>
+        </div>
+
+        <div class="pressure-row">
+          <span class="pressure-lbl" id="pressureLabel">Ciśnienie: 0%</span>
+          <div class="pressure-track">
+            <div class="pressure-fill" id="pressureFill"></div>
+          </div>
+          <span class="rate-lbl" id="rateLabel">2.2/s</span>
         </div>
 
         <div class="canvas-wrap">
           <canvas id="plinkoCanvas"></canvas>
-          <div class="aim-hint" id="aimHint">Dotknij górę, by celować</div>
+          <div class="aim-hint" id="aimHint">Przytrzymaj i przesuwaj palcem</div>
+          <div class="flight-toast" id="flightToast"></div>
+        </div>
+
+        <div class="auto-strip" id="autoStrip">
+          <button class="auto-chip" id="quickAutoStream" type="button" style="display:none;">Auto-strumień: OFF</button>
+          <div class="auto-slider-wrap" id="quickSliderWrap" style="display:none;">
+            <span id="quickTargetVal">70%</span>
+            <input type="range" id="quickTargetSlider" min="10" max="100" step="5" value="70" />
+          </div>
+          <button class="auto-chip" id="quickAutoRefill" type="button" style="display:none;">Auto-doładuj: OFF</button>
         </div>
 
         <div class="controls">
-          <button class="mult-btn" id="btnMultiplier" type="button">
-            <span class="mult-sub">Seria</span>
-            <span class="mult-val" id="multLabel">x1</span>
-          </button>
           <button class="drop-btn" id="btnDrop" type="button">
-            <span>ZRZUĆ</span>
-            <span class="drop-tag" id="dropCostTag">-1</span>
+            <span id="dropBtnMain">PRZYTRZYMAJ ZRZUT</span>
+            <span class="drop-sub" id="dropBtnSub">2.2/s</span>
           </button>
         </div>
       </section>
 
-      <!-- Lokacja + Prestiż Pane -->
+      <!-- 2. LOKACJA -->
       <section class="pane" id="paneLocation">
-        <div class="loc-scroll">
+        <div class="scroll-pane">
           <div class="section-head">
-            <span id="locNameHead">Etap 1</span>
-            <span id="locProgressText">0 / 12</span>
+            <span id="locStageHead">Etap 1 · Klasyczna siatka</span>
+            <div style="display:flex; align-items:center; gap:7px;">
+              <span id="locProgressText">0 / 12</span>
+              <button class="buy-all-btn" id="btnNextStage" type="button" style="display:none;">Następny etap →</button>
+              <button class="buy-all-btn" id="btnBuyCheapestObj" type="button">Kup najtańszy</button>
+            </div>
           </div>
           <div class="progress-bar">
             <div class="progress-fill" id="locProgressBar" style="width:0%"></div>
@@ -839,83 +965,153 @@
           <div class="list-col" id="buildingsList"></div>
 
           <div class="section-head" style="margin-top:4px;">
-            <span>Prestiż</span>
-            <span id="passiveBonusLabel">+0% monet</span>
+            <span>Warstwy kulek</span>
+            <span id="tierChanceLabel">Szansa wyższej: 0%</span>
           </div>
+          <div class="tiers-strip" id="ballTiersStrip"></div>
 
-          <div class="prestige-card" id="prestigeCard">
-            <div class="prestige-stats">
-              <div class="p-stat">
-                <div class="p-stat-lbl">Odbierzesz</div>
-                <div class="p-stat-val c-sparks" id="claimSparksVal">+0 ⚡</div>
-              </div>
-              <div class="p-stat">
-                <div class="p-stat-lbl">Do następnej</div>
-                <div class="p-stat-val c-coins" id="nextSparkCoins">4 000</div>
-              </div>
-              <div class="p-stat">
-                <div class="p-stat-lbl">Bieg monet</div>
-                <div class="p-stat-val" id="runCoinsVal">0</div>
-              </div>
+          <div class="section-head" style="margin-top:4px;">
+            <span>Aktywna mechanika stołu</span>
+          </div>
+          <div class="item-card">
+            <div class="item-icon">⚙️</div>
+            <div class="item-info">
+              <div class="item-name" id="boardSpecTitle">Etapy 1–2: Klasyczny stół</div>
+              <div class="item-sub" id="boardSpecSub">Siatka kołków, 3 zderzaki i bąbelki nagród.</div>
             </div>
-            <button class="prestige-btn" id="btnPrestige" type="button" disabled>Prestiż (+0 ⚡)</button>
           </div>
-
-          <div class="section-head" style="margin-top:2px;">
-            <span>Drzewko prestiżu</span>
-            <span class="c-sparks" id="treeSparksLabel">0 ⚡</span>
-          </div>
-
-          <div class="list-col" id="prestigeTreeList"></div>
         </div>
       </section>
 
-      <!-- Napad Modal -->
-      <div class="modal-backdrop" id="modalHeist">
-        <div class="modal-card">
-          <h2 class="modal-title">Napad</h2>
-          <p class="modal-sub">Wybierz 1 z 3 skrzyń</p>
-          <div class="timer-track">
-            <div class="timer-fill" id="heistTimerBar"></div>
+      <!-- 3. PRESTIŻ (ISKRY + GALAKTYKI + AUTOMATY) -->
+      <section class="pane" id="panePrestige">
+        <div class="scroll-pane">
+          <div class="sub-tabs">
+            <button class="sub-tab active" id="subSparkTab" type="button">⚡ Iskry</button>
+            <button class="sub-tab" id="subGalaxyTab" type="button">🌌 Galaktyki</button>
           </div>
-          <div class="chest-grid" id="heistChests"></div>
-          <p class="modal-sub c-coins" id="heistResultText" style="min-height:16px; font-weight:800;"></p>
-        </div>
-      </div>
 
-      <!-- Stage Complete Modal -->
-      <div class="modal-backdrop" id="modalStageDone">
-        <div class="modal-card">
-          <h2 class="modal-title" id="stageDoneTitle">Etap ukończony</h2>
-          <p class="modal-sub" id="stageDoneSub">Nowy etap i uzupełnienie kulek</p>
-          <button class="modal-btn primary" id="btnNextStage" type="button">Dalej</button>
-        </div>
-      </div>
+          <!-- Sub-pane: Sparks -->
+          <div id="subSparkPane" class="list-col">
+            <div class="hero-card" id="sparkHeroCard">
+              <div class="stat-row-3">
+                <div class="mini-stat">
+                  <div class="mini-stat-l">Odbierzesz</div>
+                  <div class="mini-stat-v c-sparks" id="claimSparksVal">+0 ⚡</div>
+                </div>
+                <div class="mini-stat">
+                  <div class="mini-stat-l">Do kolejnej</div>
+                  <div class="mini-stat-v c-coins" id="nextSparkCoins">4 000</div>
+                </div>
+                <div class="mini-stat">
+                  <div class="mini-stat-l">Pasyw ⚡</div>
+                  <div class="mini-stat-v c-emerald" id="passiveSparkBonus">+0%</div>
+                </div>
+              </div>
+              <button class="wide-btn" id="btnPrestige" type="button" disabled>Prestiż (+0 ⚡)</button>
+            </div>
 
-      <!-- Prestige Confirm Modal -->
+            <div class="section-head">
+              <span>Ulepszenia Iskier & Warstwy</span>
+              <span class="c-sparks" id="sparksWalletLabel">0 ⚡</span>
+            </div>
+            <div class="list-col" id="sparkUpgradesList"></div>
+          </div>
+
+          <!-- Sub-pane: Galaxies & Cores -->
+          <div id="subGalaxyPane" class="list-col" style="display:none;">
+            <div class="hero-card" id="galaxyHeroCard">
+              <div class="stat-row-3">
+                <div class="mini-stat">
+                  <div class="mini-stat-l">Skok daje</div>
+                  <div class="mini-stat-v c-cores" id="claimCoresVal">+0 💠</div>
+                </div>
+                <div class="mini-stat">
+                  <div class="mini-stat-l">Iskry cyklu</div>
+                  <div class="mini-stat-v c-sparks" id="cycleSparksVal">0 / 25</div>
+                </div>
+                <div class="mini-stat">
+                  <div class="mini-stat-l">Rdzenie</div>
+                  <div class="mini-stat-v c-cores" id="coresWalletVal">0 💠</div>
+                </div>
+              </div>
+              <div class="item-sub" id="galaxyUnlockHint">Wymaga: 25 Iskier łącznie lub Etap 8. Wybierz Galaktykę poniżej, aby skoczyć.</div>
+            </div>
+
+            <div class="section-head"><span>4 Galaktyki (zmiana fizyki i reguł)</span></div>
+            <div class="list-col" id="galaxiesList"></div>
+
+            <div class="section-head" style="margin-top:4px;">
+              <span>Drzewko Rdzeni & Automaty</span>
+              <span class="c-cores" id="coresTreeWallet">0 💠</span>
+            </div>
+            <div class="list-col" id="coreUpgradesList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. WYZWANIA -->
+      <section class="pane" id="paneChallenges">
+        <div class="scroll-pane">
+          <div class="section-head">
+            <span>Wyzwania (stałe bonusy)</span>
+            <span id="challengesDoneCount">0 / 4</span>
+          </div>
+          <div class="hero-card" id="activeChallengeBanner" style="display:none;">
+            <div class="item-name c-cores" id="activeChallengeName">Aktywne wyzwanie</div>
+            <div class="item-sub" id="activeChallengeProgress">Cel: Etap 3</div>
+            <button class="wide-btn rose" id="btnAbandonChallenge" type="button">Przerwij wyzwanie</button>
+          </div>
+          <div class="list-col" id="challengesList"></div>
+        </div>
+      </section>
+
+      <!-- Confirm Prestige Modal -->
       <div class="modal-backdrop" id="modalPrestige">
         <div class="modal-card">
-          <h2 class="modal-title">Prestiż</h2>
-          <p class="modal-sub" id="prestigeConfirmSub">Odbierz Iskry i zacznij od Etapu 1</p>
+          <h2 class="modal-title">Prestiż (Iskry)</h2>
+          <p class="modal-sub" id="prestigeModalSub">Odbierz Iskry i wróć na start Etapu</p>
           <div class="btn-row">
             <button class="modal-btn" id="btnCancelPrestige" type="button">Anuluj</button>
-            <button class="modal-btn violet" id="btnConfirmPrestige" type="button">Resetuj (+0 ⚡)</button>
+            <button class="modal-btn violet" id="btnConfirmPrestige" type="button">Resetuj</button>
           </div>
         </div>
       </div>
 
-      <!-- Reset Confirm Modal -->
+      <!-- Confirm Hard Reset Modal -->
       <div class="modal-backdrop" id="modalReset">
         <div class="modal-card">
-          <h2 class="modal-title">Reset gry</h2>
-          <p class="modal-sub">Usuwa cały postęp i Iskry</p>
+          <h2 class="modal-title">Twardy reset</h2>
+          <p class="modal-sub">Usuwa cały zapis, Iskry, Rdzenie, Galaktyki i Wyzwania.</p>
           <div class="btn-row">
             <button class="modal-btn" id="btnCancelReset" type="button">Anuluj</button>
-            <button class="modal-btn danger" id="btnConfirmReset" type="button">Resetuj</button>
+            <button class="modal-btn rose" id="btnConfirmReset" type="button">Resetuj</button>
           </div>
         </div>
       </div>
     </main>
+
+    <!-- Bottom 4 Tabs -->
+    <nav class="bottom-tabs">
+      <button class="tab-btn active" id="tabBoard" type="button">
+        <span>🎯</span>
+        <span>Tablica</span>
+      </button>
+      <button class="tab-btn" id="tabLocation" type="button">
+        <span>🏗️</span>
+        <span>Lokacja</span>
+        <span class="tab-badge" id="locBadge">!</span>
+      </button>
+      <button class="tab-btn" id="tabPrestige" type="button">
+        <span>⚡</span>
+        <span>Prestiż</span>
+        <span class="tab-badge" id="prestigeBadge">+</span>
+      </button>
+      <button class="tab-btn" id="tabChallenges" type="button">
+        <span>🏆</span>
+        <span>Wyzwania</span>
+      </button>
+    </nav>
   </div>
 
   <script>
@@ -923,378 +1119,672 @@
       "use strict";
 
       // =========================================================================
-      // 1. EKONOMIA I DRZEWKO PRESTIŻU
+      // STAŁE DO STROJENIA TEMPA I FIZYKI
       // =========================================================================
-      const ECONOMY = {
-        STARTING_BALLS: 30,
-        EMERGENCY_BALLS: 15,
-        BASE_MULTIPLIERS: [1, 2, 5, 10],
-        BURST_INTERVAL_MS: 90,
-        PRESTIGE_DIVISOR: 4000,
-        PASSIVE_SPARK_BONUS: 0.10,
-        LOCATION_COST_GROWTH: 1.35,
-        LOCATION_REWARD_GROWTH: 1.35,
-        BASE_BUILDING_COSTS: [
-          [220, 420, 720],
-          [280, 520, 880],
-          [340, 640, 1060],
-          [400, 760, 1260]
-        ],
-        BASE_SLOTS: [
-          { type: "coins", label: "+35", value: 35, tier: "small" },
-          { type: "heist", label: "NAPAD", value: 0, tier: "event" },
-          { type: "coins", label: "+90", value: 90, tier: "medium" },
-          { type: "coins", label: "+200", value: 200, tier: "large" },
-          { type: "coins", label: "+90", value: 90, tier: "medium" },
-          { type: "skok", label: "SKOK 2x", value: 0, tier: "event" },
-          { type: "coins", label: "+35", value: 35, tier: "small" }
-        ],
-        BUBBLE_BASE_COINS: 55,
-        BUMPER_BASE_COINS: 12,
-        HEIST_CHESTS: [
-          { id: "small", icon: "🧰", baseCoins: 160 },
-          { id: "big", icon: "💼", baseCoins: 340 },
-          { id: "jackpot", icon: "👑", baseCoins: 650 }
-        ],
-        SKOK_DROPS_GRANTED: 3,
-        EVENT_CHARGE_MAX: 3
-      };
+      const STORAGE_KEY = "plinko_imperium_prog_v5";
+      const LEGACY_KEYS = [
+        "plinko_imperium_20layers_v4",
+        "plinko_imperium_prestige_v3",
+        "plinko_imperium_minimal_v2"
+      ];
 
-      const PRESTIGE_TREE = [
+      const STAGE_COST_GROWTH = 1.52;        // Koszt etapu: base * 1.52^(stage-1)
+      const STAGE_PAYOUT_GROWTH = 1.34;      // Wypłata bazowa: 1.34^(stage-1)
+      const STAGE_DAMPING_START = 5;         // Powyżej etapu 5 tłumienie surowych monet
+      const STAGE_DAMPING_RATE = 0.78;       // Tłumienie na etap >5: 0.78^(stage-5)
+      const SPARK_DIVISOR = 4000;            // Iskry = floor(sqrt(totalRunCoins / 4000))
+      const CORE_SPARK_DIVISOR = 25;         // Rdzenie = floor(cbrt(lifetimeSparks / 25))
+      const STREAM_MIN_RATE = 2.2;           // Startowy strumień (kulki/s)
+      const STREAM_BASE_MAX_RATE = 18.0;     // Bazowy maks strumień bez ulepszeń
+      const MAX_ACTIVE_BALLS = 140;          // Twardy limit kulek (ochrona FPS)
+      const FIXED_DT = 1 / 60;               // Stały krok fizyki
+
+      // =========================================================================
+      // DEFINICJE: 5 WARSTW KULEK
+      // =========================================================================
+      const BALL_TIERS = [
+        { id: "normal",      name: "Zwykła",      color: "#E2E8F0", ring: "#94A3B8", mult: 1.0,  unlockHint: "Start" },
+        { id: "copper",      name: "Miedziana",   color: "#F59E0B", ring: "#B45309", mult: 1.4,  unlockHint: "Iskry (4 ⚡)" },
+        { id: "electric",    name: "Prądowa",     color: "#38BDF8", ring: "#0284C7", mult: 1.9,  unlockHint: "Iskry (14 ⚡)" },
+        { id: "splitter",    name: "Rozszczepna", color: "#34D399", ring: "#059669", mult: 2.3,  unlockHint: "Rdzenie (1 💠)" },
+        { id: "singularity", name: "Osobliwość",  color: "#A78BFA", ring: "#1E1B4B", mult: 4.5,  unlockHint: "Rdzenie (3 💠)" }
+      ];
+
+      // =========================================================================
+      // DEFINICJE: 4 GALAKTYKI
+      // =========================================================================
+      const GALAXIES = [
         {
-          id: "startPool",
-          icon: "⚪",
-          name: "Pula startowa",
-          sub: (lvl) => `+${lvl * 5} kulek`,
-          costs: [1, 2, 4, 7, 11]
+          id: "glass",
+          name: "Szklana",
+          icon: "🔮",
+          accent: "#38BDF8",
+          gravityMult: 0.96,
+          restitutionMult: 1.18,
+          corridorInset: 0,
+          desc: "Mocniejsze odbicia (+18%) i premia +14%/s za długi lot kulki."
         },
         {
-          id: "coinMult",
-          icon: "🪙",
-          name: "Mnożnik monet",
-          sub: (lvl) => `+${lvl * 20}% monet`,
-          costs: [1, 2, 3, 5, 8]
+          id: "magnetic",
+          name: "Magnetyczna",
+          icon: "🧲",
+          accent: "#34D399",
+          gravityMult: 1.02,
+          restitutionMult: 1.0,
+          corridorInset: 0,
+          desc: "Zderzaki cyklicznie przyciągają/odpychają, +90% wypłaty Prądowych kulek."
         },
         {
-          id: "luckyBubbles",
-          icon: "🫧",
-          name: "Szczęśliwe bąbelki",
-          sub: (lvl) => `Szansa ⚪ poz. ${lvl}`,
-          costs: [2, 4, 7, 12]
+          id: "twin",
+          name: "Bliźniacza",
+          icon: "♊",
+          accent: "#F5B841",
+          gravityMult: 1.0,
+          restitutionMult: 1.02,
+          corridorInset: 0,
+          desc: "Przy Ciśnieniu ≥65% podwójny emiter, +85% wypłaty Rozszczepnych."
         },
         {
-          id: "fastStart",
-          icon: "⚡",
-          name: "Szybszy start",
-          sub: (lvl) => `Seria x${getMaxMultiplier(lvl)}`,
-          costs: [2, 5, 9]
+          id: "heavy",
+          name: "Ciężka",
+          icon: "🕳️",
+          accent: "#A78BFA",
+          gravityMult: 1.42,
+          restitutionMult: 0.92,
+          corridorInset: 18,
+          desc: "Wyższa grawitacja, węższe korytarze, +170% dla Osobliwości i +60% środek."
         }
       ];
 
-      const LOCATIONS = [
+      // =========================================================================
+      // DEFINICJE: 4 MODYFIKATORY STOŁU (LOKACJA)
+      // =========================================================================
+      const TABLE_MODIFIERS = [
+        { id: "gate",     name: "Brama",    icon: "⛩️", baseCost: 26,  sub: (lvl) => `+${lvl + 1} bąbelki nagród` },
+        { id: "workshop", name: "Warsztat", icon: "🔧", baseCost: 34,  sub: (lvl) => `+${lvl * 35}% zderzaków` },
+        { id: "vault",    name: "Skarbiec", icon: "🏦", baseCost: 42,  sub: (lvl) => `+${lvl * 30}% środka` },
+        { id: "tower",    name: "Wieża",    icon: "🗼", baseCost: 52,  sub: (lvl) => `+${lvl * 25}% ładowania` }
+      ];
+
+      // =========================================================================
+      // DEFINICJE: DRZEWKO ISKIER (WARSTWA 1)
+      // =========================================================================
+      const SPARK_UPGRADES = [
+        { id: "s_pool",       icon: "⚪", name: "Pula i DOŁADUJ",     max: 12, cost: (l) => Math.round(1 + l * 1.6),     sub: (l) => `+${l * 6} kulek startowych i DOŁADUJ` },
+        { id: "s_stream",     icon: "💨", name: "Ciśnienie i Pompa",  max: 10, cost: (l) => Math.round(2 + l * 2.2),     sub: (l) => `+${(l * 4.5).toFixed(1)}/s maks. strumienia` },
+        { id: "s_coins",      icon: "🪙", name: "Mnożnik Monet",      max: 15, cost: (l) => Math.round(1 + Math.pow(l, 1.45) * 1.4), sub: (l) => `+${l * 25}% wszystkich monet` },
+        { id: "s_copper",     icon: "🟠", name: "Kulka: Miedziana",   max: 1,  cost: () => 4,                            sub: () => "Przebija bąbelki bez utraty pędu (1.4x)" },
+        { id: "s_electric",   icon: "⚡", name: "Kulka: Prądowa",     max: 1,  cost: () => 14,                           sub: () => "Łuk do 2 kołków/bąbelków ze zderzaka (1.9x)" },
+        { id: "s_tier_luck",  icon: "🎲", name: "Katalizator Warstw", max: 10, cost: (l) => Math.round(3 + l * 2.8),     sub: (l) => `+${l * 4}% bazowej szansy na wyższą warstwę` },
+        { id: "s_auto_refill",icon: "🤖", name: "Auto-doładowanie",   max: 1,  cost: () => 6,                            sub: () => "Automatycznie odnawia pulę przy 0 kulek" },
+        { id: "s_auto_stream",icon: "🎛️", name: "Auto-strumień",      max: 1,  cost: () => 18,                           sub: () => "Utrzymuje zrzut z suwakiem docelowego Ciśnienia" }
+      ];
+
+      // =========================================================================
+      // DEFINICJE: DRZEWKO RDZENI (WARSTWA 2 — GALAKTYKI)
+      // =========================================================================
+      const CORE_UPGRADES = [
+        { id: "g_splitter",     icon: "🌿", name: "Kulka: Rozszczepna",  max: 1, cost: () => 1,                  sub: () => "Dzieli się na 2 przy pierwszym zderzaku (2.3x)" },
+        { id: "g_singularity",  icon: "🟣", name: "Kulka: Osobliwość",   max: 1, cost: () => 3,                  sub: () => "Ściąga pobliskie kulki i mnoży slot ×2.5 (4.5x)" },
+        { id: "g_start_portal", icon: "🚀", name: "Startowy Skok Etapu", max: 5, cost: (l) => 2 + l * 2,         sub: (l) => `Start prestiżu od Etapu ${1 + l}` },
+        { id: "g_damping_cut",  icon: "🛡️", name: "Przebicie Tłumienia", max: 6, cost: (l) => 1 + l * 2,         sub: (l) => `Redukuje tłumienie Etap 6+ o ${Math.min(90, l * 15)}%` },
+        { id: "g_hyper_stream", icon: "🌀", name: "Nadstrumień",         max: 6, cost: (l) => 2 + l * 2,         sub: (l) => `+${l * 6}/s limitu strumienia i +${l * 15}% Ciśnienia` },
+        { id: "g_auto_upgrader",icon: "🏗️", name: "Auto-ulepszacz",      max: 1, cost: () => 1,                  sub: () => "Kupuje najtańszy modyfikator stołu" },
+        { id: "g_auto_stage",   icon: "⏭️", name: "Auto-skok etapu",     max: 1, cost: () => 2,                  sub: () => "Przechodzi dalej natychmiast po 12/12" },
+        { id: "g_auto_prestige",icon: "✨", name: "Auto-prestiż",        max: 1, cost: () => 5,                  sub: () => "Odpala prestiż po przekroczeniu progu Iskier" }
+      ];
+
+      // =========================================================================
+      // DEFINICJE: 4 WYZWANIA
+      // =========================================================================
+      const CHALLENGES = [
         {
-          name: "Złota Przystań",
-          accent: "#f59e0b",
-          peg: "#94a3b8",
-          bumper: "#f43f5e",
-          buildings: [
-            { name: "Brama", icon: "⛩️" },
-            { name: "Warsztat", icon: "🛠️" },
-            { name: "Skarbiec", icon: "🏦" },
-            { name: "Wieża", icon: "🗼" }
-          ],
-          pegStyle: "classic",
-          bumperPreset: 0
+          id: "no_bumpers",
+          icon: "🚫",
+          name: "Bez zderzaków",
+          targetStage: 3,
+          handicap: "Zderzaki są wyłączone na całej tablicy.",
+          rewardText: "Na stałe: +25% wartości przegródek"
         },
         {
-          name: "Neonowa Zatoka",
-          accent: "#22d3ee",
-          peg: "#67e8f9",
-          bumper: "#ec4899",
-          buildings: [
-            { name: "Śluza", icon: "🛸" },
-            { name: "Dok", icon: "⚙️" },
-            { name: "Kasyno", icon: "💎" },
-            { name: "Antena", icon: "📡" }
-          ],
-          pegStyle: "diamond",
-          bumperPreset: 1
+          id: "fast_floor",
+          icon: "⬇️",
+          name: "Szybkie dno",
+          targetStage: 4,
+          handicap: "Grawitacja stołu zwiększona o +65%.",
+          rewardText: "Na stałe: +40% szybsza rampa strumienia"
         },
         {
-          name: "Cytadela",
-          accent: "#a78bfa",
-          peg: "#fcd34d",
-          bumper: "#38bdf8",
-          buildings: [
-            { name: "Most", icon: "🏰" },
-            { name: "Kuźnia", icon: "⚒️" },
-            { name: "Mennica", icon: "🪙" },
-            { name: "Bastion", icon: "👑" }
-          ],
-          pegStyle: "wave",
-          bumperPreset: 2
+          id: "empty_sides",
+          icon: "🕳️",
+          name: "Puste boki",
+          targetStage: 4,
+          handicap: "Skrajne przegródki wypłacają 0 monet.",
+          rewardText: "Na stałe: +8% szansy na wyższą warstwę kulki"
         },
         {
-          name: "Szmaragdowy Szczyt",
-          accent: "#10b981",
-          peg: "#6ee7b7",
-          bumper: "#f59e0b",
-          buildings: [
-            { name: "Łuk", icon: "🏔️" },
-            { name: "Huta", icon: "🔮" },
-            { name: "Krypta", icon: "🏯" },
-            { name: "Iglica", icon: "⚡" }
-          ],
-          pegStyle: "funnel",
-          bumperPreset: 3
+          id: "cold_table",
+          icon: "❄️",
+          name: "Zimny stół",
+          targetStage: 5,
+          handicap: "Ciśnienie nie daje żadnych bonusów prędkości ani warstw.",
+          rewardText: "Na stałe: +15 kulek do puli startowej i DOŁADUJ"
         }
       ];
 
-      const STORAGE_KEY = "plinko_imperium_prestige_v2";
-
-      function getMaxMultiplier(fastStartLvl) {
-        if (fastStartLvl >= 3) return 25;
-        if (fastStartLvl === 2) return 20;
-        if (fastStartLvl === 1) return 15;
-        return 10;
-      }
-
       // =========================================================================
-      // 2. STAN GRY + LOCALSTORAGE
+      // STAN GRY & MIGRACJA LOCALSTORAGE
       // =========================================================================
       function createDefaultState() {
         return {
-          locationIndex: 0,
-          coins: 0,
-          totalRunCoins: 0,
-          balls: ECONOMY.STARTING_BALLS,
-          multiplier: 1,
-          buildings: [0, 0, 0, 0],
-          skokDropsLeft: 0,
-          hitBoostBonus: 0,
-          eventCharge: 0,
-          dropRatioX: 0.5,
-          hasDroppedOnce: false,
           theme: "dark",
           muted: false,
+          hasDropped: false,
+          stage: 1,
+          highestStage: 1,
+          coins: 0,
+          totalRunCoins: 0,
+          balls: 25,
           sparks: 0,
-          prestigeUpgrades: {
-            startPool: 0,
-            coinMult: 0,
-            luckyBubbles: 0,
-            fastStart: 0
-          }
+          lifetimeSparks: 0,
+          cores: 0,
+          galaxiesUnlocked: false,
+          galaxyId: "glass",
+          skokDropsLeft: 0,
+          charge: 0,
+          tempBoost: 0,
+          modifiers: { gate: 0, workshop: 0, vault: 0, tower: 0 },
+          sparkUpgrades: {
+            s_pool: 0, s_stream: 0, s_coins: 0, s_copper: 0,
+            s_electric: 0, s_tier_luck: 0, s_auto_refill: 0, s_auto_stream: 0
+          },
+          coreUpgrades: {
+            g_splitter: 0, g_singularity: 0, g_start_portal: 0, g_damping_cut: 0,
+            g_hyper_stream: 0, g_auto_upgrader: 0, g_auto_stage: 0, g_auto_prestige: 0
+          },
+          autos: {
+            refillOn: false,
+            streamOn: false,
+            streamTargetPressure: 70,
+            upgraderOn: false,
+            stageOn: false,
+            prestigeOn: false,
+            prestigeThreshold: 10
+          },
+          activeChallengeId: null,
+          completedChallenges: []
         };
       }
 
       function loadState() {
+        const def = createDefaultState();
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return createDefaultState();
+          let raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            // Migracja ze starszych wersji zapisu Plinko Imperium
+            for (const oldKey of LEGACY_KEYS) {
+              const oldRaw = localStorage.getItem(oldKey);
+              if (oldRaw) {
+                const old = JSON.parse(oldRaw);
+                if (old && typeof old === "object") {
+                  def.theme = old.theme === "amoled" ? "amoled" : "dark";
+                  def.muted = Boolean(old.muted);
+                  def.sparks = Math.max(0, Math.floor(Number(old.sparks) || 0));
+                  def.lifetimeSparks = Math.max(def.sparks, Math.floor(Number(old.lifetimeSparks) || def.sparks));
+                  def.cores = Math.max(0, Math.floor(Number(old.cores) || 0));
+                  if (def.lifetimeSparks >= 25 || def.cores > 0) def.galaxiesUnlocked = true;
+                  def.coins = Math.max(0, Math.floor(Number(old.coins) || 0));
+                }
+                break;
+              }
+            }
+            return def;
+          }
           const parsed = JSON.parse(raw);
-          const def = createDefaultState();
+          if (!parsed || typeof parsed !== "object") return def;
+
           return {
             ...def,
-            ...parsed,
-            buildings: Array.isArray(parsed.buildings) && parsed.buildings.length === 4 ? parsed.buildings : def.buildings,
-            prestigeUpgrades: { ...def.prestigeUpgrades, ...(parsed.prestigeUpgrades || {}) }
+            theme: parsed.theme === "amoled" ? "amoled" : "dark",
+            muted: Boolean(parsed.muted),
+            hasDropped: Boolean(parsed.hasDropped),
+            stage: Math.max(1, Math.floor(Number(parsed.stage) || 1)),
+            highestStage: Math.max(1, Math.floor(Number(parsed.highestStage) || 1)),
+            coins: Math.max(0, Number(parsed.coins) || 0),
+            totalRunCoins: Math.max(0, Number(parsed.totalRunCoins) || 0),
+            balls: Math.max(0, Math.floor(Number(parsed.balls) || 0)),
+            sparks: Math.max(0, Math.floor(Number(parsed.sparks) || 0)),
+            lifetimeSparks: Math.max(0, Math.floor(Number(parsed.lifetimeSparks) || 0)),
+            cores: Math.max(0, Math.floor(Number(parsed.cores) || 0)),
+            galaxiesUnlocked: Boolean(parsed.galaxiesUnlocked),
+            galaxyId: GALAXIES.some((g) => g.id === parsed.galaxyId) ? parsed.galaxyId : "glass",
+            skokDropsLeft: Math.max(0, Math.floor(Number(parsed.skokDropsLeft) || 0)),
+            charge: Math.max(0, Math.min(3, Math.floor(Number(parsed.charge) || 0))),
+            tempBoost: Math.max(0, Math.floor(Number(parsed.tempBoost) || 0)),
+            modifiers: { ...def.modifiers, ...(parsed.modifiers || {}) },
+            sparkUpgrades: { ...def.sparkUpgrades, ...(parsed.sparkUpgrades || {}) },
+            coreUpgrades: { ...def.coreUpgrades, ...(parsed.coreUpgrades || {}) },
+            autos: { ...def.autos, ...(parsed.autos || {}) },
+            activeChallengeId: CHALLENGES.some((c) => c.id === parsed.activeChallengeId) ? parsed.activeChallengeId : null,
+            completedChallenges: Array.isArray(parsed.completedChallenges)
+              ? parsed.completedChallenges.filter((id) => CHALLENGES.some((c) => c.id === id))
+              : []
           };
-        } catch (e) {
-          return createDefaultState();
+        } catch {
+          return def;
         }
       }
 
       let state = loadState();
-
       function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (e) {
-          // Ignore storage quota errors
-        }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
       }
 
       // =========================================================================
-      // 3. WEB AUDIO API
+      // FORMATOWANIE I POMOCNIKI
       // =========================================================================
-      const SoundFX = (() => {
-        let ctx = null;
-
-        function ensureCtx() {
-          if (state.muted) return null;
-          if (!ctx) {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return null;
-            ctx = new AudioCtx();
-          }
-          if (ctx.state === "suspended") ctx.resume().catch(() => {});
-          return ctx;
-        }
-
-        function tone(freq, duration, type = "sine", gainVal = 0.075, slideTo = null, delay = 0) {
-          const c = ensureCtx();
-          if (!c) return;
-          const now = c.currentTime + delay;
-          const osc = c.createOscillator();
-          const gain = c.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, now);
-          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
-          gain.gain.setValueAtTime(0.0001, now);
-          gain.gain.linearRampToValueAtTime(gainVal, now + 0.01);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-          osc.connect(gain);
-          gain.connect(c.destination);
-          osc.start(now);
-          osc.stop(now + duration + 0.02);
-        }
-
-        return {
-          unlock: () => ensureCtx(),
-          drop: () => tone(330, 0.08, "triangle", 0.09, 540),
-          peg: (r = 0.5) => {
-            const f = 470 + r * 380 + (Math.random() - 0.5) * 35;
-            tone(f, 0.05, "sine", 0.04, f * 1.05);
-          },
-          bumper: () => {
-            tone(190, 0.12, "triangle", 0.11, 410);
-            tone(560, 0.08, "sine", 0.05, 740, 0.02);
-          },
-          bubble: (kind) => {
-            if (kind === "ball") {
-              tone(523, 0.08, "sine", 0.08, 784);
-              tone(784, 0.1, "sine", 0.07, 1046, 0.05);
-            } else {
-              tone(640, 0.07, "sine", 0.07, 940);
-            }
-          },
-          slot: (big) => {
-            if (big) {
-              tone(523, 0.1, "triangle", 0.09, 659);
-              tone(659, 0.1, "triangle", 0.09, 784, 0.07);
-              tone(784, 0.15, "sine", 0.1, 1046, 0.14);
-            } else {
-              tone(440, 0.09, "sine", 0.07, 660);
-            }
-          },
-          upgrade: () => {
-            tone(440, 0.07, "triangle", 0.08);
-            tone(554, 0.07, "triangle", 0.08, null, 0.05);
-            tone(659, 0.12, "sine", 0.09, null, 0.1);
-          },
-          event: () => {
-            tone(392, 0.09, "triangle", 0.08, 523);
-            tone(523, 0.1, "triangle", 0.08, 784, 0.07);
-            tone(784, 0.16, "sine", 0.09, 1046, 0.14);
-          }
-        };
-      })();
-
-      // =========================================================================
-      // 4. OBLICZENIA EKONOMII I PRESTIŻU
-      // =========================================================================
-      function getLocationConfig(idx = state.locationIndex) {
-        const base = LOCATIONS[idx % LOCATIONS.length];
-        if (idx < LOCATIONS.length) return base;
-        const cycle = Math.floor(idx / LOCATIONS.length) + 1;
-        return { ...base, name: `${base.name} ${cycle}` };
+      function fmt(n) {
+        if (!isFinite(n)) return "0";
+        if (n < 1000) return Math.floor(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+        const s = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp"];
+        const i = Math.min(s.length - 1, Math.floor(Math.log10(n) / 3));
+        const val = n / Math.pow(1000, i);
+        return (val >= 100 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(2)) + s[i];
       }
 
-      function getLocationRewardScale() {
-        return Math.pow(ECONOMY.LOCATION_REWARD_GROWTH, state.locationIndex);
+      function getGalaxy() {
+        return GALAXIES.find((g) => g.id === state.galaxyId) || GALAXIES[0];
       }
 
-      function getLocationCostScale() {
-        return Math.pow(ECONOMY.LOCATION_COST_GROWTH, state.locationIndex);
+      function hasChallenge(id) {
+        return state.completedChallenges.includes(id);
       }
 
-      function getBuildingUpgradeCost(bIdx, lvl) {
-        if (lvl >= 3) return null;
-        return Math.round((ECONOMY.BASE_BUILDING_COSTS[bIdx][lvl] * getLocationCostScale()) / 10) * 10;
+      function getStartingPool() {
+        return 25 + state.sparkUpgrades.s_pool * 6 + (hasChallenge("cold_table") ? 15 : 0);
       }
 
-      function getStartBalls() {
-        return ECONOMY.STARTING_BALLS + state.prestigeUpgrades.startPool * 5;
+      function getMaxStreamRate() {
+        return STREAM_BASE_MAX_RATE + state.sparkUpgrades.s_stream * 4.5 + state.coreUpgrades.g_hyper_stream * 6;
       }
 
-      function getStageClearBonusCoins() {
-        const fastLvl = state.prestigeUpgrades.fastStart;
-        if (fastLvl <= 0) return 0;
-        const base = fastLvl === 1 ? 250 : fastLvl === 2 ? 550 : 1000;
-        return Math.round(base * getLocationRewardScale() * getCoinMultiplier());
+      function getRampMultiplier() {
+        return (1 + state.sparkUpgrades.s_stream * 0.12) * (hasChallenge("fast_floor") ? 1.4 : 1.0);
       }
 
-      function getStageClearBonusBalls() {
-        return state.prestigeUpgrades.fastStart * 2;
+      function getEffectivePressure() {
+        if (state.activeChallengeId === "cold_table") return 0;
+        return pressure;
+      }
+
+      function getStageDamping() {
+        if (state.stage <= STAGE_DAMPING_START) return 1;
+        const raw = Math.pow(STAGE_DAMPING_RATE, state.stage - STAGE_DAMPING_START);
+        const cut = Math.min(0.90, state.coreUpgrades.g_damping_cut * 0.15);
+        return raw + (1 - raw) * cut;
       }
 
       function getCoinMultiplier() {
-        const treeMult = 1 + state.prestigeUpgrades.coinMult * 0.20;
-        const sparkMult = 1 + state.sparks * ECONOMY.PASSIVE_SPARK_BONUS;
-        return treeMult * sparkMult;
-      }
-
-      function getSlotCoins(baseValue, ballMult, skokFlag = state.skokDropsLeft > 0, isCenterSlot = false) {
-        const skok = skokFlag ? 2 : 1;
-        const vaultMult = isCenterSlot ? 1 + (state.buildings[2] || 0) * 0.25 : 1;
-        return Math.round(baseValue * getLocationRewardScale() * getCoinMultiplier() * vaultMult * ballMult * skok);
-      }
-
-      function getBubbleCoins(ballMult, skokFlag = state.skokDropsLeft > 0) {
-        const skok = skokFlag ? 2 : 1;
-        return Math.round(ECONOMY.BUBBLE_BASE_COINS * getLocationRewardScale() * getCoinMultiplier() * ballMult * skok);
-      }
-
-      function getBumperCoins(ballMult, skokFlag = state.skokDropsLeft > 0) {
-        const skok = skokFlag ? 2 : 1;
-        const workshopMult = 1 + (state.buildings[1] || 0) * 0.35;
-        return Math.max(5, Math.round(ECONOMY.BUMPER_BASE_COINS * getLocationRewardScale() * getCoinMultiplier() * workshopMult * ballMult * skok));
-      }
-
-      function getHeistCoins(baseCoins, skokFlag = state.skokDropsLeft > 0) {
-        const skok = skokFlag ? 2 : 1;
-        return Math.round(baseCoins * getLocationRewardScale() * getCoinMultiplier() * skok);
+        const sparkPassive = 1 + state.sparks * 0.10;
+        const sparkTree = 1 + state.sparkUpgrades.s_coins * 0.25;
+        const stageGrowth = Math.pow(STAGE_PAYOUT_GROWTH, state.stage - 1);
+        const damping = getStageDamping();
+        const skok = state.skokDropsLeft > 0 ? 2 : 1;
+        return sparkPassive * sparkTree * stageGrowth * damping * skok;
       }
 
       function getClaimableSparks() {
-        return Math.floor(Math.sqrt(state.totalRunCoins / ECONOMY.PRESTIGE_DIVISOR));
+        return Math.floor(Math.sqrt(state.totalRunCoins / SPARK_DIVISOR));
       }
 
-      function getCoinsToNextSpark() {
-        const current = getClaimableSparks();
-        const nextThreshold = (current + 1) * (current + 1) * ECONOMY.PRESTIGE_DIVISOR;
-        return Math.max(0, nextThreshold - state.totalRunCoins);
+      function getNextSparkCoins() {
+        const next = getClaimableSparks() + 1;
+        return Math.max(0, next * next * SPARK_DIVISOR - state.totalRunCoins);
       }
 
-      function getAvailableMultipliers() {
-        const list = [...ECONOMY.BASE_MULTIPLIERS];
-        const fastLvl = state.prestigeUpgrades.fastStart;
-        if (fastLvl >= 1) list.push(15);
-        if (fastLvl >= 2) list.push(20);
-        if (fastLvl >= 3) list.push(25);
-        return list;
+      function getClaimableCores() {
+        return Math.floor(Math.cbrt(state.lifetimeSparks / CORE_SPARK_DIVISOR));
       }
 
-      function getBurstIntervalSec() {
-        const fastLvl = state.prestigeUpgrades.fastStart;
-        const ms = fastLvl >= 3 ? 55 : fastLvl >= 1 ? 75 : ECONOMY.BURST_INTERVAL_MS;
-        return ms / 1000;
+      function getModifierCost(modId) {
+        const mod = TABLE_MODIFIERS.find((m) => m.id === modId);
+        const lvl = state.modifiers[modId] || 0;
+        return Math.round(mod.baseCost * Math.pow(STAGE_COST_GROWTH, state.stage - 1) * Math.pow(1.48, lvl));
       }
 
-      function enforceValidMultiplier() {
-        const avail = getAvailableMultipliers();
-        if (state.balls <= 0) {
-          state.multiplier = 1;
+      function getModifierSum() {
+        return TABLE_MODIFIERS.reduce((sum, m) => sum + (state.modifiers[m.id] || 0), 0);
+      }
+
+      function isTierUnlocked(tierId) {
+        if (tierId === "normal") return true;
+        if (tierId === "copper") return state.sparkUpgrades.s_copper >= 1;
+        if (tierId === "electric") return state.sparkUpgrades.s_electric >= 1;
+        if (tierId === "splitter") return state.coreUpgrades.g_splitter >= 1;
+        if (tierId === "singularity") return state.coreUpgrades.g_singularity >= 1;
+        return false;
+      }
+
+      function getHigherTierBonusChance() {
+        const pBonus = getEffectivePressure() * (0.36 + state.coreUpgrades.g_hyper_stream * 0.06);
+        const uBonus = state.sparkUpgrades.s_tier_luck * 0.04;
+        const cBonus = hasChallenge("empty_sides") ? 0.08 : 0;
+        return pBonus + uBonus + cBonus;
+      }
+
+      function rollBallTier() {
+        const p = getEffectivePressure();
+        const boost = getHigherTierBonusChance();
+        const candidates = [];
+        if (isTierUnlocked("singularity")) candidates.push({ id: "singularity", chance: Math.min(0.28, 0.03 + boost * 0.25) });
+        if (isTierUnlocked("splitter")) candidates.push({ id: "splitter", chance: Math.min(0.35, 0.06 + boost * 0.35) });
+        if (isTierUnlocked("electric")) candidates.push({ id: "electric", chance: Math.min(0.45, 0.09 + boost * 0.45) });
+        if (isTierUnlocked("copper")) candidates.push({ id: "copper", chance: Math.min(0.55, 0.14 + boost * 0.55 + p * 0.1) });
+
+        for (const c of candidates) {
+          if (Math.random() < c.chance) return BALL_TIERS.find((t) => t.id === c.id);
+        }
+        return BALL_TIERS[0];
+      }
+
+      // =========================================================================
+      // WEB AUDIO (CZYSTA SYNTEZA, ZERO PLIKÓW)
+      // =========================================================================
+      let audioCtx = null;
+      let lastSfxTime = 0;
+
+      function ensureAudio() {
+        if (state.muted) return null;
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        return audioCtx;
+      }
+
+      function playTone(freq, dur, type = "sine", vol = 0.03, endFreq = null) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        if (now - lastSfxTime < 0.022 && vol < 0.05) return;
+        lastSfxTime = now;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.01);
+      }
+
+      // =========================================================================
+      // FIZYKA STOŁU & GEOMETRIA ETAPÓW
+      // =========================================================================
+      const canvas = document.getElementById("plinkoCanvas");
+      const ctx = canvas.getContext("2d");
+
+      let boardW = 360;
+      let boardH = 500;
+      let emitterX = 180;
+
+      let pegs = [];
+      let bumpers = [];
+      let bubbles = [];
+      let oneWayGates = [];
+      let rotors = [];
+      let capturePockets = [];
+      let portals = [];
+      let overheatZones = [];
+      let slots = [];
+
+      let activeBalls = [];
+      let particles = [];
+      let floatTexts = [];
+      let electricArcs = [];
+
+      let isHolding = false;
+      let holdDuration = 0;
+      let pressure = 0;
+      let spawnAccum = 0;
+      let boardTime = 0;
+      let autoTickAccum = 0;
+      let toastTimer = null;
+
+      function showToast(text, borderColor = "var(--accent-gold)") {
+        const el = document.getElementById("flightToast");
+        el.textContent = text;
+        el.style.borderColor = borderColor;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 1700);
+      }
+
+      function getBoardColors() {
+        const isAmoled = state.theme === "amoled";
+        return {
+          bg: isAmoled ? "#030406" : "#13161C",
+          peg: isAmoled ? "#475569" : "#64748B",
+          bumper: getGalaxy().accent,
+          slotBg: isAmoled ? "#090A0D" : "#181B22",
+          slotBorder: isAmoled ? "#1E222B" : "#2D3546"
+        };
+      }
+
+      function rebuildBoardGeometry() {
+        const gal = getGalaxy();
+        const inset = gal.corridorInset || 0;
+        const leftWall = 12 + inset;
+        const rightWall = boardW - 12 - inset;
+        const usableW = Math.max(180, rightWall - leftWall);
+
+        emitterX = Math.max(leftWall + 24, Math.min(rightWall - 24, emitterX));
+
+        // 1. Siatka kołków
+        pegs = [];
+        const rows = state.stage >= 5 ? 9 : 8;
+        const topY = 76;
+        const bottomY = boardH - 72;
+        const rowH = (bottomY - topY) / rows;
+        const ballDia = 13;
+        const pegMinMargin = Math.max(leftWall + ballDia * 1.4, leftWall + 18);
+        const pegMaxMargin = Math.min(rightWall - ballDia * 1.4, rightWall - 18);
+
+        for (let r = 0; r < rows; r++) {
+          const isOdd = r % 2 === 1;
+          const cols = isOdd ? 8 : 7;
+          const span = pegMaxMargin - pegMinMargin;
+          const stepX = span / (cols - 1);
+          const y = topY + r * rowH;
+          for (let c = 0; c < cols; c++) {
+            const x = pegMinMargin + c * stepX;
+            pegs.push({ x, y, r: 4.2, flash: 0 });
+          }
+        }
+
+        // 2. Zderzaki (Etapy 1-2 stałe, 3+ przesuwające się, Wyzwanie "Bez zderzaków" wyłącza)
+        bumpers = [];
+        if (state.activeChallengeId !== "no_bumpers") {
+          const midY = topY + (bottomY - topY) * 0.43;
+          const moving = state.stage >= 3;
+          bumpers.push({
+            baseX: leftWall + usableW * 0.28, x: leftWall + usableW * 0.28,
+            y: midY, r: 15, amp: moving ? 26 : 0, speed: 1.5, phase: 0, flash: 0
+          });
+          bumpers.push({
+            baseX: leftWall + usableW * 0.50, x: leftWall + usableW * 0.50,
+            y: midY - rowH * 1.1, r: 16, amp: moving ? 22 : 0, speed: -1.8, phase: 1.4, flash: 0
+          });
+          bumpers.push({
+            baseX: leftWall + usableW * 0.72, x: leftWall + usableW * 0.72,
+            y: midY, r: 15, amp: moving ? 26 : 0, speed: 1.5, phase: 3.1, flash: 0
+          });
+        }
+
+        // 3. Jednokierunkowe bramki (Etapy 3+)
+        oneWayGates = [];
+        if (state.stage >= 3) {
+          const gateY = topY + (bottomY - topY) * 0.24;
+          oneWayGates.push({ x1: leftWall + usableW * 0.14, x2: leftWall + usableW * 0.42, y: gateY });
+          oneWayGates.push({ x1: leftWall + usableW * 0.58, x2: leftWall + usableW * 0.86, y: gateY });
+        }
+
+        // 4. Wirniki + Kieszenie przechwytujące (Etapy 5+)
+        rotors = [];
+        capturePockets = [];
+        if (state.stage >= 5) {
+          const rY = topY + (bottomY - topY) * 0.62;
+          rotors.push({ x: leftWall + usableW * 0.34, y: rY, len: 22, angle: 0, omega: 2.3 });
+          rotors.push({ x: leftWall + usableW * 0.66, y: rY, len: 22, angle: 0.7, omega: -2.3 });
+
+          const pY = topY + (bottomY - topY) * 0.52;
+          capturePockets.push({ x: leftWall + usableW * 0.16, y: pY, r: 15, stored: [], cap: 3, cooldown: 0 });
+          capturePockets.push({ x: leftWall + usableW * 0.84, y: pY, r: 15, stored: [], cap: 3, cooldown: 0 });
+        }
+
+        // 5. Portale + Strefy przegrzania (Etapy 7+)
+        portals = [];
+        overheatZones = [];
+        if (state.stage >= 7) {
+          portals.push({
+            inX: leftWall + usableW * 0.22, inY: topY + (bottomY - topY) * 0.78,
+            outX: leftWall + usableW * 0.50, outY: topY + 26, r: 14, color: "#38BDF8"
+          });
+          portals.push({
+            inX: leftWall + usableW * 0.78, inY: topY + (bottomY - topY) * 0.78,
+            outX: leftWall + usableW * 0.50, outY: topY + 26, r: 14, color: "#A78BFA"
+          });
+          overheatZones.push({
+            x: leftWall + usableW * 0.50, y: topY + (bottomY - topY) * 0.68, r: 30
+          });
+        }
+
+        // 6. Bąbelki nagród
+        respawnBubbles();
+
+        // 7. Przegródki dolne (7 przegródek)
+        const slotCount = 7;
+        const slotW = usableW / slotCount;
+        const defs = [
+          { type: "coins", label: "x1", base: 8, edge: true },
+          { type: "coins", label: "x2", base: 16, edge: false },
+          { type: "skok",  label: "SKOK", base: 12, edge: false },
+          { type: "coins", label: "JACKPOT", base: 42, center: true },
+          { type: "charge",label: "+⚡", base: 14, edge: false },
+          { type: "coins", label: "x2", base: 16, edge: false },
+          { type: "coins", label: "x1", base: 8, edge: true }
+        ];
+        slots = defs.map((d, i) => ({
+          ...d,
+          x: leftWall + i * slotW,
+          w: slotW,
+          y: boardH - 46,
+          h: 38,
+          flash: 0
+        }));
+      }
+
+      function respawnBubbles() {
+        const gal = getGalaxy();
+        const inset = gal.corridorInset || 0;
+        const leftWall = 26 + inset;
+        const rightWall = boardW - 26 - inset;
+        const count = 4 + (state.modifiers.gate || 0);
+        bubbles = [];
+        for (let i = 0; i < count; i++) {
+          const t = (i + 0.5) / count;
+          const x = leftWall + t * (rightWall - leftWall);
+          const y = 118 + (i % 2 === 0 ? 18 : 78) + ((i * 19) % 45);
+          const roll = Math.random();
+          let kind = "coins";
+          if (roll < 0.22) kind = "ball";
+          else if (roll < 0.40) kind = "charge";
+          else if (roll < 0.54) kind = "boost";
+          bubbles.push({ x, y, r: 12.5, kind, alive: true, flash: 0 });
+        }
+      }
+
+      // =========================================================================
+      // WYPUSZCZANIE KULEK (CIŚNIENIE + WARSTWY + LIMIT)
+      // =========================================================================
+      function spawnOneBall(xPos, forceTier = null, isChild = false, customVx = null, customVy = null) {
+        if (activeBalls.length >= MAX_ACTIVE_BALLS) {
+          // Twardy limit kulek — zamiana na błysk i natychmiastową mikro-wypłatę
+          const instant = Math.max(1, Math.round(10 * getCoinMultiplier()));
+          addCoins(instant);
+          particles.push({ x: xPos, y: 36, vx: 0, vy: 20, life: 0.35, color: "#38BDF8", r: 6 });
           return;
         }
-        const allowed = avail.filter((m) => m <= state.balls);
-        if (!allowed.includes(state.multiplier)) {
-          state.multiplier = allowed[allowed.length - 1] || 1;
-        }
+        const p = getEffectivePressure();
+        const tier = forceTier || rollBallTier();
+        const spread = (1 + p * 1.8) * (isChild ? 1 : 1);
+        const vx = customVx !== null ? customVx : (Math.random() - 0.5) * 48 * spread;
+        const vy = customVy !== null ? customVy : 60 + p * 165;
+        const r = isChild ? 5.2 : (tier.id === "singularity" ? 8.2 : 6.6);
+
+        activeBalls.push({
+          x: xPos,
+          y: 26,
+          vx,
+          vy,
+          r,
+          tier,
+          isChild,
+          hasSplit: isChild,
+          flightTime: 0,
+          localMult: 1,
+          portalCd: 0
+        });
       }
 
-      function formatNum(n) {
-        return Math.floor(n).toLocaleString("pl-PL");
+      function performDropTick(dt) {
+        const shouldFire = isHolding || (state.sparkUpgrades.s_auto_stream >= 1 && state.autos.streamOn);
+        const cold = state.activeChallengeId === "cold_table";
+
+        if (shouldFire && state.balls > 0) {
+          holdDuration += dt;
+          const rampSpeed = getRampMultiplier();
+          const targetP = isHolding ? 1.0 : (state.autos.streamTargetPressure / 100);
+          const pRate = (0.42 + state.coreUpgrades.g_hyper_stream * 0.06) * rampSpeed;
+          if (!cold) {
+            if (pressure < targetP) pressure = Math.min(targetP, pressure + pRate * dt);
+            else pressure = Math.max(targetP, pressure - 0.9 * dt);
+          } else {
+            pressure = 0;
+          }
+
+          // Nieliniowa rampa strumienia: 2.2/s -> maxRate
+          const maxRate = getMaxStreamRate();
+          const rampNorm = Math.min(1, Math.pow((holdDuration * rampSpeed) / 3.4, 1.65));
+          const currentRate = STREAM_MIN_RATE + (maxRate - STREAM_MIN_RATE) * rampNorm;
+
+          spawnAccum += currentRate * dt;
+          while (spawnAccum >= 1 && state.balls > 0) {
+            spawnAccum -= 1;
+            state.balls -= 1;
+            if (!state.hasDropped) {
+              state.hasDropped = true;
+              document.getElementById("aimHint").classList.add("hidden");
+            }
+            const gal = getGalaxy();
+            if (gal.id === "twin" && getEffectivePressure() >= 0.65) {
+              spawnOneBall(emitterX - 10, null, false, -26, 95);
+              spawnOneBall(emitterX + 10, null, false, 26, 95);
+            } else {
+              spawnOneBall(emitterX);
+            }
+            playTone(340 + pressure * 240, 0.035, "triangle", 0.015);
+          }
+          if (state.balls === 0) updateHUD();
+        } else {
+          holdDuration = Math.max(0, holdDuration - dt * 2.5);
+          pressure = Math.max(0, pressure - dt * 1.45);
+          spawnAccum = 0;
+        }
       }
 
       function addCoins(amount) {
@@ -1303,1330 +1793,1339 @@
         state.totalRunCoins += amount;
       }
 
-      // =========================================================================
-      // 5. FIZYKA PLANSZY + SERIE KULEK (90 ms)
-      // =========================================================================
-      const canvas = document.getElementById("plinkoCanvas");
-      const ctx2d = canvas.getContext("2d");
-
-      let boardW = 360;
-      let boardH = 500;
-      let pegs = [];
-      let bumpers = [];
-      let bubbles = [];
-      let dividers = [];
-      let slots = [];
-      let balls = [];
-      let floatTexts = [];
-      let particles = [];
-      let slotFlashes = new Array(7).fill(0);
-      let shakeTime = 0;
-      let shakeMag = 0;
-
-      // Burst queue for x2 / x5 / x10 / etc.
-      let burstRemaining = 0;
-      let burstTimer = 0;
-      let burstSkokActive = false;
-      let burstBoostPerBall = 0;
-      let emptyCheckTimer = 0;
-
-      const PHYSICS = {
-        FIXED_DT: 1 / 120,
-        GRAVITY: 1120,
-        AIR_DRAG: 0.999,
-        BALL_RADIUS: 8,
-        PEG_RADIUS: 4.2,
-        BUMPER_RADIUS: 16,
-        BUBBLE_RADIUS: 14.5,
-        PEG_RESTITUTION: 0.56,
-        BUMPER_RESTITUTION: 1.24,
-        BUMPER_MIN_BOUNCE: 365,
-        WALL_RESTITUTION: 0.6,
-        DROP_Y: 26,
-        SLOT_HEIGHT: 52
-      };
-
-      function getBoardSidePad() {
-        return Math.max(16, boardW * 0.045);
-      }
-
-      function buildBoardLayout() {
-        const cfg = getLocationConfig();
-        const padX = getBoardSidePad();
-        const usableW = boardW - padX * 2;
-        const slotCount = ECONOMY.BASE_SLOTS.length;
-        const slotW = usableW / slotCount;
-        const slotY = boardH - PHYSICS.SLOT_HEIGHT;
-
-        slots = ECONOMY.BASE_SLOTS.map((s, idx) => ({
-          ...s,
-          index: idx,
-          x: padX + idx * slotW,
-          y: slotY,
-          w: slotW,
-          h: PHYSICS.SLOT_HEIGHT
-        }));
-
-        dividers = [];
-        for (let i = 0; i <= slotCount; i++) {
-          dividers.push({ x: padX + i * slotW, topY: slotY - 6, bottomY: boardH });
-        }
-
-        // Keep outermost pegs >= 1.6 * ballDiameter away from side walls
-        const ballDiameter = PHYSICS.BALL_RADIUS * 2;
-        const wallSafeInset = ballDiameter * 1.65;
-        const pegMinX = padX + wallSafeInset;
-        const pegMaxX = boardW - padX - wallSafeInset;
-        const pegSpanW = Math.max(80, pegMaxX - pegMinX);
-
-        pegs = [];
-        const rows = 9;
-        const topGridY = 74;
-        const bottomGridY = slotY - 36;
-        const rowGap = (bottomGridY - topGridY) / (rows - 1);
-        const colStep = pegSpanW / 7;
-
-        for (let r = 0; r < rows; r++) {
-          const y = topGridY + r * rowGap;
-          const isOffset = r % 2 === 1;
-          const cols = isOffset ? 7 : 8;
-          const rowW = (cols - 1) * colStep;
-          const startX = boardW / 2 - rowW / 2;
-
-          for (let c = 0; c < cols; c++) {
-            const px = startX + c * colStep;
-            // Enforce strict minimum 1.6 * ballDiameter distance from side walls
-            if (px < pegMinX || px > pegMaxX) continue;
-
-            const midDist = Math.abs(c - (cols - 1) / 2);
-            if (cfg.pegStyle === "diamond" && (r === 3 || r === 4) && midDist < 0.8) continue;
-            if (cfg.pegStyle === "wave" && (r === 2 || r === 5) && (c === 1 || c === cols - 2)) continue;
-            if (cfg.pegStyle === "funnel" && r === 0 && (c === 0 || c === cols - 1)) continue;
-            if (cfg.pegStyle === "classic" && r === 3 && midDist < 0.8) continue;
-
-            const waveY = cfg.pegStyle === "wave" ? Math.sin((c / Math.max(1, cols - 1)) * Math.PI) * 5 : 0;
-
-            pegs.push({
-              x: px,
-              y: y + waveY,
-              r: PHYSICS.PEG_RADIUS,
-              rowRatio: r / (rows - 1),
-              flash: 0
-            });
-          }
-        }
-
-        // 3 Springy Bumpers
-        const bPreset = cfg.bumperPreset % 4;
-        const bumperDefs = [
-          [{ nx: 0.5, ny: 0.37 }, { nx: 0.25, ny: 0.57 }, { nx: 0.75, ny: 0.57 }],
-          [{ nx: 0.34, ny: 0.38 }, { nx: 0.66, ny: 0.38 }, { nx: 0.5, ny: 0.58 }],
-          [{ nx: 0.5, ny: 0.34 }, { nx: 0.24, ny: 0.52 }, { nx: 0.76, ny: 0.52 }],
-          [{ nx: 0.28, ny: 0.41 }, { nx: 0.72, ny: 0.41 }, { nx: 0.5, ny: 0.60 }]
-        ][bPreset];
-
-        bumpers = bumperDefs.map((b) => {
-          const bx = padX + usableW * b.nx;
-          const by = topGridY + (bottomGridY - topGridY) * b.ny;
-          pegs = pegs.filter((p) => Math.hypot(p.x - bx, p.y - by) > PHYSICS.BUMPER_RADIUS + p.r + 14);
-          return { x: bx, y: by, r: PHYSICS.BUMPER_RADIUS, pulse: 0 };
-        });
-
-        spawnBubbleSet();
-      }
-
-      function getBubbleCandidateSpots() {
-        const padX = getBoardSidePad();
-        const usableW = boardW - padX * 2;
-        const topGridY = 74;
-        const bottomGridY = boardH - PHYSICS.SLOT_HEIGHT - 36;
-        const spanY = bottomGridY - topGridY;
-
-        const candidates = [
-          { nx: 0.20, ny: 0.24 },
-          { nx: 0.80, ny: 0.24 },
-          { nx: 0.50, ny: 0.22 },
-          { nx: 0.22, ny: 0.72 },
-          { nx: 0.78, ny: 0.72 },
-          { nx: 0.50, ny: 0.75 },
-          { nx: 0.36, ny: 0.48 },
-          { nx: 0.64, ny: 0.48 },
-          { nx: 0.16, ny: 0.48 },
-          { nx: 0.84, ny: 0.48 },
-          { nx: 0.36, ny: 0.28 },
-          { nx: 0.64, ny: 0.28 }
-        ];
-
-        const validSpots = [];
-        for (const spot of candidates) {
-          const sx = padX + usableW * spot.nx;
-          const sy = topGridY + spanY * spot.ny;
-          const hitsBumper = bumpers.some((b) => Math.hypot(b.x - sx, b.y - sy) < b.r + PHYSICS.BUBBLE_RADIUS + 14);
-          if (!hitsBumper) validSpots.push({ x: sx, y: sy });
-        }
-        return validSpots;
-      }
-
-      function spawnBubbleSet() {
-        const luckyLvl = state.prestigeUpgrades.luckyBubbles;
-        const gateLvl = state.buildings[0] || 0;
-        const towerLvl = state.buildings[3] || 0;
-
-        const ballChance = Math.min(0.75, 0.22 + luckyLvl * 0.12);
-        const chargeChance = Math.min(0.60, 0.10 + towerLvl * 0.15);
-
-        const kinds = ["coins", "charge", "boost"];
-        const baseCount = 5 + (luckyLvl >= 2 ? 1 : 0);
-
-        while (kinds.length < baseCount) {
-          const roll = Math.random();
-          if (roll < chargeChance) {
-            kinds.push("charge");
-          } else if (roll < chargeChance + ballChance) {
-            kinds.push("ball");
-          } else {
-            kinds.push(Math.random() < 0.65 ? "coins" : "boost");
-          }
-        }
-        if (!kinds.includes("ball") && (luckyLvl > 0 || Math.random() < 0.7)) {
-          kinds[0] = "ball";
-        }
-        // Brama (idx 0): +1 extra coin bubble per level
-        for (let i = 0; i < gateLvl; i++) {
-          kinds.push("coins");
-        }
-
-        const validSpots = getBubbleCandidateSpots();
-        const chosenSpots = validSpots.slice(0, kinds.length);
-        const shuffled = [...kinds].sort(() => Math.random() - 0.5);
-
-        bubbles = chosenSpots.map((pos, idx) => ({
-          x: pos.x,
-          y: pos.y,
-          r: PHYSICS.BUBBLE_RADIUS,
-          kind: shuffled[idx],
-          alive: true,
-          phase: Math.random() * Math.PI * 2,
-          spawnAnim: 1
-        }));
-      }
-
-      function addExtraCoinBubble() {
-        const validSpots = getBubbleCandidateSpots();
-        const freeSpot = validSpots.find((spot) =>
-          !bubbles.some((b) => b.alive && Math.hypot(b.x - spot.x, b.y - spot.y) < PHYSICS.BUBBLE_RADIUS * 2.1)
-        );
-        if (freeSpot) {
-          bubbles.push({
-            x: freeSpot.x,
-            y: freeSpot.y,
-            r: PHYSICS.BUBBLE_RADIUS,
-            kind: "coins",
-            alive: true,
-            phase: Math.random() * Math.PI * 2,
-            spawnAnim: 1
-          });
-        }
-      }
-
-      function resizeCanvas() {
-        const wrap = canvas.parentElement;
-        if (!wrap) return;
-        const rect = wrap.getBoundingClientRect();
-        if (rect.width < 10 || rect.height < 10) return;
-
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        boardW = rect.width;
-        boardH = rect.height;
-        canvas.width = Math.round(boardW * dpr);
-        canvas.height = Math.round(boardH * dpr);
-        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        PHYSICS.BALL_RADIUS = Math.max(7, Math.min(9, boardW * 0.022));
-        PHYSICS.PEG_RADIUS = Math.max(3.6, Math.min(4.8, boardW * 0.0115));
-        PHYSICS.BUMPER_RADIUS = Math.max(14, Math.min(17.5, boardW * 0.042));
-        PHYSICS.BUBBLE_RADIUS = Math.max(12.5, Math.min(15.5, boardW * 0.038));
-
-        buildBoardLayout();
-      }
-
-      function triggerShake(mag = 3.5, dur = 0.12) {
-        shakeMag = Math.max(shakeMag, mag);
-        shakeTime = Math.max(shakeTime, dur);
-      }
-
-      function spawnParticles(x, y, color, count = 7) {
-        for (let i = 0; i < count; i++) {
-          const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-          const spd = 55 + Math.random() * 125;
-          particles.push({
-            x,
-            y,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            life: 0.3 + Math.random() * 0.15,
-            maxLife: 0.45,
-            color,
-            r: 2 + Math.random() * 2
-          });
-        }
-      }
-
-      function spawnFloatText(x, y, text, color = "#f59e0b") {
-        floatTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
-      }
-
-      function spawnSingleBall(skokActive, boostBonus) {
-        const padX = getBoardSidePad() + PHYSICS.BALL_RADIUS * 1.8;
-        const aimX = padX + state.dropRatioX * Math.max(20, boardW - padX * 2);
-
-        balls.push({
-          x: aimX + (Math.random() - 0.5) * 6,
-          y: PHYSICS.DROP_Y,
-          vx: (Math.random() - 0.5) * 32,
-          vy: 28,
-          r: PHYSICS.BALL_RADIUS,
-          mult: 1 + boostBonus,
-          skokActive,
-          lowSpeedTime: 0,
-          trail: [],
-          lastBumperCooldown: 0
-        });
-        SoundFX.drop();
-      }
-
-      function dropBurst() {
-        SoundFX.unlock();
-        if (isModalOpen() || burstRemaining > 0) return;
-        enforceValidMultiplier();
-
-        const count = state.multiplier;
-        if (state.balls < count || state.balls <= 0) return;
-
-        state.balls -= count;
-        state.hasDroppedOnce = true;
-
-        burstSkokActive = state.skokDropsLeft > 0;
-        if (state.skokDropsLeft > 0) {
-          state.skokDropsLeft -= 1;
-        }
-
-        burstBoostPerBall = state.hitBoostBonus > 0 ? state.hitBoostBonus : 0;
-        if (state.hitBoostBonus > 0) {
-          state.hitBoostBonus = 0;
-        }
-
-        // Launch first ball immediately, queue the rest at 90ms intervals (x1 each)
-        spawnSingleBall(burstSkokActive, burstBoostPerBall);
-        burstRemaining = count - 1;
-        burstTimer = getBurstIntervalSec();
-
-        enforceValidMultiplier();
+      function refillPoolFree() {
+        if (state.balls > 0 || activeBalls.length > 0) return;
+        state.balls = getStartingPool();
+        playTone(520, 0.12, "sine", 0.04, 780);
+        showToast(`DOŁADOWANO +${state.balls} ⚪`, "var(--accent-cyan)");
+        updateHUD();
         saveState();
-        updateAllUI();
       }
 
       function stepPhysics(dt) {
-        // Handle burst emission every 90ms
-        if (burstRemaining > 0) {
-          burstTimer -= dt;
-          if (burstTimer <= 0) {
-            spawnSingleBall(burstSkokActive, burstBoostPerBall);
-            burstRemaining -= 1;
-            burstTimer = getBurstIntervalSec();
+        boardTime += dt;
+        const gal = getGalaxy();
+        const inset = gal.corridorInset || 0;
+        const leftWall = 12 + inset;
+        const rightWall = boardW - 12 - inset;
+
+        // Ruch zderzaków
+        for (const b of bumpers) {
+          if (b.amp > 0) {
+            b.x = b.baseX + Math.sin(boardTime * b.speed + b.phase) * b.amp;
+          }
+          if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4);
+        }
+
+        // Obrót wirników
+        for (const rot of rotors) {
+          rot.angle += rot.omega * dt;
+        }
+
+        // Kieszenie przechwytujące
+        for (const poc of capturePockets) {
+          if (poc.cooldown > 0) poc.cooldown = Math.max(0, poc.cooldown - dt);
+        }
+
+        // Błyski kołków i bąbelków
+        for (const p of pegs) if (p.flash > 0) p.flash = Math.max(0, p.flash - dt * 5);
+        for (const s of slots) if (s.flash > 0) s.flash = Math.max(0, s.flash - dt * 4);
+        for (const bb of bubbles) if (bb.flash > 0) bb.flash = Math.max(0, bb.flash - dt * 4);
+
+        const gravBase = 560 * gal.gravityMult * (state.activeChallengeId === "fast_floor" ? 1.65 : 1.0);
+        const workshopMult = 1 + (state.modifiers.workshop || 0) * 0.35;
+
+        // Fizyka każdej kulki
+        for (let i = activeBalls.length - 1; i >= 0; i--) {
+          const ball = activeBalls[i];
+          ball.flightTime += dt;
+          if (ball.portalCd > 0) ball.portalCd = Math.max(0, ball.portalCd - dt);
+
+          const massG = ball.tier.id === "singularity" ? 1.35 : 1.0;
+          ball.vy += gravBase * massG * dt;
+
+          // Galaktyka Magnetyczna: cykliczne przyciąganie/odpychanie od zderzaków
+          if (gal.id === "magnetic") {
+            const sign = Math.sin(boardTime * 2.6) >= 0 ? 1 : -1;
+            for (const b of bumpers) {
+              const dx = b.x - ball.x;
+              const dy = b.y - ball.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 > 100 && d2 < 9500) {
+                const d = Math.sqrt(d2);
+                ball.vx += (dx / d) * sign * 240 * dt;
+                ball.vy += (dy / d) * sign * 180 * dt;
+              }
+            }
+          }
+
+          // Kulka Osobliwość: delikatnie przyciąga pobliskie kulki
+          if (ball.tier.id === "singularity") {
+            for (let j = 0; j < activeBalls.length; j++) {
+              if (i === j) continue;
+              const other = activeBalls[j];
+              const dx = ball.x - other.x;
+              const dy = ball.y - other.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 > 64 && d2 < 3600) {
+                const d = Math.sqrt(d2);
+                other.vx += (dx / d) * 180 * dt;
+                other.vy += (dy / d) * 150 * dt;
+              }
+            }
+          }
+
+          ball.x += ball.vx * dt;
+          ball.y += ball.vy * dt;
+
+          // Ściany boczne
+          if (ball.x - ball.r < leftWall) {
+            ball.x = leftWall + ball.r;
+            ball.vx = Math.abs(ball.vx) * 0.72 + 24;
+          } else if (ball.x + ball.r > rightWall) {
+            ball.x = rightWall - ball.r;
+            ball.vx = -Math.abs(ball.vx) * 0.72 - 24;
+          }
+
+          // Strefy przegrzania (Etap 7+)
+          for (const oz of overheatZones) {
+            const dx = ball.x - oz.x;
+            const dy = ball.y - oz.y;
+            if (dx * dx + dy * dy < oz.r * oz.r) {
+              ball.localMult = Math.min(4.0, ball.localMult + 1.2 * dt);
+              ball.vx += (dx >= 0 ? 1 : -1) * 320 * dt;
+            }
+          }
+
+          // Portale (Etap 7+)
+          if (ball.portalCd <= 0) {
+            for (const pt of portals) {
+              const dx = ball.x - pt.inX;
+              const dy = ball.y - pt.inY;
+              if (dx * dx + dy * dy < (pt.r + ball.r) * (pt.r + ball.r)) {
+                ball.x = pt.outX + (Math.random() - 0.5) * 16;
+                ball.y = pt.outY;
+                ball.portalCd = 0.85;
+                ball.localMult = Math.min(5.0, ball.localMult + 0.5);
+                particles.push({ x: pt.outX, y: pt.outY, vx: 0, vy: 0, life: 0.35, color: pt.color, r: 14 });
+                playTone(740, 0.08, "sine", 0.025, 420);
+                break;
+              }
+            }
+          }
+
+          // Jednokierunkowe bramki (Etap 3+): przepuszczają w dół, odbijają lecące w górę
+          if (ball.vy < 0) {
+            for (const g of oneWayGates) {
+              if (ball.x >= g.x1 && ball.x <= g.x2 && Math.abs(ball.y - g.y) < ball.r + 3) {
+                ball.y = g.y + ball.r + 3;
+                ball.vy = Math.abs(ball.vy) * 0.5 + 30;
+                ball.vx += (ball.x < (g.x1 + g.x2) * 0.5 ? -80 : 80);
+              }
+            }
+          }
+
+          // Wirniki (Etap 5+)
+          for (const rot of rotors) {
+            const dx = ball.x - rot.x;
+            const dy = ball.y - rot.y;
+            if (dx * dx + dy * dy < (rot.len + ball.r) * (rot.len + ball.r)) {
+              const dist = Math.max(4, Math.hypot(dx, dy));
+              const nx = dx / dist;
+              const ny = dy / dist;
+              // Styczna prędkość łopatki
+              const tx = -ny * rot.omega * dist;
+              const ty = nx * rot.omega * dist;
+              ball.vx = ball.vx * 0.55 + tx * 0.75 + nx * 90;
+              ball.vy = ball.vy * 0.55 + ty * 0.75 + ny * 70;
+              ball.x = rot.x + nx * (rot.len + ball.r + 1);
+              ball.y = rot.y + ny * (rot.len + ball.r + 1);
+            }
+          }
+
+          // Kieszenie przechwytujące (Etap 5+)
+          let captured = false;
+          for (const poc of capturePockets) {
+            if (poc.cooldown > 0) continue;
+            const dx = ball.x - poc.x;
+            const dy = ball.y - poc.y;
+            if (dx * dx + dy * dy < (poc.r + ball.r) * (poc.r + ball.r)) {
+              poc.stored.push(ball.tier);
+              activeBalls.splice(i, 1);
+              captured = true;
+              playTone(480 + poc.stored.length * 90, 0.05, "triangle", 0.02);
+              if (poc.stored.length >= poc.cap) {
+                poc.cooldown = 1.2;
+                const burst = poc.stored.splice(0, poc.stored.length);
+                for (let k = 0; k < burst.length; k++) {
+                  const angle = -Math.PI * 0.25 - k * 0.35 + (poc.x < boardW * 0.5 ? 0 : -Math.PI * 0.3);
+                  const speed = 260;
+                  if (activeBalls.length < MAX_ACTIVE_BALLS) {
+                    activeBalls.push({
+                      x: poc.x, y: poc.y + 8,
+                      vx: Math.cos(angle) * speed * (poc.x < boardW * 0.5 ? 1 : -1),
+                      vy: 90 + k * 25,
+                      r: 6.6, tier: burst[k], isChild: false, hasSplit: true,
+                      flightTime: 0, localMult: 1.5, portalCd: 0.4
+                    });
+                  }
+                }
+                showToast("KIESZEŃ: SERIA x3!", "var(--accent-amber)");
+              }
+              break;
+            }
+          }
+          if (captured) continue;
+
+          // Kołki
+          const restPeg = 0.62 * gal.restitutionMult;
+          for (const p of pegs) {
+            const dx = ball.x - p.x;
+            const dy = ball.y - p.y;
+            const minD = ball.r + p.r;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < minD * minD && d2 > 0.0001) {
+              const d = Math.sqrt(d2);
+              const nx = dx / d;
+              const ny = dy / d;
+              ball.x = p.x + nx * minD;
+              ball.y = p.y + ny * minD;
+              const dot = ball.vx * nx + ball.vy * ny;
+              if (dot < 0) {
+                ball.vx -= (1 + restPeg) * dot * nx;
+                ball.vy -= (1 + restPeg) * dot * ny;
+                ball.vx += (Math.random() - 0.5) * 14;
+              }
+              p.flash = 1;
+              addCoins(Math.max(1, Math.round(1.5 * ball.tier.mult * getCoinMultiplier())));
+            }
+          }
+
+          // Zderzaki
+          for (const b of bumpers) {
+            const dx = ball.x - b.x;
+            const dy = ball.y - b.y;
+            const minD = ball.r + b.r;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < minD * minD && d2 > 0.0001) {
+              const d = Math.sqrt(d2);
+              const nx = dx / d;
+              const ny = dy / d;
+              ball.x = b.x + nx * (minD + 1);
+              ball.y = b.y + ny * (minD + 1);
+              const kick = (260 + (state.modifiers.workshop || 0) * 30) * gal.restitutionMult;
+              ball.vx = nx * kick + (Math.random() - 0.5) * 35;
+              ball.vy = ny * kick;
+              b.flash = 1;
+
+              const bPay = Math.round(6 * workshopMult * ball.tier.mult * ball.localMult * getCoinMultiplier());
+              addCoins(bPay);
+              playTone(620, 0.05, "sine", 0.025, 860);
+
+              // Warstwa PRĄDOWA: łuk do 2 najbliższych kołków/bąbelków
+              if (ball.tier.id === "electric") {
+                const galBoost = gal.id === "magnetic" ? 1.9 : 1.0;
+                const targets = [];
+                for (const p of pegs) {
+                  const pd = (p.x - b.x) ** 2 + (p.y - b.y) ** 2;
+                  if (pd < 8500) targets.push({ kind: "peg", obj: p, d2: pd });
+                }
+                for (const bb of bubbles) {
+                  if (!bb.alive) continue;
+                  const bd = (bb.x - b.x) ** 2 + (bb.y - b.y) ** 2;
+                  if (bd < 11000) targets.push({ kind: "bubble", obj: bb, d2: bd });
+                }
+                targets.sort((a, c) => a.d2 - c.d2);
+                for (let t = 0; t < Math.min(2, targets.length); t++) {
+                  const tgt = targets[t];
+                  tgt.obj.flash = 1;
+                  electricArcs.push({ x1: ball.x, y1: ball.y, x2: tgt.obj.x, y2: tgt.obj.y, life: 0.22 });
+                  addCoins(Math.round((tgt.kind === "bubble" ? 8 : 4) * galBoost * getCoinMultiplier()));
+                }
+              }
+
+              // Warstwa ROZSZCZEPNA: dzieli się raz na 2 mniejsze kulki
+              if (ball.tier.id === "splitter" && !ball.hasSplit) {
+                ball.hasSplit = true;
+                const galSplitBoost = gal.id === "twin" ? 1.85 : 1.0;
+                if (activeBalls.length < MAX_ACTIVE_BALLS) {
+                  spawnOneBall(ball.x + 5, ball.tier, true, Math.abs(ball.vx) * 0.9 + 55, ball.vy * 0.9);
+                  ball.r = 5.2;
+                  ball.localMult *= galSplitBoost;
+                } else {
+                  addCoins(Math.round(18 * galSplitBoost * getCoinMultiplier()));
+                  particles.push({ x: ball.x, y: ball.y, vx: 0, vy: 0, life: 0.3, color: "#34D399", r: 16 });
+                }
+              }
+            }
+          }
+
+          // Bąbelki nagród
+          for (const bb of bubbles) {
+            if (!bb.alive) continue;
+            const dx = ball.x - bb.x;
+            const dy = ball.y - bb.y;
+            const minD = ball.r + bb.r;
+            if (dx * dx + dy * dy < minD * minD) {
+              bb.alive = false;
+              bb.flash = 1;
+              // Warstwa MIEDZIANA przebija bąbelek bez utraty pędu!
+              if (ball.tier.id !== "copper") {
+                ball.vy *= 0.72;
+                ball.vx += (Math.random() - 0.5) * 60;
+              }
+              handleBubbleReward(bb, ball);
+              if (bubbles.every((x) => !x.alive)) respawnBubbles();
+            }
+          }
+
+          // Dno i przegródki
+          if (ball.y + ball.r >= boardH - 46) {
+            let hitSlot = slots[slots.length - 1];
+            for (const s of slots) {
+              if (ball.x >= s.x && ball.x <= s.x + s.w) { hitSlot = s; break; }
+            }
+            resolveSlotHit(hitSlot, ball);
+            activeBalls.splice(i, 1);
           }
         }
 
-        const padX = getBoardSidePad();
-        const minX = padX;
-        const maxX = boardW - padX;
-        const slotY = boardH - PHYSICS.SLOT_HEIGHT;
-
-        for (let i = balls.length - 1; i >= 0; i--) {
-          const b = balls[i];
-          if (b.lastBumperCooldown > 0) b.lastBumperCooldown -= dt;
-
-          b.vy += PHYSICS.GRAVITY * dt;
-          b.vx *= Math.pow(PHYSICS.AIR_DRAG, dt * 60);
-          b.vy *= Math.pow(PHYSICS.AIR_DRAG, dt * 60);
-
-          b.x += b.vx * dt;
-          b.y += b.vy * dt;
-
-          // Wall collisions: bounce cleanly inward toward the center
-          if (b.x - b.r < minX) {
-            b.x = minX + b.r;
-            b.vx = Math.abs(b.vx) * PHYSICS.WALL_RESTITUTION + 65;
-          } else if (b.x + b.r > maxX) {
-            b.x = maxX - b.r;
-            b.vx = -Math.abs(b.vx) * PHYSICS.WALL_RESTITUTION - 65;
-          }
-          if (b.y - b.r < 6) {
-            b.y = 6 + b.r;
-            b.vy = Math.abs(b.vy) * 0.4;
-          }
-
-          // Peg collisions
-          for (let pIdx = 0; pIdx < pegs.length; pIdx++) {
-            const p = pegs[pIdx];
-            const dx = b.x - p.x;
-            const dy = b.y - p.y;
-            const minDist = b.r + p.r;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < minDist * minDist && distSq > 0.0001) {
-              const dist = Math.sqrt(distSq);
-              const nx = dx / dist;
-              const ny = dy / dist;
-              b.x += nx * (minDist - dist);
-              b.y += ny * (minDist - dist);
-
-              const vn = b.vx * nx + b.vy * ny;
-              if (vn < 0) {
-                const j = -(1 + PHYSICS.PEG_RESTITUTION) * vn;
-                b.vx += j * nx;
-                b.vy += j * ny;
-                b.vx += (Math.random() - 0.5) * 40;
-                p.flash = 1;
-                SoundFX.peg(p.rowRatio);
-              }
-            }
-          }
-
-          // Bumper collisions
-          for (let bmIdx = 0; bmIdx < bumpers.length; bmIdx++) {
-            const bm = bumpers[bmIdx];
-            const dx = b.x - bm.x;
-            const dy = b.y - bm.y;
-            const minDist = b.r + bm.r;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < minDist * minDist && distSq > 0.0001) {
-              const dist = Math.sqrt(distSq);
-              const nx = dx / dist;
-              const ny = dy / dist;
-              b.x += nx * (minDist - dist);
-              b.y += ny * (minDist - dist);
-
-              const vn = b.vx * nx + b.vy * ny;
-              if (vn < 0) {
-                const j = -(1 + PHYSICS.BUMPER_RESTITUTION) * vn;
-                b.vx += j * nx;
-                b.vy += j * ny;
-              }
-              const spd = Math.hypot(b.vx, b.vy);
-              if (spd < PHYSICS.BUMPER_MIN_BOUNCE) {
-                b.vx = nx * PHYSICS.BUMPER_MIN_BOUNCE + (Math.random() - 0.5) * 55;
-                b.vy = ny * PHYSICS.BUMPER_MIN_BOUNCE;
-              }
-
-              bm.pulse = 1;
-              if (b.lastBumperCooldown <= 0) {
-                b.lastBumperCooldown = 0.14;
-                const gain = getBumperCoins(b.mult, b.skokActive);
-                addCoins(gain);
-                triggerShake(3.5, 0.11);
-                spawnParticles(bm.x + nx * bm.r, bm.y + ny * bm.r, "#f43f5e", 7);
-                spawnFloatText(bm.x, bm.y - 18, `+${formatNum(gain)}`, "#fda4af");
-                SoundFX.bumper();
-                updateHUD();
-              }
-            }
-          }
-
-          // Bubble collisions
-          let poppedAny = false;
-          for (let bbIdx = 0; bbIdx < bubbles.length; bbIdx++) {
-            const bb = bubbles[bbIdx];
-            if (!bb.alive) continue;
-            const dx = b.x - bb.x;
-            const dy = b.y - bb.y;
-            const minDist = b.r + bb.r;
-            if (dx * dx + dy * dy <= minDist * minDist) {
-              bb.alive = false;
-              poppedAny = true;
-              handleBubbleReward(bb, b);
-            }
-          }
-          if (poppedAny && bubbles.every((bb) => !bb.alive)) {
-            setTimeout(() => {
-              spawnBubbleSet();
-              spawnFloatText(boardW / 2, boardH * 0.45, "Nowe bąbelki", "#22d3ee");
-            }, 300);
-          }
-
-          // Slot divider collisions
-          if (b.y + b.r > slotY - 6) {
-            for (let dIdx = 0; dIdx < dividers.length; dIdx++) {
-              const div = dividers[dIdx];
-              const capDx = b.x - div.x;
-              const capDy = b.y - div.topY;
-              const capDist = Math.hypot(capDx, capDy);
-              const capMin = b.r + 3;
-              if (capDist < capMin && capDist > 0.001) {
-                const nx = capDx / capDist;
-                const ny = capDy / capDist;
-                b.x += nx * (capMin - capDist);
-                b.y += ny * (capMin - capDist);
-                const vn = b.vx * nx + b.vy * ny;
-                if (vn < 0) {
-                  b.vx -= 1.5 * vn * nx;
-                  b.vy -= 1.5 * vn * ny;
-                  b.vx += (Math.random() - 0.5) * 35;
-                }
-              } else if (b.y > div.topY && Math.abs(b.x - div.x) < b.r + 2.5) {
-                if (b.x < div.x) {
-                  b.x = div.x - (b.r + 2.5);
-                  b.vx = -Math.abs(b.vx) * 0.4;
-                } else {
-                  b.x = div.x + (b.r + 2.5);
-                  b.vx = Math.abs(b.vx) * 0.4;
-                }
-              }
-            }
-          }
-
-          // Anti-stuck safeguard
-          if (Math.hypot(b.vx, b.vy) < 28) {
-            b.lowSpeedTime += dt;
-            if (b.lowSpeedTime > 0.4) {
-              b.vx += (Math.random() < 0.5 ? -1 : 1) * 155;
-              b.vy -= 55;
-              b.lowSpeedTime = 0;
-            }
-          } else {
-            b.lowSpeedTime = 0;
-          }
-
-          // Slot landing
-          if (b.y >= slotY + 18) {
-            const slotIdx = Math.max(0, Math.min(slots.length - 1, Math.floor((b.x - padX) / ((maxX - minX) / slots.length))));
-            resolveSlotHit(slots[slotIdx], b);
-            balls.splice(i, 1);
-          }
+        // Cząstki, łuki, teksty
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = electricArcs.length - 1; i >= 0; i--) {
+          electricArcs[i].life -= dt;
+          if (electricArcs[i].life <= 0) electricArcs.splice(i, 1);
+        }
+        for (let i = floatTexts.length - 1; i >= 0; i--) {
+          floatTexts[i].life -= dt;
+          floatTexts[i].y -= 28 * dt;
+          if (floatTexts[i].life <= 0) floatTexts.splice(i, 1);
         }
       }
 
       function handleBubbleReward(bb, ball) {
-        SoundFX.bubble(bb.kind);
-        if (bb.kind === "coins") {
-          const coins = getBubbleCoins(ball.mult, ball.skokActive);
-          addCoins(coins);
-          spawnParticles(bb.x, bb.y, "#f59e0b", 8);
-          spawnFloatText(bb.x, bb.y - 8, `+${formatNum(coins)}`, "#f59e0b");
-        } else if (bb.kind === "ball") {
+        playTone(880, 0.06, "sine", 0.025, 1180);
+        if (bb.kind === "ball") {
           state.balls += 1;
-          enforceValidMultiplier();
-          spawnParticles(bb.x, bb.y, "#22d3ee", 8);
-          spawnFloatText(bb.x, bb.y - 8, "+1 kulka", "#22d3ee");
-        } else if (bb.kind === "boost") {
-          ball.mult += 1;
-          state.hitBoostBonus += 1;
-          spawnParticles(bb.x, bb.y, "#10b981", 8);
-          spawnFloatText(bb.x, bb.y - 8, "+x1", "#10b981");
+          floatTexts.push({ x: bb.x, y: bb.y, text: "+1⚪", color: "#38BDF8", life: 0.7 });
         } else if (bb.kind === "charge") {
-          state.eventCharge += 1;
-          spawnParticles(bb.x, bb.y, "#a78bfa", 8);
-          if (state.eventCharge >= ECONOMY.EVENT_CHARGE_MAX) {
-            state.eventCharge = 0;
-            if (Math.random() < 0.55) {
-              triggerHeistEvent(ball.skokActive);
-            } else {
-              activateSkokEvent();
-            }
-          } else {
-            spawnFloatText(bb.x, bb.y - 8, `⚡ ${state.eventCharge}/3`, "#a78bfa");
+          const gain = 1 + (state.modifiers.tower >= 2 ? 1 : 0);
+          state.charge = Math.min(3, state.charge + gain);
+          if (state.charge >= 3) {
+            state.charge = 0;
+            state.skokDropsLeft += 12 + state.modifiers.tower * 3;
+            showToast("ANOMALIA: SKOK 2X!", "var(--accent-cyan)");
           }
+          floatTexts.push({ x: bb.x, y: bb.y, text: "+⚡", color: "#A78BFA", life: 0.7 });
+        } else if (bb.kind === "boost") {
+          state.tempBoost = Math.min(5, state.tempBoost + 1);
+          floatTexts.push({ x: bb.x, y: bb.y, text: "+x1", color: "#34D399", life: 0.7 });
+        } else {
+          const gain = Math.round(16 * ball.tier.mult * getCoinMultiplier());
+          addCoins(gain);
+          floatTexts.push({ x: bb.x, y: bb.y, text: `+${fmt(gain)}`, color: "#F5B841", life: 0.7 });
         }
-        saveState();
-        updateAllUI();
       }
 
       function resolveSlotHit(slot, ball) {
-        slotFlashes[slot.index] = 1;
+        slot.flash = 1;
+        const gal = getGalaxy();
 
-        if (slot.type === "coins") {
-          const isBig = slot.tier === "large";
-          const reward = getSlotCoins(slot.value, ball.mult, ball.skokActive, isBig);
-          addCoins(reward);
-          if (isBig) triggerShake(4, 0.12);
-          spawnParticles(slot.x + slot.w / 2, slot.y + 10, isBig ? "#f59e0b" : "#10b981", isBig ? 10 : 6);
-          spawnFloatText(slot.x + slot.w / 2, slot.y - 6, `+${formatNum(reward)}`, isBig ? "#fbbf24" : "#34d399");
-          SoundFX.slot(isBig);
-        } else if (slot.type === "heist") {
-          spawnParticles(slot.x + slot.w / 2, slot.y + 10, "#f43f5e", 10);
-          spawnFloatText(slot.x + slot.w / 2, slot.y - 6, "NAPAD", "#f43f5e");
-          triggerHeistEvent(ball.skokActive);
-        } else if (slot.type === "skok") {
-          spawnParticles(slot.x + slot.w / 2, slot.y + 10, "#a78bfa", 10);
-          activateSkokEvent();
-          spawnFloatText(slot.x + slot.w / 2, slot.y - 6, "SKOK 2x", "#f59e0b");
-        }
-
-        saveState();
-        updateAllUI();
-      }
-
-      function activateSkokEvent() {
-        state.skokDropsLeft += ECONOMY.SKOK_DROPS_GRANTED;
-        SoundFX.event();
-        saveState();
-        updateAllUI();
-      }
-
-      // =========================================================================
-      // 6. NAPAD (3s wybór 1 z 3 skrzyń)
-      // =========================================================================
-      let heistInterval = null;
-      let heistResolved = false;
-
-      function triggerHeistEvent(skokFlag = state.skokDropsLeft > 0) {
-        if (isModalOpen()) {
-          const fallback = getHeistCoins(ECONOMY.HEIST_CHESTS[1].baseCoins, skokFlag);
-          addCoins(fallback);
-          spawnFloatText(boardW / 2, boardH * 0.6, `+${formatNum(fallback)}`, "#f59e0b");
+        // Puste boki (Wyzwanie)
+        if (state.activeChallengeId === "empty_sides" && slot.edge) {
+          floatTexts.push({ x: ball.x, y: slot.y - 6, text: "0", color: "#FB7185", life: 0.6 });
           return;
         }
 
-        SoundFX.event();
-        heistResolved = false;
-        const modal = document.getElementById("modalHeist");
-        const chestsWrap = document.getElementById("heistChests");
-        const timerBar = document.getElementById("heistTimerBar");
-        const resultText = document.getElementById("heistResultText");
+        let mult = ball.tier.mult * ball.localMult;
+        if (hasChallenge("no_bumpers")) mult *= 1.25;
+        if (ball.tier.id === "singularity") {
+          mult *= 2.5 * (gal.id === "heavy" ? 2.7 : 1.0);
+        }
+        if (ball.tier.id === "electric" && gal.id === "magnetic") mult *= 1.9;
+        if (ball.tier.id === "splitter" && gal.id === "twin") mult *= 1.85;
+        if (gal.id === "glass") mult *= 1 + Math.min(2.5, ball.flightTime * 0.14);
+        if (slot.center) {
+          mult *= (1 + (state.modifiers.vault || 0) * 0.30) * (gal.id === "heavy" ? 1.6 : 1.0);
+        }
+        if (state.tempBoost > 0) {
+          mult *= (1 + state.tempBoost * 0.25);
+          state.tempBoost = Math.max(0, state.tempBoost - 1);
+        }
+        if (state.skokDropsLeft > 0) state.skokDropsLeft -= 1;
 
-        resultText.textContent = "";
-        timerBar.style.width = "100%";
+        const gain = Math.max(1, Math.round(slot.base * mult * getCoinMultiplier()));
+        addCoins(gain);
 
-        const shuffled = [...ECONOMY.HEIST_CHESTS].sort(() => Math.random() - 0.5);
-        chestsWrap.innerHTML = "";
+        if (slot.type === "skok") {
+          state.skokDropsLeft += 10 + state.modifiers.tower * 2;
+        } else if (slot.type === "charge") {
+          state.charge = Math.min(3, state.charge + 1);
+          if (state.charge >= 3) {
+            state.charge = 0;
+            state.skokDropsLeft += 12;
+          }
+        }
 
-        shuffled.forEach((_, idx) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "chest-btn";
-          btn.innerHTML = `<span class="chest-emoji">🧰</span><span class="chest-label">#${idx + 1}</span>`;
-          btn.addEventListener("click", () => pickChest(idx));
-          chestsWrap.appendChild(btn);
-        });
+        floatTexts.push({ x: ball.x, y: slot.y - 6, text: `+${fmt(gain)}`, color: slot.center ? "#F5B841" : "#34D399", life: 0.65 });
+        playTone(slot.center ? 660 : 420, 0.07, "triangle", 0.02);
+      }
 
-        modal.classList.add("open");
+      // =========================================================================
+      // RYSOWANIE CANVAS 2D
+      // =========================================================================
+      function renderCanvas() {
+        const pal = getBoardColors();
+        ctx.fillStyle = pal.bg;
+        ctx.fillRect(0, 0, boardW, boardH);
 
-        const totalMs = 3000;
-        const start = performance.now();
-        clearInterval(heistInterval);
-        heistInterval = setInterval(() => {
-          if (heistResolved) return;
-          const elapsed = performance.now() - start;
-          timerBar.style.width = `${Math.max(0, 100 - (elapsed / totalMs) * 100)}%`;
-          if (elapsed >= totalMs) pickChest(Math.floor(Math.random() * 3));
-        }, 30);
+        const gal = getGalaxy();
+        const inset = gal.corridorInset || 0;
+        if (inset > 0) {
+          ctx.fillStyle = "rgba(167, 139, 250, 0.07)";
+          ctx.fillRect(0, 0, 12 + inset, boardH);
+          ctx.fillRect(boardW - 12 - inset, 0, 12 + inset, boardH);
+        }
 
-        function pickChest(pickedIdx) {
-          if (heistResolved) return;
-          heistResolved = true;
-          clearInterval(heistInterval);
+        // Strefy przegrzania
+        for (const oz of overheatZones) {
+          ctx.beginPath();
+          ctx.arc(oz.x, oz.y, oz.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(251, 146, 60, 0.14)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(251, 146, 60, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
 
-          const chosen = shuffled[pickedIdx];
-          const reward = getHeistCoins(chosen.baseCoins, skokFlag);
-          addCoins(reward);
-          SoundFX.slot(chosen.id === "jackpot");
+        // Portale
+        for (const pt of portals) {
+          ctx.beginPath();
+          ctx.arc(pt.inX, pt.inY, pt.r, 0, Math.PI * 2);
+          ctx.strokeStyle = pt.color;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(pt.outX, pt.outY, pt.r * 0.7, 0, Math.PI * 2);
+          ctx.strokeStyle = pt.color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
 
-          const buttons = chestsWrap.querySelectorAll(".chest-btn");
-          buttons.forEach((b, idx) => {
-            const item = shuffled[idx];
-            const val = getHeistCoins(item.baseCoins, skokFlag);
-            b.innerHTML = `<span class="chest-emoji">${item.icon}</span><span class="chest-label">+${formatNum(val)}</span>`;
-            b.classList.add(idx === pickedIdx ? "picked" : "dimmed");
-          });
+        // Jednokierunkowe bramki
+        ctx.strokeStyle = "#38BDF8";
+        ctx.lineWidth = 3;
+        for (const g of oneWayGates) {
+          ctx.beginPath();
+          ctx.moveTo(g.x1, g.y);
+          ctx.lineTo(g.x2, g.y);
+          ctx.stroke();
+        }
 
-          resultText.textContent = `+${formatNum(reward)} monet`;
-          saveState();
-          updateAllUI();
+        // Wirniki
+        for (const rot of rotors) {
+          ctx.save();
+          ctx.translate(rot.x, rot.y);
+          ctx.rotate(rot.angle);
+          ctx.strokeStyle = "#F5B841";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(-rot.len, 0); ctx.lineTo(rot.len, 0);
+          ctx.moveTo(0, -rot.len); ctx.lineTo(0, rot.len);
+          ctx.stroke();
+          ctx.restore();
+        }
 
-          setTimeout(() => {
-            modal.classList.remove("open");
-          }, 950);
+        // Kieszenie przechwytujące
+        for (const poc of capturePockets) {
+          ctx.beginPath();
+          ctx.arc(poc.x, poc.y, poc.r, 0, Math.PI * 2);
+          ctx.fillStyle = poc.cooldown > 0 ? "rgba(251, 146, 60, 0.25)" : "rgba(56, 189, 248, 0.16)";
+          ctx.fill();
+          ctx.strokeStyle = "#FB923C";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = "#F3F5F8";
+          ctx.font = "800 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`${poc.stored.length}/${poc.cap}`, poc.x, poc.y);
+        }
+
+        // Kołki
+        for (const p of pegs) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = p.flash > 0 ? "#F5B841" : pal.peg;
+          ctx.fill();
+        }
+
+        // Zderzaki
+        for (const b of bumpers) {
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r + b.flash * 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = b.flash > 0 ? "#F5B841" : pal.slotBg;
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = pal.bumper;
+          ctx.stroke();
+        }
+
+        // Bąbelki
+        for (const bb of bubbles) {
+          if (!bb.alive) continue;
+          const col = bb.kind === "ball" ? "#38BDF8" : bb.kind === "charge" ? "#A78BFA" : bb.kind === "boost" ? "#34D399" : "#F5B841";
+          ctx.beginPath();
+          ctx.arc(bb.x, bb.y, bb.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255,255,255,0.06)";
+          ctx.fill();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Łuki prądowe
+        for (const arc of electricArcs) {
+          ctx.beginPath();
+          ctx.moveTo(arc.x1, arc.y1);
+          ctx.lineTo((arc.x1 + arc.x2) * 0.5 + (Math.random() - 0.5) * 10, (arc.y1 + arc.y2) * 0.5);
+          ctx.lineTo(arc.x2, arc.y2);
+          ctx.strokeStyle = "#38BDF8";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Emiter u góry
+        const pNorm = getEffectivePressure();
+        ctx.fillStyle = pNorm > 0.7 ? "#FB7185" : "#38BDF8";
+        ctx.beginPath();
+        ctx.arc(emitterX, 14, 7 + pNorm * 3, 0, Math.PI * 2);
+        ctx.fill();
+        if (gal.id === "twin" && pNorm >= 0.65) {
+          ctx.beginPath();
+          ctx.arc(emitterX - 14, 14, 5, 0, Math.PI * 2);
+          ctx.arc(emitterX + 14, 14, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Kulki
+        for (const ball of activeBalls) {
+          ctx.beginPath();
+          ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+          ctx.fillStyle = ball.tier.color;
+          ctx.fill();
+          if (ball.tier.id === "singularity") {
+            ctx.strokeStyle = "#FFFFFF";
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+
+        // Przegródki
+        for (const s of slots) {
+          ctx.fillStyle = s.flash > 0 ? "rgba(52, 211, 153, 0.24)" : pal.slotBg;
+          ctx.strokeStyle = s.center ? "#F5B841" : pal.slotBorder;
+          ctx.lineWidth = 1;
+          ctx.fillRect(s.x + 2, s.y, s.w - 4, s.h);
+          ctx.strokeRect(s.x + 2, s.y, s.w - 4, s.h);
+
+          ctx.fillStyle = (state.activeChallengeId === "empty_sides" && s.edge) ? "#FB7185" : (s.center ? "#F5B841" : "#E2E8F0");
+          ctx.font = "800 9.5px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const lbl = (state.activeChallengeId === "empty_sides" && s.edge) ? "0" : s.label;
+          ctx.fillText(lbl, s.x + s.w / 2, s.y + s.h / 2);
+        }
+
+        // Cząstki i napisy wypłat
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life * 2.5);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.font = "800 11px sans-serif";
+        ctx.textAlign = "center";
+        for (const ft of floatTexts) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 1.8));
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.globalAlpha = 1;
         }
       }
 
       // =========================================================================
-      // 7. LOKACJA, PRESTIŻ I DRZEWKO
+      // PROGRESJA: LOKACJA, PRESTIŻ, GALAKTYKI, WYZWANIA, AUTOMATY
       // =========================================================================
-      function upgradeBuilding(idx) {
-        SoundFX.unlock();
-        const lvl = state.buildings[idx];
-        const cost = getBuildingUpgradeCost(idx, lvl);
-        if (cost === null || state.coins < cost) return;
-
+      function buyModifier(modId) {
+        const lvl = state.modifiers[modId] || 0;
+        if (lvl >= 3) return false;
+        const cost = getModifierCost(modId);
+        if (state.coins < cost) return false;
         state.coins -= cost;
-        state.buildings[idx] = lvl + 1;
-        if (idx === 0) {
-          addExtraCoinBubble();
-        }
-        SoundFX.upgrade();
-        saveState();
-        updateAllUI();
+        state.modifiers[modId] = lvl + 1;
+        playTone(540, 0.08, "triangle", 0.03);
+        if (modId === "gate") respawnBubbles();
 
-        if (state.buildings.every((l) => l >= 3)) {
-          const cfg = getLocationConfig();
-          const bonusCoins = getStageClearBonusCoins();
-          const bonusBalls = getStageClearBonusBalls();
-          document.getElementById("stageDoneTitle").textContent = `${cfg.name} gotowa`;
-          document.getElementById("stageDoneSub").textContent =
-            bonusCoins > 0
-              ? `Uzupełnienie kulek +${formatNum(bonusCoins)} monet (+${bonusBalls} ⚪)`
-              : "Nowy układ kołków i uzupełnienie kulek";
-          document.getElementById("modalStageDone").classList.add("open");
+        // Sprawdzenie ukończenia etapu (12/12)
+        if (getModifierSum() >= 12) {
+          if (state.coreUpgrades.g_auto_stage >= 1 && state.autos.stageOn) {
+            advanceStage();
+          } else {
+            showToast("Etap 12/12 gotowy! Przejdź w Lokacji", "var(--accent-emerald)");
+            updateAllUI();
+          }
+        } else {
+          updateAllUI();
         }
+        saveState();
+        return true;
+      }
+
+      function buyCheapestModifier() {
+        let bestId = null;
+        let bestCost = Infinity;
+        for (const m of TABLE_MODIFIERS) {
+          if ((state.modifiers[m.id] || 0) < 3) {
+            const c = getModifierCost(m.id);
+            if (c < bestCost) { bestCost = c; bestId = m.id; }
+          }
+        }
+        if (bestId && state.coins >= bestCost) return buyModifier(bestId);
+        return false;
       }
 
       function advanceStage() {
-        SoundFX.event();
-        const bonusCoins = getStageClearBonusCoins();
-        const bonusBalls = getStageClearBonusBalls();
-        addCoins(bonusCoins);
+        state.stage += 1;
+        if (state.stage > state.highestStage) state.highestStage = state.stage;
+        state.modifiers = { gate: 0, workshop: 0, vault: 0, tower: 0 };
+        state.balls += Math.round(getStartingPool() * 0.4);
+        if (state.highestStage >= 8) state.galaxiesUnlocked = true;
 
-        state.locationIndex += 1;
-        state.buildings = [0, 0, 0, 0];
-        state.balls = Math.max(state.balls, getStartBalls()) + bonusBalls;
-        enforceValidMultiplier();
-        buildBoardLayout();
-        saveState();
+        // Sprawdzenie ukończenia aktywnego Wyzwania
+        if (state.activeChallengeId) {
+          const ch = CHALLENGES.find((c) => c.id === state.activeChallengeId);
+          if (ch && state.stage >= ch.targetStage) {
+            if (!state.completedChallenges.includes(ch.id)) {
+              state.completedChallenges.push(ch.id);
+            }
+            state.activeChallengeId = null;
+            showToast(`WYZWANIE UKOŃCZONE: ${ch.name}!`, "var(--accent-emerald)");
+            playTone(780, 0.22, "sine", 0.05, 1100);
+          }
+        } else {
+          showToast(`ETAP ${state.stage}!`, "var(--accent-emerald)");
+          playTone(620, 0.16, "triangle", 0.04, 880);
+        }
+
+        rebuildBoardGeometry();
         updateAllUI();
-        document.getElementById("modalStageDone").classList.remove("open");
-        switchView("board");
+        saveState();
       }
 
-      function buyPrestigeUpgrade(id) {
-        SoundFX.unlock();
-        const item = PRESTIGE_TREE.find((u) => u.id === id);
-        if (!item) return;
-        const lvl = state.prestigeUpgrades[id] || 0;
-        if (lvl >= item.costs.length) return;
-        const cost = item.costs[lvl];
-        if (state.sparks < cost) return;
-
-        state.sparks -= cost;
-        state.prestigeUpgrades[id] = lvl + 1;
-        if (id === "startPool") {
-          state.balls += 5;
-        }
-        if (id === "luckyBubbles") {
-          spawnBubbleSet();
-        }
-        enforceValidMultiplier();
-        SoundFX.upgrade();
-        saveState();
-        updateAllUI();
-      }
-
-      function executePrestige() {
+      function performPrestige(skipConfirm = false) {
         const gain = getClaimableSparks();
         if (gain < 1) return;
-
-        SoundFX.event();
         state.sparks += gain;
+        state.lifetimeSparks += gain;
+        if (state.lifetimeSparks >= 25) state.galaxiesUnlocked = true;
+
         state.coins = 0;
         state.totalRunCoins = 0;
-        state.locationIndex = 0;
-        state.buildings = [0, 0, 0, 0];
-        state.balls = getStartBalls();
-        state.multiplier = 1;
+        state.stage = 1 + state.coreUpgrades.g_start_portal;
+        if (state.stage > state.highestStage) state.highestStage = state.stage;
+        state.modifiers = { gate: 0, workshop: 0, vault: 0, tower: 0 };
+        state.balls = getStartingPool();
         state.skokDropsLeft = 0;
-        state.hitBoostBonus = 0;
-        state.eventCharge = 0;
+        state.tempBoost = 0;
+        activeBalls = [];
 
-        burstRemaining = 0;
-        balls = [];
-        particles = [];
-        floatTexts = [];
-
-        enforceValidMultiplier();
-        buildBoardLayout();
-        saveState();
+        rebuildBoardGeometry();
         updateAllUI();
-        document.getElementById("modalPrestige").classList.remove("open");
-        switchView("board");
+        saveState();
+        if (!skipConfirm) showToast(`PRESTIŻ +${fmt(gain)} ⚡`, "var(--accent-violet)");
+        playTone(460, 0.2, "sine", 0.04, 920);
+      }
+
+      function jumpToGalaxy(galaxyId) {
+        if (!state.galaxiesUnlocked && state.lifetimeSparks < 25 && state.highestStage < 8) return;
+        const coreGain = getClaimableCores();
+        if (coreGain < 1 && galaxyId === state.galaxyId) return;
+
+        state.cores += coreGain;
+        state.galaxyId = galaxyId;
+        state.galaxiesUnlocked = true;
+
+        // Reset Iskier i drzewka Iskier przy skoku do Galaktyki (zachowuje automaty/kule czy resetuje drzewko? Resetuje drzewko Iskier wg specyfikacji!)
+        state.sparks = 0;
+        state.lifetimeSparks = 0;
+        state.sparkUpgrades = {
+          s_pool: 0, s_stream: 0, s_coins: 0, s_copper: 0,
+          s_electric: 0, s_tier_luck: 0, s_auto_refill: 0, s_auto_stream: 0
+        };
+        state.coins = 0;
+        state.totalRunCoins = 0;
+        state.stage = 1 + state.coreUpgrades.g_start_portal;
+        state.modifiers = { gate: 0, workshop: 0, vault: 0, tower: 0 };
+        state.balls = getStartingPool();
+        state.activeChallengeId = null;
+        activeBalls = [];
+
+        rebuildBoardGeometry();
+        updateAllUI();
+        saveState();
+        showToast(`SKOK DO: ${getGalaxy().name} (+${coreGain} 💠)`, "var(--accent-rose)");
+      }
+
+      function startChallenge(chId) {
+        state.activeChallengeId = chId;
+        state.coins = 0;
+        state.totalRunCoins = 0;
+        state.stage = 1;
+        state.modifiers = { gate: 0, workshop: 0, vault: 0, tower: 0 };
+        state.balls = getStartingPool();
+        activeBalls = [];
+        rebuildBoardGeometry();
+        switchTab("paneBoard", "tabBoard");
+        updateAllUI();
+        saveState();
+      }
+
+      function stepAutomations(dt) {
+        autoTickAccum += dt;
+        if (autoTickAccum < 0.25) return;
+        autoTickAccum = 0;
+
+        // 1. Auto-doładowanie
+        if (state.sparkUpgrades.s_auto_refill >= 1 && state.autos.refillOn) {
+          if (state.balls === 0 && activeBalls.length === 0) refillPoolFree();
+        }
+        // 3. Auto-ulepszacz
+        if (state.coreUpgrades.g_auto_upgrader >= 1 && state.autos.upgraderOn) {
+          buyCheapestModifier();
+        }
+        // 4. Auto-skok etapu
+        if (state.coreUpgrades.g_auto_stage >= 1 && state.autos.stageOn && getModifierSum() >= 12) {
+          advanceStage();
+        }
+        // 5. Auto-prestiż
+        if (state.coreUpgrades.g_auto_prestige >= 1 && state.autos.prestigeOn) {
+          const threshold = Math.max(1, Number(state.autos.prestigeThreshold) || 10);
+          if (getClaimableSparks() >= threshold) performPrestige(true);
+        }
       }
 
       // =========================================================================
-      // 8. RENDERING CANVAS 2D (płaski, czytelny styl Dark / AMOLED)
+      // AKTUALIZACJA INTERFEJSU
       // =========================================================================
-      function renderBoard(nowSec, dt) {
-        const cfg = getLocationConfig();
-        const isAmoled = state.theme === "amoled";
-        const boardBg = isAmoled ? "#000000" : "#13161c";
-        const lineCol = isAmoled ? "#1e222b" : "#262b36";
-
-        ctx2d.save();
-
-        if (shakeTime > 0) {
-          shakeTime -= dt;
-          ctx2d.translate((Math.random() - 0.5) * shakeMag * 2, (Math.random() - 0.5) * shakeMag * 2);
-          if (shakeTime <= 0) shakeMag = 0;
-        }
-
-        // Flat background
-        ctx2d.fillStyle = boardBg;
-        ctx2d.fillRect(0, 0, boardW, boardH);
-
-        // Side walls
-        const padX = getBoardSidePad();
-        ctx2d.strokeStyle = lineCol;
-        ctx2d.lineWidth = 1.5;
-        ctx2d.beginPath();
-        ctx2d.moveTo(padX, 12);
-        ctx2d.lineTo(padX, boardH - PHYSICS.SLOT_HEIGHT);
-        ctx2d.moveTo(boardW - padX, 12);
-        ctx2d.lineTo(boardW - padX, boardH - PHYSICS.SLOT_HEIGHT);
-        ctx2d.stroke();
-
-        // Top aim rail
-        const aimPad = padX + PHYSICS.BALL_RADIUS * 1.8;
-        const aimX = aimPad + state.dropRatioX * Math.max(20, boardW - aimPad * 2);
-
-        ctx2d.strokeStyle = lineCol;
-        ctx2d.lineWidth = 2;
-        ctx2d.beginPath();
-        ctx2d.moveTo(aimPad, PHYSICS.DROP_Y);
-        ctx2d.lineTo(boardW - aimPad, PHYSICS.DROP_Y);
-        ctx2d.stroke();
-
-        ctx2d.beginPath();
-        ctx2d.arc(aimX, PHYSICS.DROP_Y, PHYSICS.BALL_RADIUS, 0, Math.PI * 2);
-        ctx2d.fillStyle = state.balls >= state.multiplier && state.balls > 0 ? "#f59e0b" : "#4b5563";
-        ctx2d.fill();
-
-        // Slots
-        for (let i = 0; i < slots.length; i++) {
-          const s = slots[i];
-          if (slotFlashes[i] > 0) slotFlashes[i] = Math.max(0, slotFlashes[i] - dt * 3.5);
-          const flash = slotFlashes[i];
-
-          let fillCol = isAmoled ? "#090a0d" : "#181b22";
-          let strokeCol = lineCol;
-          let textCol = "#d1d5db";
-          let label = s.label;
-
-          if (s.type === "coins") {
-            const val = getSlotCoins(s.value, 1, state.skokDropsLeft > 0, s.tier === "large");
-            label = `+${formatNum(val)}`;
-            if (s.tier === "large") {
-              strokeCol = "#f59e0b";
-              textCol = "#fbbf24";
-            } else if (s.tier === "medium") {
-              strokeCol = "#10b981";
-              textCol = "#34d399";
-            }
-          } else if (s.type === "heist") {
-            strokeCol = "#f43f5e";
-            textCol = "#fda4af";
-          } else if (s.type === "skok") {
-            strokeCol = "#a78bfa";
-            textCol = "#c4b5fd";
-          }
-
-          ctx2d.fillStyle = fillCol;
-          ctx2d.strokeStyle = strokeCol;
-          ctx2d.lineWidth = 1.25;
-          roundRect(ctx2d, s.x + 2, s.y + 4, s.w - 4, s.h - 10, 7);
-          ctx2d.fill();
-          ctx2d.stroke();
-
-          if (flash > 0) {
-            ctx2d.fillStyle = `rgba(255, 255, 255, ${flash * 0.25})`;
-            roundRect(ctx2d, s.x + 2, s.y + 4, s.w - 4, s.h - 10, 7);
-            ctx2d.fill();
-          }
-
-          ctx2d.fillStyle = textCol;
-          ctx2d.font = `800 ${s.w < 46 ? 9 : 10.5}px -apple-system, BlinkMacSystemFont, sans-serif`;
-          ctx2d.textAlign = "center";
-          ctx2d.textBaseline = "middle";
-          ctx2d.fillText(label, s.x + s.w / 2, s.y + (s.h - 2) / 2);
-        }
-
-        // Dividers
-        ctx2d.strokeStyle = lineCol;
-        ctx2d.lineWidth = 2.5;
-        for (const d of dividers) {
-          ctx2d.beginPath();
-          ctx2d.moveTo(d.x, d.topY);
-          ctx2d.lineTo(d.x, d.bottomY);
-          ctx2d.stroke();
-          ctx2d.beginPath();
-          ctx2d.arc(d.x, d.topY, 2.5, 0, Math.PI * 2);
-          ctx2d.fillStyle = "#94a3b8";
-          ctx2d.fill();
-        }
-
-        // Pegs
-        for (const p of pegs) {
-          if (p.flash > 0) p.flash = Math.max(0, p.flash - dt * 5);
-          ctx2d.beginPath();
-          ctx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx2d.fillStyle = p.flash > 0.25 ? "#ffffff" : cfg.peg;
-          ctx2d.fill();
-        }
-
-        // Bumpers
-        for (const bm of bumpers) {
-          if (bm.pulse > 0) bm.pulse = Math.max(0, bm.pulse - dt * 4.5);
-          const r = bm.r * (1 + bm.pulse * 0.18);
-
-          ctx2d.beginPath();
-          ctx2d.arc(bm.x, bm.y, r, 0, Math.PI * 2);
-          ctx2d.fillStyle = isAmoled ? "#090a0d" : "#181b22";
-          ctx2d.fill();
-          ctx2d.lineWidth = 2.5;
-          ctx2d.strokeStyle = cfg.bumper;
-          ctx2d.stroke();
-
-          ctx2d.beginPath();
-          ctx2d.arc(bm.x, bm.y, r * 0.35, 0, Math.PI * 2);
-          ctx2d.fillStyle = cfg.bumper;
-          ctx2d.fill();
-        }
-
-        // Bubbles
-        for (const bb of bubbles) {
-          if (!bb.alive) continue;
-          if (bb.spawnAnim > 0) bb.spawnAnim = Math.max(0, bb.spawnAnim - dt * 3);
-          const bobY = Math.sin(nowSec * 3 + bb.phase) * 2;
-          const r = bb.r * (1 - bb.spawnAnim * 0.45);
-
-          let col = "#f59e0b";
-          let icon = "🪙";
-          if (bb.kind === "ball") {
-            col = "#22d3ee";
-            icon = "+1⚪";
-          } else if (bb.kind === "charge") {
-            col = "#a78bfa";
-            icon = "⚡";
-          } else if (bb.kind === "boost") {
-            col = "#10b981";
-            icon = "+x1";
-          }
-
-          ctx2d.beginPath();
-          ctx2d.arc(bb.x, bb.y + bobY, r, 0, Math.PI * 2);
-          ctx2d.fillStyle = isAmoled ? "#090a0d" : "#181b22";
-          ctx2d.fill();
-          ctx2d.lineWidth = 1.8;
-          ctx2d.strokeStyle = col;
-          ctx2d.stroke();
-
-          ctx2d.fillStyle = "#f3f4f6";
-          ctx2d.font = "800 9.5px -apple-system, BlinkMacSystemFont, sans-serif";
-          ctx2d.textAlign = "center";
-          ctx2d.textBaseline = "middle";
-          ctx2d.fillText(icon, bb.x, bb.y + bobY);
-        }
-
-        // Balls
-        for (const b of balls) {
-          b.trail.push({ x: b.x, y: b.y });
-          if (b.trail.length > 5) b.trail.shift();
-
-          for (let t = 0; t < b.trail.length; t++) {
-            const pt = b.trail[t];
-            ctx2d.beginPath();
-            ctx2d.arc(pt.x, pt.y, b.r * ((t + 1) / b.trail.length) * 0.7, 0, Math.PI * 2);
-            ctx2d.fillStyle = b.skokActive ? "rgba(244, 63, 94, 0.22)" : "rgba(245, 158, 11, 0.22)";
-            ctx2d.fill();
-          }
-
-          ctx2d.beginPath();
-          ctx2d.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-          ctx2d.fillStyle = b.skokActive ? "#f43f5e" : "#f59e0b";
-          ctx2d.fill();
-          ctx2d.lineWidth = 1;
-          ctx2d.strokeStyle = "#ffffff";
-          ctx2d.stroke();
-        }
-
-        // Particles
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const pt = particles[i];
-          pt.x += pt.vx * dt;
-          pt.y += pt.vy * dt;
-          pt.life -= dt;
-          if (pt.life <= 0) {
-            particles.splice(i, 1);
-            continue;
-          }
-          ctx2d.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-          ctx2d.beginPath();
-          ctx2d.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-          ctx2d.fillStyle = pt.color;
-          ctx2d.fill();
-        }
-        ctx2d.globalAlpha = 1;
-
-        // Floating numbers
-        for (let i = floatTexts.length - 1; i >= 0; i--) {
-          const ft = floatTexts[i];
-          ft.y -= 32 * dt;
-          ft.life -= dt;
-          if (ft.life <= 0) {
-            floatTexts.splice(i, 1);
-            continue;
-          }
-          ctx2d.globalAlpha = Math.min(1, ft.life * 1.5);
-          ctx2d.font = "800 12px -apple-system, BlinkMacSystemFont, sans-serif";
-          ctx2d.textAlign = "center";
-          ctx2d.fillStyle = ft.color;
-          ctx2d.fillText(ft.text, ft.x, ft.y);
-        }
-        ctx2d.globalAlpha = 1;
-
-        ctx2d.restore();
-      }
-
-      function roundRect(ctx, x, y, w, h, r) {
-        ctx.beginPath();
-        ctx.moveTo(x + r, y);
-        ctx.arcTo(x + w, y, x + w, y + h, r);
-        ctx.arcTo(x + w, y + h, x, y + h, r);
-        ctx.arcTo(x, y + h, x, y, r);
-        ctx.arcTo(x, y, x + w, y, r);
-        ctx.closePath();
-      }
-
-      // =========================================================================
-      // 9. AKTUALIZACJA UI I PĘTLA GŁÓWNA
-      // =========================================================================
-      function isModalOpen() {
-        return (
-          document.getElementById("modalHeist").classList.contains("open") ||
-          document.getElementById("modalStageDone").classList.contains("open") ||
-          document.getElementById("modalPrestige").classList.contains("open") ||
-          document.getElementById("modalReset").classList.contains("open")
-        );
-      }
-
-      function applyTheme() {
-        const isAmoled = state.theme === "amoled";
-        document.body.classList.toggle("theme-amoled", isAmoled);
-        document.getElementById("btnTheme").textContent = isAmoled ? "AMOLED" : "Dark";
-      }
-
-      function switchView(name) {
-        const isBoard = name === "board";
-        document.getElementById("tabBoard").classList.toggle("active", isBoard);
-        document.getElementById("tabLocation").classList.toggle("active", !isBoard);
-        document.getElementById("paneBoard").classList.toggle("active", isBoard);
-        document.getElementById("paneLocation").classList.toggle("active", !isBoard);
-        if (isBoard) {
-          requestAnimationFrame(resizeCanvas);
-        } else {
-          renderLocationView();
-        }
-      }
-
       function updateHUD() {
-        applyTheme();
-        const cfg = getLocationConfig();
-        document.getElementById("hudLocTitle").textContent = cfg.name;
-        document.getElementById("hudStage").textContent = state.locationIndex + 1;
-        document.getElementById("hudCoins").textContent = formatNum(state.coins);
-        document.getElementById("hudBalls").textContent = state.balls;
-        document.getElementById("hudSparks").textContent = state.sparks;
+        const gal = getGalaxy();
+        document.getElementById("hudTitle").textContent = `Galaktyka ${gal.name}`;
+        document.getElementById("galPill").textContent = gal.name;
 
-        // Aim hint hidden after first drop
-        document.getElementById("aimHint").classList.toggle("hidden", state.hasDroppedOnce);
-
-        // Badge on Lokacja if upgrade or prestige >= 1 is ready
-        const canBuyBuilding = state.buildings.some((lvl, idx) => {
-          const c = getBuildingUpgradeCost(idx, lvl);
-          return c !== null && state.coins >= c;
-        });
-        const claimable = getClaimableSparks();
-        document.getElementById("locBadge").classList.toggle("show", canBuyBuilding || claimable >= 1);
-
-        // Board strip
-        const skokPill = document.getElementById("skokPill");
-        skokPill.textContent = `Skok 2x: ${state.skokDropsLeft}`;
-        skokPill.className = state.skokDropsLeft > 0 ? "pill skok-on" : "pill";
-
-        const boostPill = document.getElementById("boostPill");
-        if (state.hitBoostBonus > 0) {
-          boostPill.style.display = "inline-block";
-          boostPill.textContent = `+x${state.hitBoostBonus}`;
+        const chChip = document.getElementById("hudChallengeChip");
+        if (state.activeChallengeId) {
+          const ch = CHALLENGES.find((c) => c.id === state.activeChallengeId);
+          chChip.style.display = "inline-block";
+          chChip.textContent = `${ch.name} (${state.stage}/${ch.targetStage})`;
         } else {
-          boostPill.style.display = "none";
+          chChip.style.display = "none";
         }
 
-        const pips = document.getElementById("chargePips").children;
-        for (let i = 0; i < pips.length; i++) {
-          pips[i].classList.toggle("on", i < state.eventCharge);
+        const showCores = state.galaxiesUnlocked || state.cores > 0 || state.lifetimeSparks >= 25;
+        document.getElementById("hudCoresBox").style.display = showCores ? "flex" : "none";
+        document.getElementById("hudGrid").classList.toggle("five", showCores);
+
+        document.getElementById("hudStage").textContent = state.stage;
+        document.getElementById("hudCoins").textContent = fmt(state.coins);
+        document.getElementById("hudBalls").textContent = fmt(state.balls);
+        document.getElementById("hudSparks").textContent = fmt(state.sparks);
+        document.getElementById("hudCores").textContent = fmt(state.cores);
+
+        // Board pills
+        const skokP = document.getElementById("skokPill");
+        skokP.textContent = `Skok: ${state.skokDropsLeft}`;
+        skokP.classList.toggle("skok-on", state.skokDropsLeft > 0);
+
+        const boostP = document.getElementById("boostPill");
+        boostP.style.display = state.tempBoost > 0 ? "inline-block" : "none";
+        boostP.textContent = `+x${state.tempBoost}`;
+
+        const dampP = document.getElementById("dampPill");
+        const dampVal = getStageDamping();
+        if (state.stage > STAGE_DAMPING_START) {
+          dampP.style.display = "inline-block";
+          dampP.textContent = `Tłumienie: ×${dampVal.toFixed(2)}`;
+        } else {
+          dampP.style.display = "none";
         }
 
-        // Multiplier & Drop button
-        enforceValidMultiplier();
-        document.getElementById("multLabel").textContent = `x${state.multiplier}`;
+        // Charge pips
+        const pipsWrap = document.getElementById("chargePips");
+        pipsWrap.innerHTML = "";
+        for (let i = 0; i < 3; i++) {
+          const d = document.createElement("span");
+          d.className = "pip" + (i < state.charge ? " on" : "");
+          pipsWrap.appendChild(d);
+        }
+
+        // Pressure & Drop / Refill button
+        const pPct = Math.round(getEffectivePressure() * 100);
+        document.getElementById("pressureLabel").textContent =
+          state.activeChallengeId === "cold_table" ? "Ciśnienie: ZIMNO" : `Ciśnienie: ${pPct}%`;
+        document.getElementById("pressureFill").style.width = `${pPct}%`;
+
+        const rampNorm = Math.min(1, Math.pow((holdDuration * getRampMultiplier()) / 3.4, 1.65));
+        const rate = isHolding ? STREAM_MIN_RATE + (getMaxStreamRate() - STREAM_MIN_RATE) * rampNorm : STREAM_MIN_RATE;
+        document.getElementById("rateLabel").textContent = `${rate.toFixed(1)}/s`;
 
         const dropBtn = document.getElementById("btnDrop");
-        dropBtn.disabled = state.balls < state.multiplier || state.balls <= 0 || burstRemaining > 0;
-        document.getElementById("dropCostTag").textContent = `-${state.multiplier}`;
+        const dropMain = document.getElementById("dropBtnMain");
+        const dropSub = document.getElementById("dropBtnSub");
 
-        document.getElementById("btnMute").textContent = state.muted ? "🔇" : "🔊";
+        if (state.balls === 0 && activeBalls.length === 0) {
+          dropBtn.disabled = false;
+          dropBtn.classList.add("refill");
+          dropBtn.classList.remove("holding");
+          dropMain.textContent = `DOŁADUJ (+${getStartingPool()} ⚪)`;
+          dropSub.textContent = "Darmowe";
+        } else if (state.balls === 0) {
+          dropBtn.disabled = true;
+          dropBtn.classList.remove("refill", "holding");
+          dropMain.textContent = "KULKI W LOCIE...";
+          dropSub.textContent = `${activeBalls.length} aktywnych`;
+        } else {
+          dropBtn.disabled = false;
+          dropBtn.classList.remove("refill");
+          dropBtn.classList.toggle("holding", isHolding);
+          dropMain.textContent = isHolding ? "STRUMIEŃ AKTYWNY" : "PRZYTRZYMAJ ZRZUT";
+          dropSub.textContent = `${rate.toFixed(1)}/s`;
+        }
+
+        // Quick Auto Strip on Board
+        const hasStreamAuto = state.sparkUpgrades.s_auto_stream >= 1;
+        const hasRefillAuto = state.sparkUpgrades.s_auto_refill >= 1;
+        const strip = document.getElementById("autoStrip");
+        strip.classList.toggle("visible", hasStreamAuto || hasRefillAuto);
+
+        const qStream = document.getElementById("quickAutoStream");
+        const qWrap = document.getElementById("quickSliderWrap");
+        qStream.style.display = hasStreamAuto ? "inline-block" : "none";
+        qWrap.style.display = hasStreamAuto ? "flex" : "none";
+        qStream.textContent = `Auto-strumień: ${state.autos.streamOn ? "ON" : "OFF"}`;
+        qStream.classList.toggle("on", state.autos.streamOn);
+        document.getElementById("quickTargetVal").textContent = `${state.autos.streamTargetPressure}%`;
+
+        const qRefill = document.getElementById("quickAutoRefill");
+        qRefill.style.display = hasRefillAuto ? "inline-block" : "none";
+        qRefill.textContent = `Auto-doładuj: ${state.autos.refillOn ? "ON" : "OFF"}`;
+        qRefill.classList.toggle("on", state.autos.refillOn);
+
+        // Badges
+        const canBuyMod = TABLE_MODIFIERS.some((m) => (state.modifiers[m.id] || 0) < 3 && state.coins >= getModifierCost(m.id));
+        const stageReady = getModifierSum() >= 12;
+        document.getElementById("locBadge").classList.toggle("show", canBuyMod || stageReady);
+        document.getElementById("prestigeBadge").classList.toggle("show", getClaimableSparks() >= 1);
       }
 
-      function renderLocationView() {
-        const cfg = getLocationConfig();
-        const totalLvls = state.buildings.reduce((a, b) => a + b, 0);
-        document.getElementById("locNameHead").textContent = `Etap ${state.locationIndex + 1} · ${cfg.name}`;
-        document.getElementById("locProgressText").textContent = `${totalLvls} / 12`;
-        document.getElementById("locProgressBar").style.width = `${(totalLvls / 12) * 100}%`;
+      function renderLocationTab() {
+        const stageType =
+          state.stage >= 7 ? "Portale + Strefy przegrzania" :
+          state.stage >= 5 ? "Wirniki + Kieszenie przechwytujące" :
+          state.stage >= 3 ? "Bramki jednokierunkowe + Ruchome zderzaki" :
+          "Klasyczna siatka";
 
-        // Buildings list
-        const bList = document.getElementById("buildingsList");
-        bList.innerHTML = "";
-        cfg.buildings.forEach((b, idx) => {
-          const lvl = state.buildings[idx];
-          const cost = getBuildingUpgradeCost(idx, lvl);
-          const maxed = cost === null;
+        document.getElementById("locStageHead").textContent = `Etap ${state.stage} · ${stageType}`;
+        const sum = getModifierSum();
+        document.getElementById("locProgressText").textContent = `${sum} / 12`;
+        document.getElementById("locProgressBar").style.width = `${(sum / 12) * 100}%`;
+
+        const list = document.getElementById("buildingsList");
+        list.innerHTML = "";
+        let cheapest = Infinity;
+
+        for (const m of TABLE_MODIFIERS) {
+          const lvl = state.modifiers[m.id] || 0;
+          const maxed = lvl >= 3;
+          const cost = maxed ? 0 : getModifierCost(m.id);
+          if (!maxed && cost < cheapest) cheapest = cost;
           const ready = !maxed && state.coins >= cost;
 
           const card = document.createElement("div");
-          card.className = `item-card${maxed ? " done" : ""}`;
-
+          card.className = "item-card";
           let dots = "";
-          for (let i = 0; i < 3; i++) {
-            dots += `<span class="lvl-dot${i < lvl ? " on" : ""}"></span>`;
-          }
-
-          let effectSub = "";
-          if (idx === 0) {
-            effectSub = lvl === 0 ? "+1 bąbelek/poz." : (lvl === 1 ? "+1 bąbelek" : `+${lvl} bąbelki`);
-          } else if (idx === 1) {
-            effectSub = lvl === 0 ? "+35% zderzaki/poz." : `+${lvl * 35}% zderzaki`;
-          } else if (idx === 2) {
-            effectSub = lvl === 0 ? "+25% środek/poz." : `+${lvl * 25}% środek`;
-          } else {
-            effectSub = lvl === 0 ? "+15% zdarzenia/poz." : `+${lvl * 15}% zdarzenia`;
-          }
+          for (let i = 0; i < 3; i++) dots += `<span class="lvl-dot ${i < lvl ? "on" : ""}"></span>`;
 
           card.innerHTML = `
-            <div class="item-icon">${b.icon}</div>
+            <div class="item-icon">${m.icon}</div>
             <div class="item-info">
-              <div class="item-name">${b.name}</div>
-              <div class="item-sub">${effectSub}</div>
+              <div class="item-name">${m.name} (${lvl}/3)</div>
+              <div class="item-sub">${m.sub(lvl)}</div>
               <div class="lvl-dots">${dots}</div>
             </div>
+            <button class="act-btn ${maxed ? "maxed" : (ready ? "ready" : "")}" ${maxed || !ready ? "disabled" : ""}>
+              ${maxed ? "MAKS" : fmt(cost)}
+            </button>
           `;
+          card.querySelector("button").addEventListener("click", () => buyModifier(m.id));
+          list.appendChild(card);
+        }
+        const nextStageBtn = document.getElementById("btnNextStage");
+        const cheapestBtn = document.getElementById("btnBuyCheapestObj");
+        if (sum >= 12) {
+          nextStageBtn.style.display = "inline-block";
+          cheapestBtn.style.display = "none";
+        } else {
+          nextStageBtn.style.display = "none";
+          cheapestBtn.style.display = "inline-block";
+          cheapestBtn.disabled = state.coins < cheapest;
+        }
 
-          const btn = document.createElement("button");
-          btn.type = "button";
-          if (maxed) {
-            btn.className = "act-btn maxed";
-            btn.textContent = "MAKS";
-          } else {
-            btn.className = `act-btn${ready ? " ready" : ""}`;
-            btn.disabled = !ready;
-            btn.textContent = formatNum(cost);
-            btn.addEventListener("click", () => upgradeBuilding(idx));
-          }
-          card.appendChild(btn);
-          bList.appendChild(card);
-        });
+        // Warstwy kulek
+        document.getElementById("tierChanceLabel").textContent = `Premia warstw: +${Math.round(getHigherTierBonusChance() * 100)}%`;
+        const strip = document.getElementById("ballTiersStrip");
+        strip.innerHTML = "";
+        for (const t of BALL_TIERS) {
+          const unl = isTierUnlocked(t.id);
+          const span = document.createElement("span");
+          span.className = "tier-badge" + (unl ? "" : " locked");
+          span.style.borderColor = unl ? t.color : "var(--border-color)";
+          span.textContent = unl ? `${t.name} (${t.mult}x)` : `🔒 ${t.name}: ${t.unlockHint}`;
+          strip.appendChild(span);
+        }
 
-        // Prestige card
-        const claimable = getClaimableSparks();
-        const toNext = getCoinsToNextSpark();
-        const passivePct = state.sparks * 10;
+        document.getElementById("boardSpecTitle").textContent = `Etap ${state.stage}: ${stageType}`;
+        document.getElementById("boardSpecSub").textContent =
+          state.stage > STAGE_DAMPING_START
+            ? `Tłumienie surowych monet aktywne (×${getStageDamping().toFixed(2)}). Odblokuj warstwy kulek i Rdzenie!`
+            : "Etapy 3+ dodają bramki i ruchome zderzaki, 5+ wirniki i kieszenie, 7+ portale i strefy przegrzania.";
+      }
 
-        document.getElementById("passiveBonusLabel").textContent = `+${passivePct}% monet`;
-        document.getElementById("claimSparksVal").textContent = `+${claimable} ⚡`;
-        document.getElementById("nextSparkCoins").textContent = formatNum(toNext);
-        document.getElementById("runCoinsVal").textContent = formatNum(state.totalRunCoins);
-
-        const pCard = document.getElementById("prestigeCard");
-        pCard.classList.toggle("ready", claimable >= 1);
+      function renderPrestigeTab() {
+        const claimS = getClaimableSparks();
+        document.getElementById("claimSparksVal").textContent = `+${fmt(claimS)} ⚡`;
+        document.getElementById("nextSparkCoins").textContent = fmt(getNextSparkCoins());
+        document.getElementById("passiveSparkBonus").textContent = `+${fmt(state.sparks * 10)}%`;
+        document.getElementById("sparksWalletLabel").textContent = `${fmt(state.sparks)} ⚡`;
 
         const pBtn = document.getElementById("btnPrestige");
-        pBtn.disabled = claimable < 1;
-        pBtn.classList.toggle("ready", claimable >= 1);
-        pBtn.textContent = claimable >= 1 ? `Prestiż (+${claimable} ⚡)` : "Prestiż (0 ⚡)";
+        const pCard = document.getElementById("sparkHeroCard");
+        pBtn.disabled = claimS < 1;
+        pBtn.className = "wide-btn" + (claimS >= 1 ? " violet" : "");
+        pBtn.textContent = claimS >= 1 ? `Prestiż (+${fmt(claimS)} ⚡)` : "Zbierz 4 000 monet";
+        pCard.classList.toggle("ready", claimS >= 1);
 
-        // Prestige skill tree
-        document.getElementById("treeSparksLabel").textContent = `${state.sparks} ⚡`;
-        const tList = document.getElementById("prestigeTreeList");
-        tList.innerHTML = "";
-
-        PRESTIGE_TREE.forEach((upg) => {
-          const lvl = state.prestigeUpgrades[upg.id] || 0;
-          const maxed = lvl >= upg.costs.length;
-          const cost = maxed ? null : upg.costs[lvl];
-          const canBuy = !maxed && state.sparks >= cost;
+        // Spark Upgrades List
+        const sList = document.getElementById("sparkUpgradesList");
+        sList.innerHTML = "";
+        for (const u of SPARK_UPGRADES) {
+          const lvl = state.sparkUpgrades[u.id] || 0;
+          const maxed = lvl >= u.max;
+          const cost = maxed ? 0 : u.cost(lvl);
+          const ready = !maxed && state.sparks >= cost;
 
           const card = document.createElement("div");
-          card.className = `item-card${maxed ? " done" : ""}`;
+          card.className = "item-card";
           card.innerHTML = `
-            <div class="item-icon">${upg.icon}</div>
+            <div class="item-icon">${u.icon}</div>
             <div class="item-info">
-              <div class="item-name">${upg.name}</div>
-              <div class="item-sub">${upg.sub(lvl)}</div>
+              <div class="item-name">${u.name} (${lvl}/${u.max})</div>
+              <div class="item-sub">${u.sub(lvl)}</div>
+            </div>
+            <button class="act-btn ${maxed ? "maxed" : (ready ? "spark-ready" : "")}" ${maxed || !ready ? "disabled" : ""}>
+              ${maxed ? "MAKS" : `${fmt(cost)} ⚡`}
+            </button>
+          `;
+          card.querySelector("button").addEventListener("click", () => {
+            if (maxed || state.sparks < cost) return;
+            state.sparks -= cost;
+            state.sparkUpgrades[u.id] = lvl + 1;
+            if (u.id === "s_auto_refill") state.autos.refillOn = true;
+            if (u.id === "s_auto_stream") state.autos.streamOn = true;
+            updateAllUI();
+            saveState();
+          });
+          sList.appendChild(card);
+        }
+
+        // Galaxy Sub-pane
+        const unlockedGal = state.galaxiesUnlocked || state.lifetimeSparks >= 25 || state.highestStage >= 8;
+        const claimC = getClaimableCores();
+        document.getElementById("claimCoresVal").textContent = `+${fmt(claimC)} 💠`;
+        document.getElementById("cycleSparksVal").textContent = `${fmt(state.lifetimeSparks)} / 25`;
+        document.getElementById("coresWalletVal").textContent = `${fmt(state.cores)} 💠`;
+        document.getElementById("coresTreeWallet").textContent = `${fmt(state.cores)} 💠`;
+        document.getElementById("galaxyHeroCard").classList.toggle("core-ready", unlockedGal && claimC >= 1);
+        document.getElementById("galaxyUnlockHint").textContent = unlockedGal
+          ? "Skok resetuje Iskry i drzewko Iskier, dając Rdzenie (💠) i nowe prawa fizyki."
+          : "Wymaga: 25 Iskier w tym cyklu lub dotarcia do Etapu 8.";
+
+        const gList = document.getElementById("galaxiesList");
+        gList.innerHTML = "";
+        for (const g of GALAXIES) {
+          const isCur = state.galaxyId === g.id;
+          const canJump = unlockedGal && (claimC >= 1 || !isCur);
+          const card = document.createElement("div");
+          card.className = "gal-card" + (isCur ? " current" : "") + (unlockedGal ? "" : " locked-card");
+          card.innerHTML = `
+            <div style="display:flex; align-items:center; gap:9px;">
+              <div class="item-icon">${g.icon}</div>
+              <div class="item-info">
+                <div class="item-name">${g.name}${isCur ? " (Aktywna)" : ""}</div>
+                <div class="item-sub">${g.desc}</div>
+              </div>
+              <button class="act-btn ${canJump ? "core-ready" : ""}" ${!canJump ? "disabled" : ""}>
+                ${!unlockedGal ? "🔒" : (claimC >= 1 ? `SKOK (+${claimC}💠)` : "WEJDŹ")}
+              </button>
             </div>
           `;
+          card.querySelector("button").addEventListener("click", () => jumpToGalaxy(g.id));
+          gList.appendChild(card);
+        }
 
-          const btn = document.createElement("button");
-          btn.type = "button";
-          if (maxed) {
-            btn.className = "act-btn maxed";
-            btn.textContent = "MAKS";
-          } else {
-            btn.className = `act-btn${canBuy ? " spark-ready" : ""}`;
-            btn.disabled = !canBuy;
-            btn.textContent = `${cost} ⚡`;
-            btn.addEventListener("click", () => buyPrestigeUpgrade(upg.id));
+        // Core Upgrades + Automations
+        const cList = document.getElementById("coreUpgradesList");
+        cList.innerHTML = "";
+        for (const u of CORE_UPGRADES) {
+          const lvl = state.coreUpgrades[u.id] || 0;
+          const maxed = lvl >= u.max;
+          const cost = maxed ? 0 : u.cost(lvl);
+          const ready = !maxed && state.cores >= cost;
+
+          const card = document.createElement("div");
+          card.className = "item-card";
+
+          let autoHtml = "";
+          if (u.id === "g_auto_upgrader" && maxed) {
+            autoHtml = `<div class="auto-ctrl"><button class="toggle-btn ${state.autos.upgraderOn ? "on" : ""}" data-auto="upgrader">${state.autos.upgraderOn ? "ON" : "OFF"}</button></div>`;
+          } else if (u.id === "g_auto_stage" && maxed) {
+            autoHtml = `<div class="auto-ctrl"><button class="toggle-btn ${state.autos.stageOn ? "on" : ""}" data-auto="stage">${state.autos.stageOn ? "ON" : "OFF"}</button></div>`;
+          } else if (u.id === "g_auto_prestige" && maxed) {
+            autoHtml = `<div class="auto-ctrl">
+              <button class="toggle-btn ${state.autos.prestigeOn ? "on" : ""}" data-auto="prestige">${state.autos.prestigeOn ? "ON" : "OFF"}</button>
+              <span class="item-sub">Próg ⚡:</span>
+              <input class="num-input" type="number" min="1" value="${state.autos.prestigeThreshold}" id="autoPrestigeInput" />
+            </div>`;
           }
-          card.appendChild(btn);
-          tList.appendChild(card);
-        });
+
+          card.innerHTML = `
+            <div class="item-icon">${u.icon}</div>
+            <div class="item-info">
+              <div class="item-name">${u.name} (${lvl}/${u.max})</div>
+              <div class="item-sub">${u.sub(lvl)}</div>
+              ${autoHtml}
+            </div>
+            <button class="act-btn ${maxed ? "maxed" : (ready ? "core-ready" : "")}" data-buy="1" ${maxed || !ready ? "disabled" : ""}>
+              ${maxed ? "MAKS" : `${fmt(cost)} 💠`}
+            </button>
+          `;
+
+          card.querySelector('[data-buy="1"]').addEventListener("click", () => {
+            if (maxed || state.cores < cost) return;
+            state.cores -= cost;
+            state.coreUpgrades[u.id] = lvl + 1;
+            if (u.id === "g_auto_upgrader") state.autos.upgraderOn = true;
+            if (u.id === "g_auto_stage") state.autos.stageOn = true;
+            if (u.id === "g_auto_prestige") state.autos.prestigeOn = true;
+            updateAllUI();
+            saveState();
+          });
+
+          const tBtn = card.querySelector("[data-auto]");
+          if (tBtn) {
+            tBtn.addEventListener("click", () => {
+              const kind = tBtn.dataset.auto;
+              if (kind === "upgrader") state.autos.upgraderOn = !state.autos.upgraderOn;
+              if (kind === "stage") state.autos.stageOn = !state.autos.stageOn;
+              if (kind === "prestige") state.autos.prestigeOn = !state.autos.prestigeOn;
+              updateAllUI();
+              saveState();
+            });
+          }
+
+          const pInput = card.querySelector("#autoPrestigeInput");
+          if (pInput) {
+            pInput.addEventListener("change", () => {
+              state.autos.prestigeThreshold = Math.max(1, parseInt(pInput.value, 10) || 10);
+              saveState();
+            });
+          }
+
+          cList.appendChild(card);
+        }
+      }
+
+      function renderChallengesTab() {
+        document.getElementById("challengesDoneCount").textContent = `${state.completedChallenges.length} / ${CHALLENGES.length}`;
+        const banner = document.getElementById("activeChallengeBanner");
+        if (state.activeChallengeId) {
+          const ch = CHALLENGES.find((c) => c.id === state.activeChallengeId);
+          banner.style.display = "flex";
+          document.getElementById("activeChallengeName").textContent = `Aktywne: ${ch.name}`;
+          document.getElementById("activeChallengeProgress").textContent = `Etap ${state.stage} / ${ch.targetStage} · ${ch.handicap}`;
+        } else {
+          banner.style.display = "none";
+        }
+
+        const cList = document.getElementById("challengesList");
+        cList.innerHTML = "";
+        for (const ch of CHALLENGES) {
+          const done = hasChallenge(ch.id);
+          const active = state.activeChallengeId === ch.id;
+          const card = document.createElement("div");
+          card.className = "item-card";
+          card.innerHTML = `
+            <div class="item-icon">${ch.icon}</div>
+            <div class="item-info">
+              <div class="item-name">${ch.name} (Cel: Etap ${ch.targetStage})</div>
+              <div class="item-sub">${ch.handicap}</div>
+              <div class="item-sub c-stage">${ch.rewardText}</div>
+            </div>
+            <button class="act-btn ${done ? "maxed" : (active ? "" : "cyan-ready")}" ${active ? "disabled" : ""}>
+              ${active ? "W TOKU" : (done ? "UKOŃCZONE" : "START")}
+            </button>
+          `;
+          if (!active) {
+            card.querySelector("button").addEventListener("click", () => startChallenge(ch.id));
+          }
+          cList.appendChild(card);
+        }
       }
 
       function updateAllUI() {
         updateHUD();
-        if (document.getElementById("paneLocation").classList.contains("active")) {
-          renderLocationView();
-        }
+        renderLocationTab();
+        renderPrestigeTab();
+        renderChallengesTab();
       }
 
-      // Wire events
-      document.getElementById("tabBoard").addEventListener("click", () => switchView("board"));
-      document.getElementById("tabLocation").addEventListener("click", () => switchView("location"));
+      // =========================================================================
+      // ZDARZENIA UI I STEROWANIE DOTYKOWE
+      // =========================================================================
+      function switchTab(paneId, btnId) {
+        document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+        document.querySelectorAll(".bottom-tabs .tab-btn").forEach((b) => b.classList.remove("active"));
+        document.getElementById(paneId).classList.add("active");
+        document.getElementById(btnId).classList.add("active");
+        updateAllUI();
+      }
 
+      document.getElementById("tabBoard").addEventListener("click", () => switchTab("paneBoard", "tabBoard"));
+      document.getElementById("tabLocation").addEventListener("click", () => switchTab("paneLocation", "tabLocation"));
+      document.getElementById("tabPrestige").addEventListener("click", () => switchTab("panePrestige", "tabPrestige"));
+      document.getElementById("tabChallenges").addEventListener("click", () => switchTab("paneChallenges", "tabChallenges"));
+
+      document.getElementById("subSparkTab").addEventListener("click", () => {
+        document.getElementById("subSparkTab").classList.add("active");
+        document.getElementById("subGalaxyTab").classList.remove("active");
+        document.getElementById("subSparkPane").style.display = "flex";
+        document.getElementById("subGalaxyPane").style.display = "none";
+      });
+      document.getElementById("subGalaxyTab").addEventListener("click", () => {
+        document.getElementById("subGalaxyTab").classList.add("active");
+        document.getElementById("subSparkTab").classList.remove("active");
+        document.getElementById("subGalaxyPane").style.display = "flex";
+        document.getElementById("subSparkPane").style.display = "none";
+      });
+
+      // Theme & Audio & Reset
+      function applyTheme() {
+        document.documentElement.setAttribute("data-theme", state.theme);
+        document.getElementById("btnTheme").textContent = state.theme === "amoled" ? "AMOLED" : "Dark";
+      }
       document.getElementById("btnTheme").addEventListener("click", () => {
         state.theme = state.theme === "dark" ? "amoled" : "dark";
+        applyTheme();
         saveState();
-        updateHUD();
       });
-
       document.getElementById("btnMute").addEventListener("click", () => {
         state.muted = !state.muted;
-        if (!state.muted) SoundFX.unlock();
+        document.getElementById("btnMute").textContent = state.muted ? "🔇" : "🔊";
         saveState();
-        updateHUD();
       });
 
-      document.getElementById("btnMultiplier").addEventListener("click", () => {
-        SoundFX.unlock();
-        const avail = getAvailableMultipliers();
-        const allowed = avail.filter((m) => m <= Math.max(1, state.balls));
-        const curIdx = allowed.indexOf(state.multiplier);
-        state.multiplier = allowed[(curIdx + 1) % allowed.length] || 1;
+      document.getElementById("btnReset").addEventListener("click", () => document.getElementById("modalReset").classList.add("open"));
+      document.getElementById("btnCancelReset").addEventListener("click", () => document.getElementById("modalReset").classList.remove("open"));
+      document.getElementById("btnConfirmReset").addEventListener("click", () => {
+        state = createDefaultState();
+        activeBalls = [];
         saveState();
-        updateHUD();
+        applyTheme();
+        rebuildBoardGeometry();
+        updateAllUI();
+        document.getElementById("modalReset").classList.remove("open");
       });
 
-      document.getElementById("btnDrop").addEventListener("click", dropBurst);
-      document.getElementById("btnNextStage").addEventListener("click", advanceStage);
-
+      // Prestige Modal
       document.getElementById("btnPrestige").addEventListener("click", () => {
         const gain = getClaimableSparks();
         if (gain < 1) return;
-        document.getElementById("prestigeConfirmSub").textContent =
-          `Odbierzesz +${gain} ⚡ (+${gain * 10}% pasywnie)`;
-        document.getElementById("btnConfirmPrestige").textContent = `Odbierz (+${gain} ⚡)`;
+        document.getElementById("prestigeModalSub").textContent = `Odbierzesz +${fmt(gain)} ⚡ i wrócisz na Etap ${1 + state.coreUpgrades.g_start_portal}.`;
         document.getElementById("modalPrestige").classList.add("open");
       });
-
-      document.getElementById("btnCancelPrestige").addEventListener("click", () => {
+      document.getElementById("btnCancelPrestige").addEventListener("click", () => document.getElementById("modalPrestige").classList.remove("open"));
+      document.getElementById("btnConfirmPrestige").addEventListener("click", () => {
         document.getElementById("modalPrestige").classList.remove("open");
+        performPrestige(false);
       });
-      document.getElementById("btnConfirmPrestige").addEventListener("click", executePrestige);
 
-      document.getElementById("btnReset").addEventListener("click", () => {
-        document.getElementById("modalReset").classList.add("open");
+      document.getElementById("btnBuyCheapestObj").addEventListener("click", buyCheapestModifier);
+      document.getElementById("btnNextStage").addEventListener("click", () => {
+        if (getModifierSum() >= 12) advanceStage();
       });
-      document.getElementById("btnCancelReset").addEventListener("click", () => {
-        document.getElementById("modalReset").classList.remove("open");
-      });
-      document.getElementById("btnConfirmReset").addEventListener("click", () => {
-        localStorage.removeItem(STORAGE_KEY);
-        state = createDefaultState();
-        burstRemaining = 0;
-        balls = [];
-        particles = [];
-        floatTexts = [];
-        buildBoardLayout();
-        saveState();
+      document.getElementById("btnAbandonChallenge").addEventListener("click", () => {
+        state.activeChallengeId = null;
+        state.stage = 1;
+        state.modifiers = { gate: 0, workshop: 0, vault: 0, tower: 0 };
+        activeBalls = [];
+        rebuildBoardGeometry();
         updateAllUI();
-        document.getElementById("modalReset").classList.remove("open");
-        switchView("board");
+        saveState();
       });
 
-      // Aiming on top area
-      let aiming = false;
-      function updateAimFromPointer(clientX, clientY) {
+      // Auto strip controls
+      document.getElementById("quickAutoStream").addEventListener("click", () => {
+        state.autos.streamOn = !state.autos.streamOn;
+        updateHUD();
+        saveState();
+      });
+      document.getElementById("quickAutoRefill").addEventListener("click", () => {
+        state.autos.refillOn = !state.autos.refillOn;
+        updateHUD();
+        saveState();
+      });
+      document.getElementById("quickTargetSlider").addEventListener("input", (e) => {
+        state.autos.streamTargetPressure = parseInt(e.target.value, 10) || 70;
+        document.getElementById("quickTargetVal").textContent = `${state.autos.streamTargetPressure}%`;
+        saveState();
+      });
+
+      // Hold-to-drop button + horizontal aim on button & Canvas
+      const btnDrop = document.getElementById("btnDrop");
+      let dropHolding = false;
+      function updateEmitterFromDropButton(e) {
+        const rect = btnDrop.getBoundingClientRect();
+        const norm = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const inset = getGalaxy().corridorInset || 0;
+        const minX = 24 + inset;
+        const maxX = boardW - 24 - inset;
+        emitterX = minX + norm * (maxX - minX);
+      }
+
+      btnDrop.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        ensureAudio();
+        if (state.balls === 0 && activeBalls.length === 0) {
+          refillPoolFree();
+          return;
+        }
+        if (state.balls > 0) {
+          dropHolding = true;
+          isHolding = true;
+          btnDrop.setPointerCapture(e.pointerId);
+        }
+      });
+      btnDrop.addEventListener("pointermove", (e) => {
+        if (dropHolding) updateEmitterFromDropButton(e);
+      });
+      const stopHold = () => {
+        dropHolding = false;
+        isHolding = false;
+      };
+      btnDrop.addEventListener("pointerup", stopHold);
+      btnDrop.addEventListener("pointercancel", stopHold);
+
+      let canvasHolding = false;
+      function updateEmitterFromPointer(e) {
         const rect = canvas.getBoundingClientRect();
-        if (clientY - rect.top > rect.height * 0.42 && !aiming) return;
-        const aimPad = getBoardSidePad() + PHYSICS.BALL_RADIUS * 1.8;
-        const localX = clientX - rect.left;
-        state.dropRatioX = Math.max(0, Math.min(1, (localX - aimPad) / Math.max(20, boardW - aimPad * 2)));
+        const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * boardW;
+        const inset = getGalaxy().corridorInset || 0;
+        emitterX = Math.max(24 + inset, Math.min(boardW - 24 - inset, x));
       }
 
       canvas.addEventListener("pointerdown", (e) => {
-        SoundFX.unlock();
-        const rect = canvas.getBoundingClientRect();
-        if (e.clientY - rect.top <= rect.height * 0.42) {
-          aiming = true;
-          updateAimFromPointer(e.clientX, e.clientY);
-          saveState();
+        e.preventDefault();
+        ensureAudio();
+        updateEmitterFromPointer(e);
+        if (state.balls === 0 && activeBalls.length === 0) {
+          refillPoolFree();
+          return;
         }
+        canvasHolding = true;
+        isHolding = true;
+        canvas.setPointerCapture(e.pointerId);
       });
       canvas.addEventListener("pointermove", (e) => {
-        if (aiming) updateAimFromPointer(e.clientX, e.clientY);
+        if (canvasHolding) updateEmitterFromPointer(e);
       });
-      window.addEventListener("pointerup", () => {
-        if (aiming) {
-          aiming = false;
-          saveState();
+      const stopCanvasHold = () => {
+        canvasHolding = false;
+        isHolding = false;
+      };
+      canvas.addEventListener("pointerup", stopCanvasHold);
+      canvas.addEventListener("pointercancel", stopCanvasHold);
+
+      // Resize Observer
+      function resizeCanvas() {
+        const wrap = canvas.parentElement;
+        const rect = wrap.getBoundingClientRect();
+        if (rect.width < 50 || rect.height < 50) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        boardW = Math.round(rect.width);
+        boardH = Math.round(rect.height);
+        canvas.width = Math.round(boardW * dpr);
+        canvas.height = Math.round(boardH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        rebuildBoardGeometry();
+      }
+      new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+
+      // =========================================================================
+      // PĘTLA GŁÓWNA (FIXED TIMESTEP)
+      // =========================================================================
+      let lastTs = performance.now();
+      let accum = 0;
+      let uiAccum = 0;
+
+      function loop(ts) {
+        const rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+        lastTs = ts;
+        accum += rawDt;
+
+        while (accum >= FIXED_DT) {
+          performDropTick(FIXED_DT);
+          stepPhysics(FIXED_DT);
+          stepAutomations(FIXED_DT);
+          accum -= FIXED_DT;
         }
-      });
 
-      window.addEventListener("resize", resizeCanvas);
-
-      // Fixed-timestep loop
-      let lastTime = performance.now();
-      let accumulator = 0;
-
-      function gameLoop(now) {
-        const frameDt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-
-        accumulator += frameDt;
-        while (accumulator >= PHYSICS.FIXED_DT) {
-          stepPhysics(PHYSICS.FIXED_DT);
-          accumulator -= PHYSICS.FIXED_DT;
+        renderCanvas();
+        uiAccum += rawDt;
+        if (uiAccum >= 0.08) {
+          uiAccum = 0;
+          updateHUD();
         }
-
-        // Emergency +15 ball refill when pool is 0, no balls flying/bursting, and below prestige threshold
-        if (state.balls <= 0 && balls.length === 0 && burstRemaining === 0 && !isModalOpen()) {
-          emptyCheckTimer += frameDt;
-          if (emptyCheckTimer >= 0.4) {
-            emptyCheckTimer = 0;
-            if (getClaimableSparks() < 1) {
-              state.balls += ECONOMY.EMERGENCY_BALLS;
-              enforceValidMultiplier();
-              spawnFloatText(boardW / 2, boardH * 0.45, `+${ECONOMY.EMERGENCY_BALLS} kulek`, "#22d3ee");
-              SoundFX.bubble("ball");
-              saveState();
-              updateAllUI();
-            }
-          }
-        } else {
-          emptyCheckTimer = 0;
-        }
-
-        renderBoard(now / 1000, frameDt);
-        requestAnimationFrame(gameLoop);
+        requestAnimationFrame(loop);
       }
 
+      // Inicjalizacja
+      applyTheme();
+      document.getElementById("btnMute").textContent = state.muted ? "🔇" : "🔊";
+      document.getElementById("quickTargetSlider").value = state.autos.streamTargetPressure;
+      if (state.hasDropped) document.getElementById("aimHint").classList.add("hidden");
       resizeCanvas();
       updateAllUI();
-      requestAnimationFrame(gameLoop);
+      setInterval(saveState, 4000);
+      requestAnimationFrame(loop);
     })();
   </script>
 </body>
