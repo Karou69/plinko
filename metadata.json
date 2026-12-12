@@ -1,0 +1,6 @@
+{
+  "name": "Plinko Imperium",
+  "description": "Pionowa gra arcade Plinko & Pachinko z rozbudową lokacji, zdarzeniami i stałymi ulepszeniami bez mikropłatności.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
