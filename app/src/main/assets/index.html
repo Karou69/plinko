@@ -484,7 +484,7 @@
       color: var(--accent-amber);
     }
 
-    /* Hold Drop + Trial Ball Row */
+    /* Hold Drop Row */
     .controls {
       padding: 6px 10px 7px;
       display: flex;
@@ -526,34 +526,6 @@
     }
 
     .drop-sub { font-size: 10.5px; font-weight: 800; opacity: 0.85; font-variant-numeric: tabular-nums; }
-
-    .trial-btn {
-      height: 48px;
-      min-width: 96px;
-      padding: 0 10px;
-      border-radius: 12px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-card);
-      color: var(--text-muted);
-      font-size: 10.5px;
-      font-weight: 800;
-      cursor: not-allowed;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      line-height: 1.2;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    .trial-btn.show { display: flex; }
-    .trial-btn.ready {
-      border-color: var(--accent-amber);
-      background: var(--accent-amber);
-      color: #1f0e02;
-      cursor: pointer;
-    }
 
     /* Bottom Navigation */
     .bottom-tabs {
@@ -1116,7 +1088,6 @@
             <span id="quickTargetVal">70%</span>
             <input type="range" id="quickTargetSlider" min="10" max="100" step="5" value="70" />
           </div>
-          <button class="auto-chip" id="quickAutoRefill" type="button" style="display:none;">Auto-test: OFF</button>
         </div>
 
         <div class="tools-strip" id="toolsStrip">
@@ -1134,10 +1105,6 @@
           <button class="drop-btn" id="btnDrop" type="button">
             <span id="dropBtnMain">PRZYTRZYMAJ ZRZUT</span>
             <span class="drop-sub" id="dropBtnSub">2.2/s</span>
-          </button>
-          <button class="trial-btn" id="btnTrialBall" type="button">
-            <span id="trialBtnMain">TEST 0.35×</span>
-            <span id="trialBtnSub">12.0s</span>
           </button>
         </div>
       </section>
@@ -1271,7 +1238,6 @@
         <div class="modal-card">
           <h2 class="modal-title">Elementy stołu</h2>
           <div class="legend-list" id="legendList"></div>
-          <p class="modal-sub" style="text-align:left; margin-top:2px;">Darmowa kulka testowa daje 35% monet, ale podtrzymuje combo i ładuje event; nie zwraca kulek do magazynu.</p>
           <div class="section-head" style="margin-top:4px;">
             <span>Receptury toru (Przeskok)</span>
           </div>
@@ -1358,8 +1324,6 @@
 
       const BASE_MAX_BALLS = 25;             // Bazowy limit magazynu maxBalls
       const BASE_REGEN_SEC = 3.5;            // Czas regeneracji 1 kulki (sekundy)
-      const TRIAL_BALL_COOLDOWN = 12.0;      // Darmowa kulka próbna co 12 s przy 0 kulkach
-      const TRIAL_BALL_PAYOUT_MULT = 0.35;   // Wypłata kulki próbnej
 
       const STAGE_COST_GROWTH = 1.52;
       const STAGE_PAYOUT_GROWTH = 1.34;
@@ -1617,8 +1581,7 @@
           id: "s_tier_luck", icon: "🎲", name: "Katalizator Warstw", max: 10, cost: (l) => Math.round(3 + l * 2.6),
           sub: (l, max) => l === 0 ? "+4% szansy wyższej warstwy" : (l < max ? `+${l * 4}% → +${(l + 1) * 4}% wyższej warstwy` : `+${l * 4}% szansy wyższej warstwy`)
         },
-        { id: "s_auto_stream",icon: "🎛️", name: "Auto-strumień",      max: 1,  cost: () => 18,                           sub: () => "Utrzymuje zrzut z suwakiem Ciśnienia" },
-        { id: "s_auto_refill",icon: "🤖", name: "Auto-test (0.35×)",  max: 1,  cost: () => 8,                            sub: () => "Sam wypuszcza kulkę testową (poza wyzwaniami)" }
+        { id: "s_auto_stream",icon: "🎛️", name: "Auto-strumień",      max: 1,  cost: () => 18,                           sub: () => "Utrzymuje zrzut z suwakiem Ciśnienia" }
       ];
 
       const CORE_UPGRADES = [
@@ -1743,7 +1706,6 @@
           totalRunCoins: 0,
           balls: BASE_MAX_BALLS,
           regenTimer: 0,
-          trialCooldown: 0,
 
           sparks: 0,
           lifetimeSparks: 0,
@@ -1789,14 +1751,13 @@
 
           sparkUpgrades: {
             s_maxballs: 0, s_regen: 0, s_stream: 0, s_coins: 0, s_copper: 0,
-            s_electric: 0, s_tier_luck: 0, s_auto_stream: 0, s_auto_refill: 0
+            s_electric: 0, s_tier_luck: 0, s_auto_stream: 0
           },
           coreUpgrades: {
             g_splitter: 0, g_singularity: 0, g_maxballs: 0, g_start_portal: 0,
             g_hyper_stream: 0, g_auto_upgrader: 0, g_auto_stage: 0, g_auto_prestige: 0
           },
           autos: {
-            refillOn: false,
             streamOn: false,
             streamTargetPressure: 70,
             upgraderOn: false,
@@ -1846,6 +1807,12 @@
           eventState: { ...def.eventState, ...(p.eventState || {}) },
           eventCosmetics: { ...def.eventCosmetics, ...(p.eventCosmetics || {}) }
         };
+        if (p.sparkUpgrades && p.sparkUpgrades.s_auto_refill > 0) {
+          s.sparks += p.sparkUpgrades.s_auto_refill * 8;
+        }
+        delete s.sparkUpgrades.s_auto_refill;
+        delete s.autos.refillOn;
+        delete s.trialCooldown;
         if ((s.lifetimeSparks > 0 || s.sparks > 0) && !s.totalPrestiges) s.totalPrestiges = 1;
         if ((s.cores > 0 || s.galaxiesUnlocked) && !s.totalGalaxies) s.totalGalaxies = s.cores > 0 ? 1 : 0;
         s.lifetimeCores = Math.max(s.lifetimeCores || 0, s.cores || 0);
@@ -2247,7 +2214,7 @@
       // Prealokowane pule obiektów (zero GC w pętli 120 Hz!)
       const ballPool = Array.from({ length: MAX_ACTIVE_BALLS }, () => ({
         x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, r: 6.5,
-        tierIdx: 0, isChild: false, hasSplit: false, isTrial: false,
+        tierIdx: 0, isChild: false, hasSplit: false,
         flightTime: 0, pegHits: 0, ballValue: 1, obstacleMask: 0, portalCd: 0,
         recipeProg0: 0, recipeProg1: 0, recipeProg2: 0, pocketBatchId: 0,
         trailX: new Float32Array(TRAIL_LEN),
@@ -2535,7 +2502,7 @@
       // =========================================================================
       // SPAWN KULEK (Z PULI) & OBSŁUGA STRUMIENIA
       // =========================================================================
-      function spawnBallFromPool(xPos, tierIdx, isChild, isTrial, customVx, customVy) {
+      function spawnBallFromPool(xPos, tierIdx, isChild, customVx, customVy) {
         if (activeBallCount >= MAX_ACTIVE_BALLS) {
           addCoins(Math.max(1, Math.round(7 * getCoinMultiplier())));
           spawnParticle(xPos, 36, 0, 20, 0.3, 8, "#34D399");
@@ -2552,12 +2519,11 @@
         b.tierIdx = tierIdx;
         b.isChild = isChild;
         b.hasSplit = isChild;
-        b.isTrial = isTrial;
         b.r = isChild ? 5.0 : (tierIdx === 4 ? 8.0 : 6.4);
         b.flightTime = 0;
         b.pegHits = 0;
-        let startVal = isTrial ? TRIAL_BALL_PAYOUT_MULT : 1.0;
-        if (!isChild && !isTrial && state.pendingBallBonus > 0) {
+        let startVal = 1.0;
+        if (!isChild && state.pendingBallBonus > 0) {
           startVal += state.pendingBallBonus;
           state.pendingBallBonus = 0;
         }
@@ -2590,16 +2556,6 @@
         }
       }
 
-      function fireTrialBall() {
-        if (state.activeChallenge || state.balls > 0 || state.trialCooldown > 0) return;
-        state.trialCooldown = TRIAL_BALL_COOLDOWN;
-        grantAchievement("a_drop1");
-        activatePendingEventOnFirstDrop();
-        spawnBallFromPool(emitterX, 0, false, true, null, null);
-        playSound("drop", 390, 0.04, "triangle", 0.02);
-        updateHUD();
-      }
-
       function releaseLatchBalls() {
         if (latchStored.length === 0 || latchSlotIdx < 0 || latchSlotIdx >= slots.length) {
           latchStored.length = 0;
@@ -2615,7 +2571,7 @@
           const item = latchStored[k];
           const vx = (centerX - sx) * 0.65 + (Math.random() - 0.5) * 75;
           const vy = -(315 + k * 22);
-          if (spawnBallFromPool(sx + (k - 1.5) * 4, item.tierIdx, false, item.isTrial, vx, vy)) {
+          if (spawnBallFromPool(sx + (k - 1.5) * 4, item.tierIdx, false, vx, vy)) {
             const nb = ballPool[activeBallCount - 1];
             nb.y = sy;
             nb.prevY = sy;
@@ -2700,9 +2656,6 @@
           } else {
             state.regenTimer = 0;
           }
-          if (state.trialCooldown > 0) {
-            state.trialCooldown = Math.max(0, state.trialCooldown - dt);
-          }
         }
 
         // Czas comba i eventu
@@ -2767,10 +2720,10 @@
             const tierIdx = BALL_TIERS.indexOf(tier);
             const gal = getGalaxy();
             if (gal.id === "twin" && getEffectivePressure() >= 0.65) {
-              spawnBallFromPool(emitterX - 9, tierIdx, false, false, -26, 95);
-              spawnBallFromPool(emitterX + 9, tierIdx, false, false, 26, 95);
+              spawnBallFromPool(emitterX - 9, tierIdx, false, -26, 95);
+              spawnBallFromPool(emitterX + 9, tierIdx, false, 26, 95);
             } else {
-              spawnBallFromPool(emitterX, tierIdx, false, false, null, null);
+              spawnBallFromPool(emitterX, tierIdx, false, null, null);
             }
             playSound("drop", 340 + pressure * 240, 0.032, "triangle", 0.015);
           }
@@ -2987,7 +2940,7 @@
             const dx = ball.x - poc.x;
             const dy = ball.y - poc.y;
             if (dx * dx + dy * dy < (poc.r + ball.r) * (poc.r + ball.r)) {
-              poc.stored.push({ tierIdx: ball.tierIdx, val: ball.ballValue, isTrial: ball.isTrial });
+              poc.stored.push({ tierIdx: ball.tierIdx, val: ball.ballValue });
               const removed = ballPool[i];
               ballPool[i] = ballPool[--activeBallCount];
               ballPool[activeBallCount] = removed;
@@ -3005,7 +2958,7 @@
                   const dir = poc.x < boardW * 0.5 ? 1 : -1;
                   const baseVx = dir * (110 + k * 35);
                   const aimedVx = baseVx * (1 - aimFrac) + (toCenterDir * 0.95 + (k - 1) * 14) * aimFrac;
-                  if (spawnBallFromPool(poc.x, item.tierIdx, false, item.isTrial, aimedVx, 95 + k * 25)) {
+                  if (spawnBallFromPool(poc.x, item.tierIdx, false, aimedVx, 95 + k * 25)) {
                     const nb = ballPool[activeBallCount - 1];
                     nb.ballValue = item.val + pocBonus;
                     nb.hasSplit = true;
@@ -3107,7 +3060,7 @@
                   if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 < reach2) {
                     hits++;
                     spawnArc(ball.x, ball.y, p.x, p.y);
-                    addCoins(Math.round(2 * galBoost * getCoinMultiplier() * (ball.isTrial ? TRIAL_BALL_PAYOUT_MULT : 1)));
+                    addCoins(Math.round(2 * galBoost * getCoinMultiplier()));
                   }
                 }
               }
@@ -3118,7 +3071,7 @@
                 grantAchievement("a_splitter");
                 const twinBoost = gal.id === "twin" ? 1.75 : 1.0;
                 if (activeBallCount < MAX_ACTIVE_BALLS) {
-                  spawnBallFromPool(ball.x + 4, 3, true, ball.isTrial, Math.abs(ball.vx) * 0.9 + 50, ball.vy * 0.9);
+                  spawnBallFromPool(ball.x + 4, 3, true, Math.abs(ball.vx) * 0.9 + 50, ball.vy * 0.9);
                   ball.r = 5.0;
                   ball.ballValue *= twinBoost;
                 } else {
@@ -3165,7 +3118,7 @@
               if (ball.x >= s.x && ball.x <= s.x + s.w) { slotIdx = sIdx; break; }
             }
             if (latchTimer > 0 && slotIdx === latchSlotIdx && latchStored.length < getLatchCapacity()) {
-              latchStored.push({ tierIdx: ball.tierIdx, val: ball.ballValue, isTrial: ball.isTrial });
+              latchStored.push({ tierIdx: ball.tierIdx, val: ball.ballValue });
               const removed = ballPool[i];
               ballPool[i] = ballPool[--activeBallCount];
               ballPool[activeBallCount] = removed;
@@ -3368,7 +3321,7 @@
         }
 
         // Badanie Fali II: Przeniesienie części comba/bonusu na następną kulkę
-        if ((state.research.r_echo_combo || 0) > 0 && ball.ballValue > 1 && !ball.isChild && !ball.isTrial) {
+        if ((state.research.r_echo_combo || 0) > 0 && ball.ballValue > 1 && !ball.isChild) {
           const carry = (ball.ballValue - 1) * state.research.r_echo_combo * 0.15;
           state.pendingBallBonus = Math.min(2.5, state.pendingBallBonus + carry);
         }
@@ -3398,10 +3351,10 @@
         }
 
         // Zasada Galaktyki 4: Kaskada warstw (Osobliwość tworzy słabsze kulki z góry w ramach limitu 140)
-        if (isTierCascadeActive() && ball.tierIdx === 4 && !ball.isChild && !ball.isTrial) {
+        if (isTierCascadeActive() && ball.tierIdx === 4 && !ball.isChild) {
           grantAchievement("a_cascade");
-          spawnBallFromPool(Math.max(24, emitterX - 24), 1, true, false, -30, 85);
-          spawnBallFromPool(Math.min(boardW - 24, emitterX + 24), 2, true, false, 30, 85);
+          spawnBallFromPool(Math.max(24, emitterX - 24), 1, true, -30, 85);
+          spawnBallFromPool(Math.min(boardW - 24, emitterX + 24), 2, true, 30, 85);
         }
 
         if (state.skokDropsLeft > 0) state.skokDropsLeft -= 1;
@@ -3544,7 +3497,7 @@
           const b = ballPool[i];
           const rx = b.prevX + (b.x - b.prevX) * alpha;
           const ry = b.prevY + (b.y - b.prevY) * alpha;
-          const col = b.isTrial ? "#FB923C" : BALL_TIERS[b.tierIdx].color;
+          const col = BALL_TIERS[b.tierIdx].color;
 
           // Ślad bez shift/slice
           if (b.trailCount > 0) {
@@ -3977,7 +3930,7 @@
         state.lifetimeSparks = 0;
         state.sparkUpgrades = {
           s_maxballs: 0, s_regen: 0, s_stream: 0, s_coins: 0, s_copper: 0,
-          s_electric: 0, s_tier_luck: 0, s_auto_stream: 0, s_auto_refill: 0
+          s_electric: 0, s_tier_luck: 0, s_auto_stream: 0
         };
         state.coins = 0;
         state.totalRunCoins = 0;
@@ -4007,11 +3960,8 @@
         if (autoTickAccum < 0.25) return;
         autoTickAccum = 0;
 
-        // Wyłącz auto-doładowanie/auto-próbną i auto-prestiż podczas wyzwania!
+        // Wyłącz auto-prestiż podczas wyzwania!
         if (!state.activeChallenge) {
-          if (state.sparkUpgrades.s_auto_refill >= 1 && state.autos.refillOn) {
-            if (state.balls === 0 && state.trialCooldown <= 0) fireTrialBall();
-          }
           if (state.coreUpgrades.g_auto_prestige >= 1 && state.autos.prestigeOn) {
             const threshold = Math.max(1, Number(state.autos.prestigeThreshold) || 10);
             if (getClaimableSparks() >= threshold) performPrestige(true);
@@ -4173,41 +4123,23 @@
         const dropBtn = document.getElementById("btnDrop");
         const dropMain = document.getElementById("dropBtnMain");
         const dropSub = document.getElementById("dropBtnSub");
-        const trialBtn = document.getElementById("btnTrialBall");
 
         if (state.balls > 0) {
           dropBtn.classList.remove("waiting");
           dropBtn.classList.toggle("holding", isHolding);
           dropMain.textContent = isHolding ? "STRUMIEŃ AKTYWNY" : "PRZYTRZYMAJ ZRZUT";
           dropSub.textContent = `${rate.toFixed(1)}/s`;
-          trialBtn.classList.remove("show");
         } else if (inCh) {
           dropBtn.classList.add("waiting");
           dropBtn.classList.remove("holding");
           dropMain.textContent = "BRAK KULEK";
           dropSub.textContent = `${activeBallCount} w locie`;
-          trialBtn.classList.remove("show");
         } else {
           const left = Math.max(0.1, getRegenSeconds() - state.regenTimer);
           dropBtn.classList.add("waiting");
           dropBtn.classList.toggle("holding", isHolding);
           dropMain.textContent = isHolding ? "OCZEKIWANIE (ZRZUT)" : `NASTĘPNA ZA ${left.toFixed(1)}s`;
           dropSub.textContent = "Przytrzymaj";
-          trialBtn.classList.add("show");
-          const trialMain = document.getElementById("trialBtnMain");
-          const trialSub = document.getElementById("trialBtnSub");
-          if (state.trialCooldown <= 0) {
-            trialBtn.classList.add("ready");
-            trialBtn.disabled = false;
-            trialMain.textContent = "TEST 0.35× · GOTOWE";
-            trialSub.style.display = "none";
-          } else {
-            trialBtn.classList.remove("ready");
-            trialBtn.disabled = true;
-            trialMain.textContent = "TEST 0.35×";
-            trialSub.style.display = "block";
-            trialSub.textContent = `${state.trialCooldown.toFixed(1)}s`;
-          }
         }
 
         // Active Tools Strip (Impuls & Zatrzask)
@@ -4285,8 +4217,7 @@
 
         // Quick Auto Strip
         const hasStreamAuto = !inCh && state.sparkUpgrades.s_auto_stream >= 1;
-        const hasRefillAuto = !inCh && state.sparkUpgrades.s_auto_refill >= 1;
-        document.getElementById("autoStrip").classList.toggle("visible", hasStreamAuto || hasRefillAuto);
+        document.getElementById("autoStrip").classList.toggle("visible", hasStreamAuto);
         const qStream = document.getElementById("quickAutoStream");
         const qWrap = document.getElementById("quickSliderWrap");
         qStream.style.display = hasStreamAuto ? "inline-block" : "none";
@@ -4294,11 +4225,6 @@
         qStream.textContent = `Auto-strumień: ${state.autos.streamOn ? "ON" : "OFF"}`;
         qStream.classList.toggle("on", state.autos.streamOn);
         document.getElementById("quickTargetVal").textContent = `${state.autos.streamTargetPressure}%`;
-
-        const qRefill = document.getElementById("quickAutoRefill");
-        qRefill.style.display = hasRefillAuto ? "inline-block" : "none";
-        qRefill.textContent = `Auto-test: ${state.autos.refillOn ? "ON" : "OFF"}`;
-        qRefill.classList.toggle("on", state.autos.refillOn);
 
         // Live countdown dla Poświęcenia stołu
         const sacBtnEl = document.getElementById("btnSacrificeTable");
@@ -4501,7 +4427,6 @@
             if (state.sparks < c) return false;
             state.sparks -= c;
             state.sparkUpgrades[u.id] = cur + 1;
-            if (u.id === "s_auto_refill") state.autos.refillOn = true;
             if (u.id === "s_auto_stream") state.autos.streamOn = true;
             playSound("buy", 620, 0.04, "sine", 0.02);
             updateAllUI();
@@ -5039,15 +4964,9 @@
       document.getElementById("btnNextStage").addEventListener("click", () => {
         if (getModifierSum() >= getStageGoalSum()) advanceStage();
       });
-      document.getElementById("btnTrialBall").addEventListener("click", fireTrialBall);
 
       document.getElementById("quickAutoStream").addEventListener("click", () => {
         state.autos.streamOn = !state.autos.streamOn;
-        updateHUD();
-        saveState();
-      });
-      document.getElementById("quickAutoRefill").addEventListener("click", () => {
-        state.autos.refillOn = !state.autos.refillOn;
         updateHUD();
         saveState();
       });
