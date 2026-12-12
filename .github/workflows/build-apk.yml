@@ -1,10 +1,10 @@
 name: Build Android APK (Capacitor)
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -49,8 +49,15 @@ jobs:
       - name: Build Debug APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
 
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Prepare versioned APK file
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk plinko-imperium-v1.0.${{ github.run_number }}.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: plinko-imperium-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Plinko Imperium v1.0.${{ github.run_number }}
+          files: plinko-imperium-v1.0.${{ github.run_number }}.apk
+          prerelease: true
+
