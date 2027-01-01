@@ -3,7 +3,7 @@
 Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
 reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
 galaktykach zmieniających fizykę, polach lokalnych, Łańcuchu Rezonansu
-rekurencji lite, topologii stołu lite i skali prestiżu z politykami prostymi (P0+P1+P2+P3+P4).
+rekurencji lite, topologii stołu lite, skali prestiżu z politykami prostymi i żywego stołu lite (P0+P1+P2+P3+P4+P5).
 
 Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
 
@@ -33,8 +33,11 @@ npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
 npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
-npm run simulate:personas # persony P1+P2+P3+P4: prawa, rekurencja, blueprinty, polityki
+npm run simulate:personas # persony P1+P2+P3+P4+P5: prawa, rekurencja, blueprinty, polityki, żywy stół
 npm run simulate:edges    # diagnoza presetów topologii (Puszek), warunki kontrolowane/dopasowane
+npm run simulate:policies # diagnoza polityk P4 (Puszek), horyzonty 35/120/500/2000 kulek
+npm run simulate:live-table # kryteria P5 żywego stołu (Puszek), API i progi pass/fail
+npm run simulate:evolution # kryteria P6 ewolucji (Puszek), API na przyszłość
 ```
 
 Android:
@@ -150,3 +153,31 @@ trafiają do archiwum i wracają bez duplikacji.
 Jedna definicja decyzji w symulacjach: świadomy wybór zmieniający konfigurację,
 ryzyko albo następną kulkę; sam rzut, losowy aim, automatyka i fizyka nie liczą
 się. Raportujemy decyzje/35 ręcznych kulek i osobno interwencje/35.
+
+## Żywy stół lite (P5) oraz diagnoza polityk
+
+Diagnoza polityk Puszka (`docs/POLICY_DIAGNOSIS_P4.md`,
+`npm run simulate:policies`) pokazuje, że archiwista nie jest martwy:
+w długim horyzoncie wygrywa Iskry/100 i medianę cyklu, a sprinter wygrywa
+szybkość cykli, nie Iskry/100. Bramki w skrypcie dają 0, bo prognoza paczki
+nie zwraca `gateStops`; mediana jest medianą na cykl. Wniosek Pareto zostaje:
+archiwista = długi horyzont/mediana, sprinter = szybkość, strażnik =
+bezpieczeństwo bramek, kartograf = trasy.
+
+Po 2 prestiżach, przy 200 Iskrach, po 2 kontraktach tras albo 10 cyklach
+skali stół staje się organizmem. Nastrój (spokojny, zadowolony, głodny,
+niespokojny, oparzone, senny) wynika z jawnych zmiennych: sytości,
+oparzenia, odcisku slotu, snu i Więzi; UI pokazuje dwie główne przyczyny
+i przewidywaną reakcję. Gracz wybiera postawę Karmienie/Tresura/Leczenie,
+a stół pokazuje jedną prośbę o znanym warunku (różnorodna seria, seria
+przepływu albo chłodna seria). Spełnienie daje Więź i zasób postawy,
+niespełnienie nie karze i zostawia powrót po porażce. Więź wydaje się na
+ukojenie, kotwicę odcisku i obudzenie stołu. Sen offline obniża oparzenie
+i nie farmi Więzi ani próśb; moduł przestawia się tylko po zapowiedzianym
+planie i zgodzie gracza, bez znikania modułów. Wyłączenie warstwy konwertuje
+Więź 5:1 na części, a reszta Więzi, pamięć, prośba i plan snu trafiają do
+archiwum i wracają bez duplikacji.
+
+Kryteria P5 Puszka: `docs/LIVE_TABLE_CRITERIA_P5.md`, `npm run simulate:live-table`. API: `liveTableUnlocked`, `liveTableConfig`, `previewLiveTableChange` (prognoza przed/po na tym samym seedzie), `applyLiveTableChange`, `setLayerEnabled(state,"liveTable",enabled)`; namespace `layers.liveTable` z polami mode/pendingChange/announcedAt/failures.
+
+Persony P5 Puszka: `docs/P5_PERSONAS.md`. Kryteria P6 ewolucji: `docs/EVOLUTION_CRITERIA_P6.md`, `npm run simulate:evolution`; API na przyszłość `evolutionUnlocked/evolutionConfig/previewEvolution/applyEvolutionChoice`, namespace `layers.evolution`.
