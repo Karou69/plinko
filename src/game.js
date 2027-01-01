@@ -4,6 +4,38 @@
   const $ = (id) => document.getElementById(id);
   const canvas = $("board");
   const ctx = canvas.getContext("2d");
+  const boardWrap = canvas.parentElement || canvas;
+  // Plansza dopasowana do wolnego miejsca: sloty nigdy nie wychodzą poza ekran,
+  // niezależnie od wysokości telefonu i paska statusu.
+  function fitBoard() {
+    const availW = boardWrap.clientWidth || 360;
+    const availH = boardWrap.clientHeight || 480;
+    const w = Math.max(180, Math.min(availW, availH * 420 / 640));
+    canvas.style.width = w + "px";
+    canvas.style.height = (w * 640 / 420) + "px";
+    canvas.__cw = w; canvas.__ch = w * 640 / 420;
+  }
+  window.addEventListener("resize", fitBoard);
+  window.addEventListener("orientationchange", () => setTimeout(fitBoard, 60));
+  // Audyt layoutu do symulacji: wysokości chrome z CSS, reszta dla planszy.
+  globalThis.__plinkoLayout = function (vw, vh, insetTop, insetBottom) {
+    const short = vh <= 760;
+    // Domyślnie symulowany pasek statusu + gesty POCO; na urządzeniu insets
+    // dokłada natywny shell i env(safe-area-inset-*).
+    const padTop = 6 + (insetTop == null ? 26 : insetTop);
+    const padBottom = 6 + (insetBottom == null ? 16 : insetBottom), gap = 6;
+    const topbar = short ? 36 : 42, resources = 46, heat = short ? 34 : 52;
+    const banner = short ? 52 : 66, controls = vh <= 950 ? (short ? 92 : 102) : 132, tabs = short ? 42 : 46;
+    const chrome = padTop + padBottom + topbar + resources + heat + banner + controls + tabs + gap * 7;
+    const boardH = Math.max(0, vh - chrome);
+    const boardW = Math.min(vw - 16, boardH * 420 / 640);
+    const usedBoardH = boardW * 640 / 420;
+    const boardTop = padTop + topbar + resources + heat + banner + gap * 4;
+    return { vw, vh, titleTop: padTop, boardW: Math.round(boardW), boardH: Math.round(usedBoardH),
+      boardTop, boardBottom: Math.round(boardTop + usedBoardH),
+      controlsBottom: vh - padBottom - tabs - gap, tabsBottom: vh - padBottom,
+      fits: boardTop + usedBoardH + controls + tabs + gap * 3 + padBottom <= vh + 1 };
+  };
 
   // ---------- Zapis i migracja ----------
   function loadGame() {
@@ -631,12 +663,22 @@
         <h4>${g.icon} ${esc(g.name)} ${state.galaxiesDone.includes(g.id) ? "✓ ukończona" : ""}</h4><p>${esc(g.desc)}</p>
         <button class="ghost-btn" data-action="galaxy" data-id="${g.id}" ${state.galaxy === g.id ? "disabled" : ""}>
           ${state.galaxy === g.id ? "Aktywna" : "Wybierz na ten bieg"}</button></div>`).join("")}
+      <h3>Zapis</h3>
+      <div class="card"><p>Reset kasuje tylko zapis przebudowy. Stary zapis sprzed przebudowy zostaje.</p>
+      <button class="danger-btn" data-action="reset-save">Reset zapisu przebudowy</button></div>
       <h3>Statystyki</h3>
       <div class="card"><p>Zrzuty: ${state.drops} · środek: ${state.centerHits} · kontrakty: ${state.contractsDone} wygranych / ${state.contractsFailed} oblane<br>
       Bossowie: ${state.bossesDone} · przegrzania: ${state.overheats} · najwyższy etap: ${state.highestStage}<br>
       Rdzeń fizyki: ${nativeCore.ready ? "C++20 / WebAssembly" : "JS (fallback)"}</p></div>`;
   }
 
+  let panelOpen = false;
+  function setPanel(open) {
+    panelOpen = open;
+    $("panel").classList.toggle("open", open);
+    document.querySelectorAll(".tabs button").forEach((b) =>
+      b.classList.toggle("active", open && b.dataset.tab === activeTab));
+  }
   function renderPanel() {
     const panel = $("panel");
     if (activeTab === "contracts") panel.innerHTML = panelContracts();
@@ -644,7 +686,9 @@
     else if (activeTab === "table") panel.innerHTML = panelTable();
     else if (activeTab === "trees") panel.innerHTML = panelTrees();
     else panel.innerHTML = panelPrestige();
-    document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === activeTab));
+    panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
+    document.querySelectorAll(".tabs button").forEach((b) =>
+      b.classList.toggle("active", panelOpen && b.dataset.tab === activeTab));
   }
 
   function refreshUI() {
@@ -666,8 +710,11 @@
     if (!btn || btn.disabled) return;
     const action = btn.dataset.action;
     const id = btn.dataset.id;
-    if (action === "material") { selectedMaterial = id; refreshHUD(); }
-    else if (action === "start-contract") handleResult(C.startContract(state, id), "Kontrakt przyjęty. Powodzenia.");
+    if (action === "close-panel") setPanel(false);
+    else if (action === "material") { selectedMaterial = id; refreshHUD(); }
+    else if (action === "start-contract") {
+      if (handleResult(C.startContract(state, id), "Kontrakt przyjęty. Powodzenia.")) setPanel(false);
+    }
     else if (action === "abandon") handleResult(C.abandonContract(state), "Kontrakt porzucony.");
     else if (action === "reroll") {
       const cost = 6 + state.stage * 4;
@@ -708,10 +755,17 @@
       }
     }
     else if (action === "galaxy") handleResult(C.selectGalaxy(state, id), "Galaktyka wybrana na ten bieg.");
+    else if (action === "reset-save") $("resetBtn").click();
   });
 
   document.querySelectorAll(".tabs button").forEach((btn) => {
-    btn.addEventListener("click", () => { activeTab = btn.dataset.tab; renderPanel(); });
+    btn.addEventListener("click", () => {
+      if (panelOpen && activeTab === btn.dataset.tab) { setPanel(false); return; }
+      activeTab = btn.dataset.tab; renderPanel(); setPanel(true);
+    });
+  });
+  $("contractBanner").addEventListener("click", () => {
+    activeTab = "contracts"; renderPanel(); setPanel(true);
   });
 
   // ---------- Wejście ----------
@@ -841,6 +895,8 @@
   initNativeCore();
   rebuildBoard();
   refreshUI();
+  fitBoard();
+  requestAnimationFrame(fitBoard);
   updateAimLabel();
   if (offlineReport.seconds > 120 && (offlineReport.coins > 0 || offlineReport.parts > 0 || offlineReport.balls > 0 || offlineReport.researchData > 0)) {
     const mins = Math.round(offlineReport.seconds / 60);
