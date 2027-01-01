@@ -10,12 +10,5 @@
     "simulate": "node scripts/simulate.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "headless": "node scripts/headless-check.mjs"
-  },
-  "dependencies": {
-    "@capacitor/android": "^7.0.0",
-    "@capacitor/core": "^7.0.0"
-  },
-  "devDependencies": {
-    "@capacitor/cli": "^7.0.0"
   }
 }

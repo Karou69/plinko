@@ -1,15 +1,14 @@
-name: Build Android APK (Capacitor)
+name: Build Android APK (natywny shell WebView)
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,36 +27,25 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools build-tools;35.0.0 platforms;android-35"
+          packages: "platform-tools build-tools;36.0.0 platforms;android-36"
 
-      - name: Install npm dependencies
-        run: npm install
-
-      - name: Build static web bundle
-        run: npm run build:web
-
-      - name: Configure and sync Capacitor Android
+      - name: Testy i build web
         run: |
-          if ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['@capacitor/core']&&d['@capacitor/cli']&&d['@capacitor/android']?0:1)"; then
-            npm install @capacitor/core @capacitor/cli @capacitor/android
-          fi
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          npx cap sync android
+          npm test
+          npm run build:web
+          npm run headless
 
-      - name: Build Debug APK
-        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Build debug APK
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" || true
+          bash scripts/build-apk-manual.sh "$PWD/artifacts"
 
-      - name: Prepare versioned APK file
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk plinko-imperium-v1.0.${{ github.run_number }}.apk
-
-      - name: Publish APK to GitHub Releases
-        uses: softprops/action-gh-release@v2
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          name: Plinko Imperium v1.0.${{ github.run_number }}
-          files: plinko-imperium-v1.0.${{ github.run_number }}.apk
-          prerelease: true
-
+          name: plinko-reaktor-debug
+          path: artifacts/app-debug.apk
