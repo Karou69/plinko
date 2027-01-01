@@ -79,9 +79,16 @@ console.log("Start: etap", test.state.stage, "monety", test.state.coins, "iskry"
 if (test.state.sparks !== 9) throw new Error("Migracja nie przeniosła Iskier");
 if (!storage.has("plinko_imperium_ad_v7_backup")) throw new Error("Brak kopii zapasowej starego zapisu");
 
-// Poczekaj na instancję WASM.
-await new Promise((r) => setTimeout(r, 120));
+// Poczekaj na rzeczywistą gotowość WASM z timeoutem. Fallback JS nie może
+// maskować zepsutego rdzenia natywnego w weryfikacji.
+const nativeDeadline = Date.now() + 5000;
+while (!test.nativeReady && Date.now() < nativeDeadline) {
+  await new Promise((r) => setTimeout(r, 10));
+}
 console.log("Natywny rdzeń WASM gotowy:", test.nativeReady);
+if (!test.nativeReady) {
+  throw new Error("WASM nie został poprawnie zainicjalizowany w ciągu 5 s");
+}
 
 const coinsBefore = test.state.coins;
 const ballsBefore = test.state.balls;

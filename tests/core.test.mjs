@@ -319,6 +319,67 @@ test("seenUnlocks: stary zapis bez pola nie zalewa toastami, prestiż zachowuje"
   assert.equal(reloaded.theme, s.theme);
 });
 
+
+test("porzucenie drugiego kontraktu generuje pierwszą mutację", () => {
+  const s = C.defaultState(0);
+  s.coins = 500;
+  C.startContract(s, s.offers[0].id);
+  C.finishContract(s, true);
+  assert.equal(s.mutationOffers.length, 0);
+  C.startContract(s, s.offers[0].id);
+  const researchBefore = s.researchData || 0;
+  const result = C.abandonContract(s);
+  assert.equal(result.ok, true);
+  assert.equal(result.abandoned, true);
+  assert.equal(result.success, false);
+  assert.equal(result.researchDataGained, 0);
+  assert.equal(s.researchData || 0, researchBefore);
+  assert.equal(s.contractsDone + s.contractsFailed, 2);
+  assert.equal(s.mutationOffers.length, 3);
+  assert.match(result.message, /Pierwsza mutacja/);
+});
+
+test("offline v6: limit 6 h, spadek wydajności po pierwszej godzinie", () => {
+  const s = C.defaultState(0);
+  s.stage = 3; s.highestStage = 3; s.contractsDone = 8;
+  s.generators = { feeder: 20, sorter: 10 };
+  assert.equal(C.offlineCapSeconds(s), 6 * 3600);
+  assert.equal(C.offlineEfficiency(s), 0.18);
+  function coinsFor(hours) {
+    const state = C.defaultState(0);
+    state.stage = 3; state.highestStage = 3; state.contractsDone = 8;
+    state.generators = { feeder: 20, sorter: 10 };
+    state.lastSavedAt = 0;
+    return C.applyOffline(state, hours * 3600 * 1000).coins;
+  }
+  const oneHour = coinsFor(1);
+  const twoHours = coinsFor(2);
+  assert.ok(oneHour > 0);
+  assert.ok(twoHours > oneHour);
+  assert.ok(twoHours < oneHour * 2, "druga godzina offline ma być słabsza od pierwszej");
+});
+
+test("slick_pegs wzmacnia odbicia od kołków w JS", () => {
+  const plain = C.defaultState(0);
+  const slick = C.defaultState(0);
+  slick.activeMutation = "slick_pegs";
+  assert.equal(C.pegRestitutionMultiplier(plain), 1);
+  assert.ok(C.pegRestitutionMultiplier(slick) > 1);
+  assert.ok(C.pegRestitution(slick, "standard") > C.pegRestitution(plain, "standard"));
+
+  function bounce(state) {
+    const board = { pegs: [{ x: 210, y: 200, r: 5 }], modules: [] };
+    const ball = {
+      x: 210, y: 187, vx: 0, vy: 100, r: 9, material: "standard",
+      valueMult: 1, events: [], hitCooldowns: {}, age: 0, captured: 0,
+      splitDone: false, settled: false, slotIndex: null
+    };
+    C.stepBall(state, board, ball, 0.001, { bubbles: {}, rng: C.mulberry32(1) });
+    return ball.vy;
+  }
+  assert.ok(bounce(slick) < bounce(plain), "mocniejsze odbicie ma dać większą prędkość w górę");
+});
+
 test("repairCost zgadza się z repairModule", () => {
   const s = C.defaultState(0);
   s.placedModules.s1.hp = 5;

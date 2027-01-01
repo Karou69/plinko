@@ -11,6 +11,8 @@
     "benchmark": "node scripts/benchmark.mjs",
     "headless": "node scripts/headless-check.mjs",
     "simulate:full": "node scripts/simulate-full.mjs",
-    "simulate:ui": "node scripts/simulate-ui.mjs"
+    "simulate:ui": "node scripts/simulate-ui.mjs",
+    "build:native:strict": "node scripts/build-native.mjs --strict",
+    "check:native": "node scripts/build-native.mjs --check"
   }
 }

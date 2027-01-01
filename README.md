@@ -25,10 +25,12 @@ Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN
 
 ```bash
 npm run build:native   # C++20 -> WASM (wymaga clang++ z NDK albo systemowego)
+npm run build:native:strict # CI: brak clang++ = błąd, bez cichego starego WASM
+npm run check:native   # hash źródła C++ i eksporty WASM
 npm run build:web      # src/ -> dist/index.html + app/src/main/assets/index.html
 npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
-npm run benchmark      # krok fizyki JS vs WASM przy 200 kulkach
+npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
 ```
 

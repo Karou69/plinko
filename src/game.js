@@ -238,7 +238,7 @@
       const mat = C.MATERIALS[ball.material];
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
-      f32[off + 5] = mat.restitution * galaxy.restitution;
+      f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
       f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav;
       i32[off + 7] = 1; i32[off + 8] = 0;
       ball._nativeIndex = n++;

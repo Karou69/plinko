@@ -204,7 +204,7 @@ ma dawać przewagę przez decyzje, a idle ma budować długi łuk progresji.
   kulki itd. daje XP i poziomy z odrębnymi efektami, więc build rośnie z gry,
   a nie tylko z zakupów.
 - **Nagrody wyzwań/bossów** dają żetony do osobnego drzewa wyzwań.
-- **Offline**: do 8 h bazowo, dłużej z drzewami; wydajność rośnie z badaniami,
+- **Offline**: do 6 h bazowo, 9 h z Długą nieobecnością i 12 h z Głębokim offline; wydajność rośnie z badaniami,
   Iskrami i Rdzeniami. Po powrocie gra pokazuje raport: czas, monety, części,
   kulki i schłodzenie. Aktywna gra nadal wygrywa kontraktami, ciepłem i materiałami.
 
@@ -250,7 +250,7 @@ Gracz wybiera tryb dyżuru w zakładce Idle:
 - **Eksperymentalny**: mniej monet, dużo danych badawczych, szansa na anomalię.
 - **Ryzykowny**: więcej części i danych, ale część serii przepada.
 
-Wydajność maleje po dwóch godzinach, limit zależy od drzew offline, dłuższa
+Bazowa wydajność offline to 18%, a jej spadek zaczyna się po pierwszej godzinie. Limit bazowy to 6 h, z drzewami 9 h albo 12 h; dłuższa
 nieobecność nie jest karana. Raport powrotu pokazuje histogram slotów,
 najlepszą sekwencję i anomalię. Po dłuższej nieobecności gra przygotowuje
 3 karty mutacji oraz serię kalibracyjną z celem wynikającym z dyżuru.

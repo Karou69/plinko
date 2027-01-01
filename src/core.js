@@ -385,6 +385,14 @@
     if (state.activeMutation === "cool_reactor") per *= 0.25;
     return 1 + clamp(heat, 0, 100) * per;
   }
+  function pegRestitutionMultiplier(state) {
+    return state && state.activeMutation === "slick_pegs" ? 1.18 : 1;
+  }
+  function pegRestitution(state, material, galaxy) {
+    const mat = MATERIALS[material] || MATERIALS.standard;
+    const gal = galaxy || GALAXIES[state && state.galaxy] || GALAXIES.none;
+    return mat.restitution * gal.restitution * pegRestitutionMultiplier(state);
+  }
   function spreadMultiplier(state) {
     let m = 1;
     if (state.upgrades && state.upgrades.aim === "sight") m *= 0.5;
@@ -532,22 +540,16 @@
     return { ok: true, contract: state.activeContract };
   }
 
-  function abandonContract(state) {
-    if (!state.activeContract) return { ok: false, reason: "Brak aktywnego kontraktu." };
-    const lost = state.activeContract.stake;
-    state.activeContract = null;
-    state.contractsFailed += 1;
-    refreshOffers(state);
-    return { ok: true, lost };
-  }
-
-  function finishContract(state, success, reason) {
+  function finalizeContract(state, outcome, reason) {
     const c = state.activeContract;
     if (!c) return null;
+    const success = outcome === "success";
+    const abandoned = outcome === "abandoned";
     state.activeContract = null;
     let message = "";
     let stageAdvanced = false;
     let coreEarned = false;
+    let researchDataGained = 0;
     if (success) {
       state.coins += c.rewardCoins;
       state.parts += c.rewardParts;
@@ -571,20 +573,27 @@
       }
     } else {
       state.contractsFailed += 1;
-      state.researchData = (state.researchData || 0) + 1;
-      let refund = 0;
-      if (state.upgrades && state.upgrades.contract === "insurance") {
-        refund = Math.floor(c.stake / 2);
-        state.coins += refund;
+      if (abandoned) {
+        // Dobrowolne porzucenie: stawka przepada, bez danych badawczych,
+        // ubezpieczenia i pocieszenia. Milestone'y progresji działają tak samo.
+        message = `Kontrakt porzucony. Stawka ${c.stake} monet przepada, bez danych badawczych.`;
+      } else {
+        researchDataGained = 1;
+        state.researchData = (state.researchData || 0) + researchDataGained;
+        let refund = 0;
+        if (state.upgrades && state.upgrades.contract === "insurance") {
+          refund = Math.floor(c.stake / 2);
+          state.coins += refund;
+        }
+        let consolation = "";
+        if (c.target > 0 && c.progress >= c.target * 0.7 && reason !== "przegrzanie") {
+          const back = Math.floor(c.stake / 2);
+          state.coins += back;
+          state.parts += 1;
+          consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;
+        }
+        message = `Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}. +1 dane badawcze.${consolation}`;
       }
-      let consolation = "";
-      if (c.target > 0 && c.progress >= c.target * 0.7 && reason !== "przegrzanie") {
-        const back = Math.floor(c.stake / 2);
-        state.coins += back;
-        state.parts += 1;
-        consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;
-      }
-      message = `Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}.${consolation}`;
     }
     if (success) {
       state.contractsSinceMutation = (state.contractsSinceMutation || 0) + 1;
@@ -605,7 +614,17 @@
     }
     refreshOffers(state);
     checkAchievements(state);
-    return { success, message, stageAdvanced, coreEarned, contract: c };
+    return { ok: true, success, abandoned, lost: success ? 0 : c.stake,
+      researchDataGained, message, stageAdvanced, coreEarned, contract: c };
+  }
+
+  function abandonContract(state) {
+    if (!state.activeContract) return { ok: false, reason: "Brak aktywnego kontraktu." };
+    return finalizeContract(state, "abandoned");
+  }
+
+  function finishContract(state, success, reason) {
+    return finalizeContract(state, success ? "success" : "failure", reason);
   }
 
   function settleBall(state, outcome) {
@@ -745,7 +764,7 @@
     if (elapsed > 5) {
       const rates = idleRates(state);
       let eff = offlineEfficiency(state);
-      // Malejąca wydajność: pierwsze 2 h pełna, potem coraz słabsza, bez kary.
+      // Malejąca wydajność v6: pierwsza godzina pełna, potem coraz słabsza, bez kary.
       const decay = elapsed <= 3600 ? 1 : Math.max(0.3, 1 - (elapsed - 3600) / 18000);
       eff *= decay;
       let coinMult = 0.85, partMult = 0.8, dataRate = 0.8;
@@ -1122,7 +1141,7 @@
         const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
         ball.x = peg.x + nx * min;
         ball.y = peg.y + ny * min;
-        reflect(ball, nx, ny, material.restitution * galaxy.restitution);
+        reflect(ball, nx, ny, pegRestitution(state, ball.material, galaxy));
         ball.valueMult += (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
         events.push("peg");
       }
@@ -1591,9 +1610,9 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
-    spreadMultiplier, moduleMaxHp, moduleCostParts, materialCraftCost,
+    spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
     unlockedModuleTypes, placedCount, availableModuleCount,
-    generateOffers, refreshOffers, startContract, abandonContract, finishContract,
+    generateOffers, refreshOffers, startContract, abandonContract, finishContract, finalizeContract,
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
