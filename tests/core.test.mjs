@@ -576,3 +576,182 @@ test("audyt3 histogram: estymacja wokół ostatniego emitera gracza", () => {
   assert.equal(report.histogramSource, "simulation-estimate");
   assert.equal(report.histogram.reduce((a, b) => a + b, 0), report.histogramSamples);
 });
+
+function unlockedFieldState(law = "sticky", zone = "center") {
+  const s = C.defaultState(0);
+  s.contractsDone = 2;
+  s.mutationOffers = [];
+  if (law) assert.equal(C.chooseFieldLaw(s, law, zone).ok, true);
+  return s;
+}
+function settleManual(s, outcome = {}) {
+  return C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+    heatAtSettle: 50, automated: false, fieldCrossings: 0, ...outcome });
+}
+
+test("P0: stary zapis v8 bez warstw migruje do namespace P1", () => {
+  const old = C.defaultState(0);
+  delete old.layers; delete old.schemaVersion; delete old.rngStreams; delete old.eventLog;
+  old.coins = 1234; old.contractsDone = 2;
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(old)), 1000);
+  assert.equal(s.coins, 1234);
+  assert.equal(s.layers.fields.enabled, true);
+  assert.equal(s.layers.chain.enabled, true);
+  assert.equal(s.layers.fields.law, null);
+  assert.ok(Array.isArray(s.eventLog));
+  assert.ok(s.rngStreams.fields > 0);
+});
+
+test("P0: nieznany namespace warstwy z nowszego zapisu jest zachowany", () => {
+  const raw = C.defaultState(0);
+  raw.layers.recursion = { enabled: true, depth: 3, nested: { tables: [1, 2] } };
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.deepEqual(s.layers.recursion, { enabled: true, depth: 3, nested: { tables: [1, 2] } });
+});
+
+test("P0/P1: wyłączenie pól konwertuje odłamki, ponowne włączenie nie duplikuje", () => {
+  const s = unlockedFieldState("well", "left");
+  s.layers.fields.shards = 9;
+  const partsBefore = s.parts;
+  const off = C.setLayerEnabled(s, "fields", false);
+  assert.equal(off.ok, true);
+  assert.equal(off.conversion.parts, 2);
+  assert.equal(s.parts, partsBefore + 2);
+  assert.equal(s.layers.fields.shards, 0);
+  assert.equal(C.fieldConfig(s), null);
+  // Baza nadal grywalna bez warstwy.
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true);
+  const on = C.setLayerEnabled(s, "fields", true);
+  assert.equal(on.ok, true);
+  assert.equal(C.fieldConfig(s).law.id, "well");
+  assert.equal(C.fieldConfig(s).zone.id, "left");
+  assert.equal(s.layers.fields.shards, 0);
+  assert.ok(Number.isFinite(s.coins) && Number.isFinite(s.parts));
+});
+
+test("P0/P1: wyłączenie łańcucha archiwizuje wartość bez duplikacji", () => {
+  const s = unlockedFieldState();
+  s.layers.chain.value = 5;
+  assert.equal(C.setLayerEnabled(s, "chain", false).ok, true);
+  assert.equal(s.layers.chain.value, 0);
+  assert.equal(s.layers.chain.archivedValue, 5);
+  assert.equal(settleManual(s, { fieldCrossings: 1 }).chainResult, null);
+  assert.equal(C.setLayerEnabled(s, "chain", true).ok, true);
+  assert.equal(s.layers.chain.value, 5);
+  assert.equal(s.layers.chain.archivedValue, 0);
+});
+
+test("P1: pierwsze pole darmowe, zmiana prawa kosztuje Odłamki Prawa", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.chooseFieldLaw(s, "sticky", "center").ok, false);
+  s.contractsDone = 2;
+  assert.equal(C.chooseFieldLaw(s, "sticky", "center").cost, 0);
+  assert.equal(C.chooseFieldLaw(s, "mirror", "center").ok, false);
+  s.layers.fields.shards = 8;
+  assert.equal(C.chooseFieldLaw(s, "mirror", "center").ok, true);
+  assert.equal(s.layers.fields.shards, 0);
+  assert.equal(C.fieldConfig(s).law.id, "mirror");
+});
+
+test("P1: łańcuch rośnie, łamanie obniża o połowę, interwencja wydaje", () => {
+  const s = unlockedFieldState("sticky", "center");
+  s.layers.chain.condition = "boundary";
+  assert.equal(settleManual(s, { fieldCrossings: 1 }).chainResult.after, 1);
+  assert.equal(s.layers.fields.shards, 1);
+  s.layers.chain.condition = "boundary"; s.layers.chain.seriesBalls = 0;
+  assert.equal(settleManual(s, { fieldCrossings: 2 }).chainResult.after, 2);
+  assert.equal(s.layers.fields.shards, 2, "maks. 1 odłamek za kulkę");
+  s.layers.chain.condition = "boundary"; s.layers.chain.seriesBalls = 0;
+  settleManual(s, { fieldCrossings: 1 });
+  assert.equal(s.layers.chain.value, 3);
+  const spent = C.spendChain(s, "rotate");
+  assert.equal(spent.ok, true);
+  assert.equal(s.layers.chain.value, 0);
+  assert.equal(s.layers.fields.direction, -1);
+  s.layers.chain.value = 7;
+  s.layers.chain.condition = "boundary"; s.layers.chain.seriesBalls = 0;
+  const broken = settleManual(s, { fieldCrossings: 0 });
+  assert.equal(broken.chainResult.result, "break");
+  assert.equal(s.layers.chain.value, 3);
+  assert.match(s.layers.chain.lastReason, /ominęła/);
+});
+
+test("P1: tarcza chroni przed jednym złamaniem, warunek da się zmienić", () => {
+  const s = unlockedFieldState();
+  s.layers.chain.value = 7;
+  assert.equal(C.spendChain(s, "shield").ok, true);
+  assert.equal(s.layers.chain.value, 3);
+  s.layers.chain.condition = "boundary"; s.layers.chain.seriesBalls = 0;
+  const r = settleManual(s, { fieldCrossings: 0 });
+  assert.equal(r.chainResult.shieldUsed, true);
+  assert.equal(s.layers.chain.value, 3);
+  assert.equal(C.spendChain(s, "condition").ok, true);
+  assert.equal(s.layers.chain.value, 0);
+});
+
+test("P1: automatyka trzyma maks. 2 łańcucha i nie łamie ręcznego", () => {
+  const s = unlockedFieldState();
+  s.layers.chain.condition = "boundary";
+  for (let i = 0; i < 6; i++) settleManual(s, { automated: true, fieldCrossings: 1 });
+  assert.equal(s.layers.chain.value, 2);
+  assert.equal(s.layers.fields.shards, 0, "automatyka nie farmi odłamków");
+  settleManual(s, { automated: true, fieldCrossings: 0 });
+  assert.equal(s.layers.chain.value, 2);
+});
+
+test("P1: offline daje zero łańcucha i nie resetuje aktywnej serii", () => {
+  const s = unlockedFieldState();
+  s.layers.chain.value = 4;
+  s.layers.chain.seriesBalls = 3;
+  s.generators.peg_bot = 2;
+  s.stage = 2; s.highestStage = 2;
+  const report = C.applyOffline(s, 4 * 3600);
+  assert.ok(report.coins >= 0);
+  assert.equal(s.layers.chain.value, 4);
+  assert.equal(s.layers.chain.seriesBalls, 3);
+});
+
+test("P1: pola zmieniają fizykę JS czytelnie i bez NaN", () => {
+  for (const law of ["sticky", "mirror", "well"]) {
+    const plain = unlockedFieldState(null);
+    const field = unlockedFieldState(law, "center");
+    const run = (state) => {
+      const board = C.createBoard(state);
+      const ball = C.createBall(state, { x: 210, material: "standard", power: 0.35, rng: () => 0.5 });
+      ball.vx = 120;
+      const runtime = { bubbles: {} };
+      for (let i = 0; i < 240 && !ball.settled; i++) C.stepBall(state, board, ball, 1 / 60, runtime);
+      return ball;
+    };
+    const a = run(plain), b = run(field);
+    assert.ok(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.vx) && Number.isFinite(b.vy), law);
+    assert.ok(b.fieldCrossings > 0, law + " wykrywa granicę");
+    assert.ok(Math.abs(a.x - b.x) + Math.abs(a.vx - b.vx) > 1, law + " zmienia tor");
+    if (law === "sticky") assert.ok(b.fieldCharge > 0 && b.valueMult > a.valueMult);
+  }
+});
+
+test("P1: bliźniak/echo nie farmi łańcucha ani odłamków", () => {
+  const s = unlockedFieldState();
+  s.layers.chain.condition = "boundary";
+  const r = settleManual(s, { countsForContract: false, fieldCrossings: 3 });
+  assert.equal(r.chainResult, null);
+  assert.equal(s.layers.chain.value, 0);
+  assert.equal(s.layers.fields.shards, 0);
+});
+
+test("P0: wielkie liczby formatują się bez zmiany fizyki", () => {
+  assert.equal(C.formatBigNumber(9999), "9999");
+  assert.match(C.formatBigNumber(1234567), /M$/);
+  assert.match(C.formatBigNumber(1.5e30), /e30$/);
+  assert.equal(C.bigParts(0).exponent, 0);
+});
+
+test("P1: zdarzenia mają przyczynę i dziennik jest ograniczony", () => {
+  const s = unlockedFieldState();
+  s.layers.chain.condition = "boundary";
+  settleManual(s, { fieldCrossings: 1 });
+  assert.ok(s.eventLog.some((e) => e.type === "chain.gained" && e.cause === "player"));
+  for (let i = 0; i < 60; i++) C.emitEvent(s, "test", "player", "x" + i);
+  assert.ok(s.eventLog.length <= 40);
+});

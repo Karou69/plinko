@@ -25,7 +25,7 @@
     const padTop = 6 + (insetTop == null ? 26 : insetTop);
     const padBottom = 6 + (insetBottom == null ? 16 : insetBottom), gap = 6;
     const topbar = short ? 36 : 42, resources = 46, heat = short ? 34 : 52;
-    const banner = short ? 52 : 66, controls = vh <= 950 ? (short ? 92 : 102) : 132, tabs = short ? 42 : 46;
+    const banner = short ? 132 : 156, controls = vh <= 950 ? (short ? 92 : 102) : 132, tabs = short ? 42 : 46;
     const chrome = padTop + padBottom + topbar + resources + heat + banner + controls + tabs + gap * 7;
     const boardH = Math.max(0, vh - chrome);
     const boardW = Math.min(vw - 16, boardH * 420 / 640);
@@ -241,9 +241,18 @@
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
       f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav;
       i32[off + 7] = 1; i32[off + 8] = 0;
+      i32[off + 9] = ball.fieldInside ? 1 : 0; i32[off + 10] = 0;
+      f32[off + 11] = ball.fieldTime || 0;
+      f32[off + 12] = ball.fieldCooldown || 0;
       ball._nativeIndex = n++;
     }
     ex.plinko_set_counts(n, Math.min(board.pegs.length, ex.plinko_max_pegs()));
+    if (ex.plinko_set_field) {
+      const cfg = C.fieldConfig(state);
+      const type = !cfg ? 0 : cfg.law.id === "sticky" ? 1 : cfg.law.id === "mirror" ? 2 : 3;
+      ex.plinko_set_field(type, cfg ? cfg.zone.x0 : 0, cfg ? cfg.zone.x1 : 0,
+        cfg ? cfg.zone.y0 : 0, cfg ? cfg.zone.y1 : 0, cfg ? cfg.direction : 1);
+    }
     let magnetic = state.galaxy === "magnetic" ? (state.stage % 2 ? 34 : -34) : 0;
     if (state.activeMutation === "magnetic_drift") magnetic += 42;
     ex.plinko_step(dt, 620, magnetic, C.BOARD.width);
@@ -253,6 +262,12 @@
       const off = base + ball._nativeIndex * stride;
       ball.x = f32[off]; ball.y = f32[off + 1]; ball.vx = f32[off + 2]; ball.vy = f32[off + 3];
       ball._pegHits = i32[off + 8];
+      ball._fieldHits = i32[off + 10];
+      const newFieldTime = f32[off + 11];
+      ball._fieldTimeDelta = Math.max(0, newFieldTime - (ball.fieldTime || 0));
+      ball.fieldTime = newFieldTime;
+      ball.fieldInside = i32[off + 9] !== 0;
+      ball.fieldCooldown = f32[off + 12];
       if (ball.material === "light") ball.vx += Math.sin(ball.age * 5.1) * 18 * dt;
       if (state.activeMutation === "gravity_well" && ball.y > 400) ball.vx += (210 - ball.x) * 1.1 * dt;
     }
@@ -329,7 +344,8 @@
     const result = C.settleBall(state, {
       coins, slotIndex: ball.slotIndex, events: ball.events,
       material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
-      contractId: ball.contractId, countsForContract: ball.countsForContract !== false
+      contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
+      automated: !!ball.automated, fieldCrossings: ball.fieldCrossings || 0
     });
     const slotX = (ball.slotIndex + 0.5) * (C.BOARD.width / 7);
     floats.push({ x: slotX, y: 600, text: "+" + result.coins, life: 1.1, color: ball.slotIndex === 3 ? "#f5b841" : "#e2e8f0" });
@@ -352,17 +368,20 @@
     for (const ball of balls) {
       if (ball.settled) continue;
       const events = C.stepBall(state, board, ball, dt, runtime, nativeCore.ready && ball.captured <= 0
-        ? { externalIntegrate: true, pegHits: ball._pegHits || 0 }
+        ? { externalIntegrate: true, pegHits: ball._pegHits || 0,
+            fieldHits: ball._fieldHits || 0, fieldTimeDelta: ball._fieldTimeDelta || 0 }
         : undefined);
-      ball._pegHits = 0;
+      ball._pegHits = 0; ball._fieldHits = 0; ball._fieldTimeDelta = 0;
       for (const ev of events) {
         if (ev === "bumper") beep(660, 0.05, 0.025);
         if (ev === "bubble") burst(ball.x, ball.y, "#38bdf8", 8);
         if (ev === "portal") burst(ball.x, ball.y, "#c084fc", 10);
+        if (ev === "field_boundary" && !ball.automated) { burst(ball.x, ball.y, "#a78bfa", 7); beep(740, 0.05, 0.02); }
       }
       if (ball.spawnChild) {
         ball.spawnChild = false;
-        const child = { ...ball, x: ball.x + 14, vx: -ball.vx * 0.7 + 60, vy: Math.abs(ball.vy) * 0.5, valueMult: ball.valueMult, bonusCoins: 0, countsForContract: false, events: [...ball.events], hitCooldowns: {}, splitDone: true, settled: false };
+        const child = { ...ball, x: ball.x + 14, vx: -ball.vx * 0.7 + 60, vy: Math.abs(ball.vy) * 0.5, valueMult: ball.valueMult, bonusCoins: 0, countsForContract: false, events: [...ball.events], hitCooldowns: {}, splitDone: true, settled: false,
+          fieldInside: false, fieldCrossings: 0, fieldCharge: 0, fieldTime: 0, fieldCooldown: 0 };
         spawned.push(child);
       }
       if (ball.settled) settleBall(ball);
@@ -401,6 +420,28 @@
     if (charging) {
       ctx.fillStyle = palette.accent;
       ctx.fillRect(aimX - 24, 28, 48 * power, 4);
+    }
+
+    // Pole lokalne P1: kontur + glif + strzałki, informacja nie tylko kolorem.
+    const fieldCfg = C.fieldConfig(state);
+    if (fieldCfg) {
+      const z = fieldCfg.zone;
+      ctx.strokeStyle = palette.accent;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(fieldCfg.law.id === "mirror" ? [8, 5] : fieldCfg.law.id === "well" ? [2, 4] : []);
+      ctx.strokeRect(z.x0 + 1, z.y0, z.x1 - z.x0 - 2, z.y1 - z.y0);
+      ctx.setLineDash([]);
+      ctx.fillStyle = palette.accent;
+      ctx.font = "bold 12px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const arrow = fieldCfg.direction > 0 ? "→" : "←";
+      ctx.fillText(fieldCfg.law.glyph + " " + fieldCfg.law.name.toUpperCase() + " " + arrow,
+        (z.x0 + z.x1) / 2, z.y0 + 13);
+      ctx.font = "15px system-ui";
+      for (let y = z.y0 + 52; y < z.y1 - 18; y += 72) {
+        ctx.fillText(fieldCfg.law.id === "well" ? (fieldCfg.direction > 0 ? "›‹" : "‹›")
+          : fieldCfg.law.id === "mirror" ? "⇋" : arrow, (z.x0 + z.x1) / 2, y);
+      }
+      ctx.lineWidth = 1;
     }
 
     // Kołki
@@ -466,6 +507,12 @@
       ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,.75)";
       ctx.beginPath(); ctx.arc(ball.x - ball.r * 0.3, ball.y - ball.r * 0.3, ball.r * 0.28, 0, Math.PI * 2); ctx.fill();
+      if ((ball.fieldCharge || 0) > 0.01) {
+        ctx.strokeStyle = palette.accent; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r + 3, -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * Math.min(1, ball.fieldCharge / 0.18)); ctx.stroke();
+        ctx.lineWidth = 1;
+      }
     }
 
     for (const p of particles) {
@@ -579,12 +626,60 @@
     return `Postęp ${Math.floor(c.progress)}/${c.target} monet · kulki ${c.ballsLeft}/${c.totalBalls}`;
   }
 
+  function chainHtml() {
+    if (!unlocked("fields")) return "";
+    const layers = C.ensureLayers(state);
+    const chain = layers.chain;
+    const condition = C.CHAIN_CONDITIONS[chain.condition];
+    const field = C.fieldConfig(state);
+    const order = ["left", "center", "right"];
+    const zoneIdx = field ? order.indexOf(field.zone.id) : 1;
+    const canMoveLeft = field && zoneIdx > 0 && chain.value >= 4;
+    const canMoveRight = field && zoneIdx < 2 && chain.value >= 4;
+    return `<div class="chain-bar" aria-label="Łańcuch Rezonansu">
+      <div class="chain-head"><strong>⛓ Łańcuch ${chain.value}/12${chain.shield ? " · tarcza" : ""}</strong>
+      <span>${field ? esc(field.law.glyph + " " + field.law.name + " · " + field.zone.name + " " + (field.direction > 0 ? "→" : "←")) : "brak pola"} · ◈ ${layers.fields.shards} Odłamków Prawa</span></div>
+      <p><strong>Warunek serii: ${esc(condition.name)}.</strong> ${esc(condition.desc)} ${esc(chain.lastReason || "")}</p>
+      <div class="chain-actions">
+        <button type="button" data-action="chain-rotate" ${field && chain.value >= 3 ? "" : "disabled"}>↻ Obróć pole · 3</button>
+        <button type="button" data-action="chain-move" data-id="left" ${canMoveLeft ? "" : "disabled"}>← Strefa · 4</button>
+        <button type="button" data-action="chain-move" data-id="right" ${canMoveRight ? "" : "disabled"}>Strefa → · 4</button>
+        <button type="button" data-action="chain-shield" ${chain.value >= 4 && !chain.shield ? "" : "disabled"}>🛡 Tarcza · 4</button>
+        <button type="button" data-action="chain-condition" ${chain.value >= 3 ? "" : "disabled"}>⇄ Warunek · 3</button>
+      </div></div>`;
+  }
+  function fieldsHtml() {
+    if (!unlocked("fields")) return lockedCard("fields") + lockedCard("chain");
+    const layers = C.ensureLayers(state);
+    const active = C.fieldConfig(state);
+    const chain = layers.chain;
+    const condition = C.CHAIN_CONDITIONS[chain.condition];
+    let html = `<h3>Pola lokalne i Łańcuch Rezonansu</h3>
+      <div class="card"><p>${active
+        ? `Aktywne pole: <strong>${esc(active.law.glyph + " " + active.law.name)}</strong>, strefa <strong>${esc(active.zone.name)}</strong>, kierunek <strong>${active.direction > 0 ? "→ zgodny" : "← odwrotny"}</strong>.`
+        : "Nie masz jeszcze pola. Pierwszy wybór prawa i strefy jest darmowy i od razu zmienia fizykę na planszy."}
+      <br>◈ Odłamki Prawa: <strong>${layers.fields.shards}</strong> — maks. 1 za ręczną kulkę, która przekroczy granicę pola i się rozliczy. Zmiana prawa kosztuje 8, przesunięcie poza interwencją 5 (łańcuchem: 4).
+      <br>⛓ Łańcuch: <strong>${chain.value}/12</strong>. Warunek serii: <strong>${esc(condition.name)}</strong> — ${esc(condition.desc)}
+      Spełnienie daje +1, neutralna kulka nic nie zmienia, złamanie obniża łańcuch o połowę. Automatyka utrzyma maks. 2, offline daje 0. Łańcuch wydajesz na obrót/przesunięcie pola, tarczę albo zmianę warunku — to nie jest obowiązkowy mnożnik za klikanie.</p></div>`;
+    html += Object.values(C.FIELD_LAWS).map((law) => {
+      const isActive = active && active.law.id === law.id;
+      return `<div class="card"><h4>${esc(law.glyph + " " + law.name)}${isActive ? " · aktywne" : ""}</h4><p>${esc(law.desc)}</p>
+        <div class="field-zone-row">${Object.values(C.FIELD_ZONES).map((zone) => {
+          const selected = isActive && active.zone.id === zone.id;
+          const cost = !active ? 0 : (isActive ? 0 : 8) + (active.zone.id === zone.id ? 0 : 5);
+          return `<button type="button" class="field-zone-btn ${selected ? "active" : ""}" data-action="field-law" data-id="${law.id}" data-zone="${zone.id}" ${selected ? "disabled" : ""}>
+            ${selected ? "✓ " : ""}${esc(zone.name)}${cost ? "<br>" + cost + " ◈" : "<br>darmowe"}</button>`;
+        }).join("")}</div></div>`;
+    }).join("");
+    return html;
+  }
   function renderContractBanner() {
     const c = state.activeContract;
     const goal = C.currentGoal(state);
     const sig = (c ? c.id + "|" + c.progress + "|" + c.ballsLeft + "|" + c.edges : "none") +
       "|" + goal.title + "|" + goal.next + "|" + goal.progress.current + "/" + goal.progress.target +
-      "|" + state.signals + "|" + (state.mutationOffers || []).length;
+      "|" + state.signals + "|" + (state.mutationOffers || []).length +
+      "|" + JSON.stringify(state.layers || {}) + "|" + Math.round(state.heat);
     if (sig === _bannerSig) return;
     _bannerSig = sig;
     const el = $("contractBanner");
@@ -595,12 +690,12 @@
       el.innerHTML = `<div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
         <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
-        ${progressHtml}
+        ${progressHtml}${chainHtml()}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     } else {
       el.innerHTML = `<div class="kicker">${esc(goal.kicker)}</div>
         <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
-        ${progressHtml}
+        ${progressHtml}${chainHtml()}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     }
   }
@@ -612,7 +707,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${mutationsHtml()}${masteryHtml()}`;
+        ${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -622,7 +717,7 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
-      ${mutationsHtml()}
+      ${fieldsHtml()}${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
@@ -985,6 +1080,15 @@
         <p>Wybór działa na cały bieg i po pierwszym zrzucie albo kontrakcie nie zmienisz go do następnego prestiżu. Boss etapu 5 w galaktyce daje Rdzeń.</p>`,
         "Wybierz galaktykę", () => handleResult(C.selectGalaxy(state, id), "Galaktyka wybrana: " + g.name + "."));
     }
+    else if (action === "field-law") {
+      const r = C.chooseFieldLaw(state, id, btn.dataset.zone);
+      handleResult(r, r.ok ? `Pole aktywne: ${r.law.name}, strefa ${r.zone.name}. Zobacz kontur na planszy i celuj przez granicę.` : null);
+    }
+    else if (action === "chain-rotate" || action === "chain-move" || action === "chain-shield" || action === "chain-condition") {
+      const intervention = action.slice(6);
+      const r = C.spendChain(state, intervention, id);
+      handleResult(r, r.ok ? r.detail + ` Zostało łańcucha: ${r.chain}.` : null);
+    }
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
       if (!m) return;
@@ -1010,7 +1114,7 @@
     });
   });
   $("contractBanner").addEventListener("click", (event) => {
-    if (event.target && event.target.closest && event.target.closest("[data-action='goal-open']")) return;
+    if (event.target && event.target.closest && event.target.closest("[data-action]")) return;
     const goal = C.currentGoal(state);
     activeTab = goal.action.tab || "contracts";
     renderPanel(); setPanel(true);
@@ -1199,6 +1303,8 @@
     openPanel: (tab) => { activeTab = tab; renderPanel(); setPanel(true); return $("panel").innerHTML; },
     panelHtml: () => $("panel").innerHTML,
     bannerHtml: () => $("contractBanner").innerHTML,
+    field: () => C.fieldConfig(state),
+    chain: () => C.ensureLayers(state).chain,
     confirmOpen: () => !$("confirmOverlay").hidden,
     confirmHtml: () => $("confirmBody").innerHTML,
     confirm: (ok) => closeConfirm(!!ok),

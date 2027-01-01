@@ -41,7 +41,7 @@ async function verifyArtifact() {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   for (const name of ["memory", "plinko_balls_ptr", "plinko_pegs_ptr",
     "plinko_max_balls", "plinko_max_pegs", "plinko_ball_stride",
-    "plinko_peg_stride", "plinko_set_counts", "plinko_step"]) {
+    "plinko_peg_stride", "plinko_set_counts", "plinko_set_field", "plinko_step"]) {
     if (!instance.exports[name]) throw new Error("WASM nie eksportuje " + name);
   }
   return { bytes: bytes.length, hash: current };
@@ -98,7 +98,7 @@ execFileSync(clang, [
   "-Wl,--export=plinko_balls_ptr", "-Wl,--export=plinko_pegs_ptr",
   "-Wl,--export=plinko_max_balls", "-Wl,--export=plinko_max_pegs",
   "-Wl,--export=plinko_ball_stride", "-Wl,--export=plinko_peg_stride",
-  "-Wl,--export=plinko_set_counts", "-Wl,--export=plinko_step",
+  "-Wl,--export=plinko_set_counts", "-Wl,--export=plinko_set_field", "-Wl,--export=plinko_step",
   "-Wl,--export-memory",
   "-o", tmpWasm, src
 ], { stdio: "inherit" });

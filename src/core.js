@@ -121,6 +121,29 @@
     { id: "sequence", name: "Próba sekwencji", desc: "Wymagana sekwencja przeszkód i środek." }
   ]);
 
+  const FIELD_LAWS = Object.freeze({
+    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość. Dobra do kontroli toru, słabsza przy szybkich seriach." },
+    mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą. Buduje trasy lewa–prawa i ratuje zły kąt." },
+    well: { id: "well", name: "Studnia", icon: "◎", glyph: "◎", desc: "Strefa przyciąga kulkę do swojego środka. Obrót pola zamienia przyciąganie w odpychanie." }
+  });
+  const FIELD_ZONES = Object.freeze({
+    left: { id: "left", name: "lewa", x0: 8, x1: 140, y0: 132, y1: 574 },
+    center: { id: "center", name: "środek", x0: 140, x1: 280, y0: 132, y1: 574 },
+    right: { id: "right", name: "prawa", x0: 280, x1: 412, y0: 132, y1: 574 }
+  });
+  const CHAIN_CONDITIONS = Object.freeze({
+    boundary: { id: "boundary", name: "Przekrocz granicę pola", desc: "Ręczna kulka ma wejść do aktywnej strefy pola." },
+    opposite: { id: "opposite", name: "Przeciwna strona", desc: "Wyląduj po przeciwnej stronie niż poprzednia ręczna kulka." },
+    heat: { id: "heat", name: "Ciepło w paśmie", desc: "Skończ kulkę przy cieple 35–75%. Powyżej 85% łańcuch pęka." },
+    modules: { id: "modules", name: "Dwa moduły", desc: "Traf co najmniej dwa różne moduły jedną kulką." }
+  });
+  const CHAIN_INTERVENTIONS = Object.freeze({
+    rotate: { id: "rotate", name: "Obróć pole", cost: 3, desc: "Odwraca kierunek działania pola." },
+    move: { id: "move", name: "Przesuń pole", cost: 4, desc: "Przenosi pole do sąsiedniej strefy w trakcie serii." },
+    shield: { id: "shield", name: "Tarcza łańcucha", cost: 4, desc: "Chroni przed jednym złamaniem warunku." },
+    condition: { id: "condition", name: "Zmień warunek", cost: 3, desc: "Losuje następny warunek serii bez utraty łańcucha." }
+  });
+
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function round1(v) { return Math.round(v * 10) / 10; }
   function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
@@ -135,6 +158,292 @@
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+  }
+
+  function defaultLayers() {
+    return {
+      fields: { enabled: true, law: null, zone: "center", direction: 1, shards: 0,
+        archived: null, crossings: 0, interventions: 0 },
+      chain: { enabled: true, value: 0, peak: 0, condition: "opposite", series: 0,
+        seriesBalls: 0, lastSlot: null, shield: false, gained: 0, broken: 0,
+        spent: 0, interventions: 0, lastReason: "Łańcuch odblokuje się po drugim kontrakcie.",
+        archivedValue: 0 }
+    };
+  }
+  function sanitizeLayers(raw) {
+    const base = defaultLayers();
+    const out = {};
+    // Nieznane namespace z nowszego zapisu zachowujemy bez interpretacji,
+    // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
+    if (isObj(raw)) {
+      for (const [id, value] of Object.entries(raw).slice(0, 32)) {
+        if (id !== "fields" && id !== "chain" && isObj(value)) {
+          try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
+        }
+      }
+    }
+    const f = isObj(raw && raw.fields) ? raw.fields : {};
+    out.fields = { ...base.fields, ...f };
+    out.fields.enabled = f.enabled !== false;
+    out.fields.law = FIELD_LAWS[f.law] ? f.law : null;
+    out.fields.zone = FIELD_ZONES[f.zone] ? f.zone : "center";
+    out.fields.direction = f.direction === -1 ? -1 : 1;
+    out.fields.shards = clamp(int(f.shards, 0), 0, 999);
+    out.fields.crossings = clamp(int(f.crossings, 0), 0, 1000000000);
+    out.fields.interventions = clamp(int(f.interventions, 0), 0, 1000000000);
+    out.fields.archived = isObj(f.archived) ? {
+      law: FIELD_LAWS[f.archived.law] ? f.archived.law : null,
+      zone: FIELD_ZONES[f.archived.zone] ? f.archived.zone : "center",
+      direction: f.archived.direction === -1 ? -1 : 1
+    } : null;
+    const c = isObj(raw && raw.chain) ? raw.chain : {};
+    out.chain = { ...base.chain, ...c };
+    out.chain.enabled = c.enabled !== false;
+    out.chain.value = clamp(int(c.value, 0), 0, 12);
+    out.chain.peak = clamp(Math.max(out.chain.value, int(c.peak, 0)), 0, 12);
+    out.chain.condition = CHAIN_CONDITIONS[c.condition] ? c.condition : "opposite";
+    out.chain.series = clamp(int(c.series, 0), 0, 1000000000);
+    out.chain.seriesBalls = clamp(int(c.seriesBalls, 0), 0, 6);
+    out.chain.lastSlot = Number.isFinite(Number(c.lastSlot)) && c.lastSlot !== null
+      ? clamp(int(c.lastSlot, 0), 0, 6) : null;
+    out.chain.shield = !!c.shield;
+    out.chain.gained = clamp(int(c.gained, 0), 0, 1000000000);
+    out.chain.broken = clamp(int(c.broken, 0), 0, 1000000000);
+    out.chain.spent = clamp(int(c.spent, 0), 0, 1000000000);
+    out.chain.interventions = clamp(int(c.interventions, 0), 0, 1000000000);
+    out.chain.archivedValue = clamp(int(c.archivedValue, 0), 0, 12);
+    out.chain.lastReason = typeof c.lastReason === "string" ? c.lastReason.slice(0, 180) : base.chain.lastReason;
+    return out;
+  }
+  function ensureLayers(state) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain) state.layers = sanitizeLayers(state.layers);
+    if (!Array.isArray(state.eventLog)) state.eventLog = [];
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29 };
+    return state.layers;
+  }
+  function emitEvent(state, type, cause, detail) {
+    ensureLayers(state);
+    const event = { type, cause: cause || "system", detail: String(detail || "").slice(0, 180),
+      drop: state.drops || 0 };
+    state.eventLog.push(event);
+    if (state.eventLog.length > 40) state.eventLog.splice(0, state.eventLog.length - 40);
+    return event;
+  }
+  // Przygotowanie pod wielkie liczby P4+: mantysa/wykładnik bez zmiany
+  // obecnych walut. Fizyka i prawdopodobieństwa zostają zwykłymi liczbami.
+  function bigParts(value) {
+    const v = Number(value);
+    if (!Number.isFinite(v) || v === 0) return { mantissa: 0, exponent: 0 };
+    const exponent = Math.floor(Math.log10(Math.abs(v)));
+    return { mantissa: v / Math.pow(10, exponent), exponent };
+  }
+  function formatBigNumber(value) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return "0";
+    if (Math.abs(v) < 10000) return String(Math.floor(v));
+    const units = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp"];
+    const parts = bigParts(v);
+    const unitIndex = Math.floor(parts.exponent / 3);
+    if (unitIndex < units.length) {
+      const scaled = v / Math.pow(10, unitIndex * 3);
+      return scaled.toFixed(scaled >= 100 ? 0 : 1) + units[unitIndex];
+    }
+    return parts.mantissa.toFixed(2) + "e" + parts.exponent;
+  }
+  function fieldsUnlocked(state) {
+    const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
+    return done >= 2 || (state.prestiges || 0) > 0 || !!(state.layers && state.layers.fields && state.layers.fields.law);
+  }
+  function fieldConfig(state) {
+    const layers = ensureLayers(state);
+    if (!layers.fields.enabled || !layers.fields.law) return null;
+    return { law: FIELD_LAWS[layers.fields.law], zone: FIELD_ZONES[layers.fields.zone],
+      direction: layers.fields.direction === -1 ? -1 : 1, shards: layers.fields.shards };
+  }
+  function nextChainCondition(state) {
+    const layers = ensureLayers(state);
+    const ids = layers.fields.enabled && layers.fields.law
+      ? ["boundary", "opposite", "heat", "modules"]
+      : ["opposite", "heat", "modules"];
+    const current = ids.indexOf(layers.chain.condition);
+    layers.chain.condition = ids[(current + 1 + ids.length) % ids.length];
+    layers.chain.seriesBalls = 0;
+    return CHAIN_CONDITIONS[layers.chain.condition];
+  }
+  function setLayerEnabled(state, layerId, enabled) {
+    const layers = ensureLayers(state);
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain")) {
+      return { ok: false, reason: "Nieznana warstwa prototypu." };
+    }
+    const layer = layers[layerId];
+    if (!!enabled === !!layer.enabled) return { ok: true, layerId, enabled: !!enabled, conversion: null };
+    let conversion = null;
+    if (!enabled && layerId === "fields") {
+      const shards = layer.shards || 0;
+      const parts = Math.floor(shards / 4);
+      state.parts += parts;
+      layer.archived = { law: layer.law, zone: layer.zone, direction: layer.direction };
+      layer.shards = 0;
+      conversion = { shards, parts, rate: "4 Odłamki Prawa = 1 część" };
+      emitEvent(state, "layer.disabled", "prototype", `Pola wyłączone; ${shards} odłamków zamieniono na ${parts} części.`);
+    } else if (!enabled && layerId === "chain") {
+      layer.archivedValue = layer.value || 0;
+      layer.value = 0;
+      layer.shield = false;
+      conversion = { archivedChain: layer.archivedValue };
+      emitEvent(state, "layer.disabled", "prototype", "Łańcuch wyłączony; wartość serii zarchiwizowana.");
+    } else if (enabled && layerId === "fields" && layer.archived) {
+      layer.law = layer.archived.law;
+      layer.zone = layer.archived.zone;
+      layer.direction = layer.archived.direction;
+      layer.archived = null;
+      emitEvent(state, "layer.enabled", "prototype", "Pola włączone; przypisanie prawa wróciło z archiwum.");
+    } else if (enabled && layerId === "chain") {
+      layer.value = clamp(layer.archivedValue || 0, 0, 12);
+      layer.archivedValue = 0;
+      emitEvent(state, "layer.enabled", "prototype", "Łańcuch włączony; wartość serii wróciła z archiwum.");
+    }
+    layer.enabled = !!enabled;
+    return { ok: true, layerId, enabled: layer.enabled, conversion };
+  }
+  function chooseFieldLaw(state, lawId, zoneId) {
+    const layers = ensureLayers(state);
+    if (!layers.fields.enabled) return { ok: false, reason: "Warstwa pól jest wyłączona w prototypie." };
+    if (!fieldsUnlocked(state)) return { ok: false, reason: "Pola lokalne odblokują się po drugim kontrakcie." };
+    if (!FIELD_LAWS[lawId]) return { ok: false, reason: "Nieznane prawo pola." };
+    if (!FIELD_ZONES[zoneId]) return { ok: false, reason: "Nieznana strefa pola." };
+    if (state.activeContract && state.activeContract.boss) {
+      return { ok: false, reason: "Podczas bossa prawo zmienisz tylko interwencją łańcucha." };
+    }
+    const first = !layers.fields.law;
+    const changingLaw = !first && layers.fields.law !== lawId;
+    const moving = !first && layers.fields.zone !== zoneId;
+    const cost = (changingLaw ? 8 : 0) + (moving ? 5 : 0);
+    if (layers.fields.shards < cost) {
+      return { ok: false, reason: `Brakuje Odłamków Prawa: potrzeba ${cost}, masz ${layers.fields.shards}. Zdobywaj je kontrolowanymi przekroczeniami granicy.` };
+    }
+    layers.fields.shards -= cost;
+    layers.fields.law = lawId;
+    layers.fields.zone = zoneId;
+    if (layers.chain.condition === "opposite" && layers.chain.gained === 0) layers.chain.condition = "boundary";
+    emitEvent(state, "field.assigned", "player", `${FIELD_LAWS[lawId].name} → strefa ${FIELD_ZONES[zoneId].name}.`);
+    return { ok: true, law: FIELD_LAWS[lawId], zone: FIELD_ZONES[zoneId], cost, first };
+  }
+  function spendChain(state, interventionId, arg) {
+    const layers = ensureLayers(state);
+    const def = CHAIN_INTERVENTIONS[interventionId];
+    if (!layers.chain.enabled) return { ok: false, reason: "Łańcuch Rezonansu jest wyłączony w prototypie." };
+    if (!def) return { ok: false, reason: "Nieznana interwencja łańcucha." };
+    if (!fieldsUnlocked(state)) return { ok: false, reason: "Łańcuch odblokuje się po drugim kontrakcie." };
+    if (layers.chain.value < def.cost) {
+      return { ok: false, reason: `Interwencja kosztuje ${def.cost} łańcucha, masz ${layers.chain.value}.` };
+    }
+    if ((interventionId === "rotate" || interventionId === "move") && !layers.fields.law) {
+      return { ok: false, reason: "Najpierw wybierz prawo i strefę pola." };
+    }
+    if (!layers.fields.enabled && (interventionId === "rotate" || interventionId === "move")) {
+      return { ok: false, reason: "Warstwa pól jest wyłączona w prototypie." };
+    }
+    let detail = "";
+    if (interventionId === "rotate") {
+      layers.fields.direction *= -1;
+      detail = `Kierunek pola odwrócony (${layers.fields.direction > 0 ? "zgodny" : "odwrotny"}).`;
+    } else if (interventionId === "move") {
+      const order = ["left", "center", "right"];
+      const current = order.indexOf(layers.fields.zone);
+      const target = FIELD_ZONES[arg] ? arg : order[clamp(current + (arg === "left" ? -1 : 1), 0, 2)];
+      if (target === layers.fields.zone) return { ok: false, reason: "Pole jest już w tej strefie." };
+      if (Math.abs(order.indexOf(target) - current) !== 1) return { ok: false, reason: "Łańcuchem przesuniesz pole tylko do sąsiedniej strefy." };
+      layers.fields.zone = target;
+      detail = `Pole przesunięte do strefy: ${FIELD_ZONES[target].name}.`;
+    } else if (interventionId === "shield") {
+      if (layers.chain.shield) return { ok: false, reason: "Tarcza łańcucha jest już aktywna." };
+      layers.chain.shield = true;
+      detail = "Tarcza ochroni łańcuch przed jednym złamaniem warunku.";
+    } else if (interventionId === "condition") {
+      const condition = nextChainCondition(state);
+      detail = `Nowy warunek serii: ${condition.name}.`;
+    }
+    layers.chain.value -= def.cost;
+    layers.chain.spent += def.cost;
+    layers.chain.interventions += 1;
+    layers.fields.interventions += interventionId === "rotate" || interventionId === "move" ? 1 : 0;
+    layers.chain.lastReason = detail;
+    emitEvent(state, "chain.spent", "player", `${def.name} za ${def.cost}. ${detail}`);
+    if (interventionId === "rotate" || interventionId === "move") {
+      emitEvent(state, interventionId === "rotate" ? "field.rotated" : "field.moved", "chain", detail);
+    }
+    return { ok: true, intervention: def, cost: def.cost, chain: layers.chain.value, detail };
+  }
+  function evaluateChain(state, outcome) {
+    const layers = ensureLayers(state);
+    const chain = layers.chain;
+    if (!chain.enabled || !fieldsUnlocked(state) || outcome.countsForContract === false) return null;
+    const automated = !!outcome.automated;
+    const condition = CHAIN_CONDITIONS[chain.condition] || CHAIN_CONDITIONS.opposite;
+    let result = "neutral";
+    let reason = "";
+    if (condition.id === "boundary") {
+      if ((outcome.fieldCrossings || 0) > 0) { result = "success"; reason = "Kulka przekroczyła granicę pola."; }
+      else if (layers.fields.law) { result = "break"; reason = "Kulka ominęła strefę pola."; }
+      else reason = "Brak aktywnego pola, warunek granicy jest neutralny.";
+    } else if (condition.id === "opposite") {
+      const side = outcome.slotIndex <= 2 ? "left" : outcome.slotIndex >= 4 ? "right" : "center";
+      const prevSide = chain.lastSlot == null ? null : chain.lastSlot <= 2 ? "left" : chain.lastSlot >= 4 ? "right" : "center";
+      if (!prevSide || side === "center" || prevSide === "center") reason = "Środek albo pierwsza kulka nie łamie warunku przeciwnej strony.";
+      else if (side !== prevSide) { result = "success"; reason = "Lądowanie po przeciwnej stronie niż poprzednia kulka."; }
+      else { result = "break"; reason = "Ta sama strona co poprzednia kulka."; }
+    } else if (condition.id === "heat") {
+      const heat = num(outcome.heatAtSettle, state.heat || 0);
+      if (heat >= 35 && heat <= 75) { result = "success"; reason = `Ciepło ${Math.round(heat)}% było w paśmie 35–75%.`; }
+      else if (heat > 85) { result = "break"; reason = `Ciepło ${Math.round(heat)}% przekroczyło bezpieczne pasmo.`; }
+      else reason = `Ciepło ${Math.round(heat)}% było poza pasmem, ale bez kary.`;
+    } else if (condition.id === "modules") {
+      const distinct = new Set((outcome.events || []).filter((ev) => MODULES[ev])).size;
+      if (distinct >= 2) { result = "success"; reason = `Kulka trafiła ${distinct} różne moduły.`; }
+      else if (distinct === 0) { result = "break"; reason = "Kulka nie trafiła żadnego modułu."; }
+      else reason = "Jeden moduł to za mało na +1, ale bez kary.";
+    }
+    const before = chain.value;
+    let shieldUsed = false;
+    if (result === "success") {
+      const cap = automated ? 2 : 12;
+      if (chain.value < cap) {
+        chain.value += 1;
+        chain.gained += 1;
+        chain.peak = Math.max(chain.peak, chain.value);
+      } else if (automated) {
+        reason += " Automatyka utrzymuje maks. 2 łańcucha i nie buduje wyższego.";
+      }
+    } else if (result === "break" && !automated) {
+      if (chain.shield) {
+        chain.shield = false;
+        shieldUsed = true;
+        reason += " Tarcza uratowała łańcuch.";
+      } else if (chain.value > 0) {
+        chain.value = Math.floor(chain.value / 2);
+        chain.broken += 1;
+      }
+    } else if (result === "break" && automated) {
+      reason += " Automatyka nie łamie ręcznego łańcucha.";
+      result = "neutral";
+    }
+    if (!automated) {
+      chain.lastSlot = clamp(int(outcome.slotIndex, 3), 0, 6);
+      chain.seriesBalls += 1;
+      if (chain.seriesBalls >= 7) {
+        chain.series += 1;
+        const next = nextChainCondition(state);
+        reason += ` Nowa seria, warunek: ${next.name}.`;
+      }
+    }
+    chain.lastReason = reason;
+    if (result === "success" && chain.value > before) {
+      emitEvent(state, "chain.gained", automated ? "automation" : "player", reason);
+    } else if (result === "break" && chain.value < before) {
+      emitEvent(state, "chain.broken", "player", reason);
+    }
+    return { condition, result, before, after: chain.value, reason, shieldUsed, automated };
   }
 
   function defaultState(now) {
@@ -202,6 +511,10 @@
       lastEmitterX: 210,
       lastEmitterPower: 0.35,
       lastMaterial: "standard",
+      schemaVersion: 1,
+      layers: defaultLayers(),
+      rngStreams: { contracts: 1000, fields: 17, chain: 29 },
+      eventLog: [],
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
     };
@@ -325,6 +638,15 @@
     s.offlineCoinAcc = clamp(num(s.offlineCoinAcc, 0), 0, 1e12);
     s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 1e9);
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 1e6);
+    s.schemaVersion = clamp(int(s.schemaVersion, 1), 1, 999);
+    s.layers = sanitizeLayers(raw.layers);
+    s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29,
+      ...(isObj(raw.rngStreams) ? raw.rngStreams : {}) };
+    for (const k of Object.keys(s.rngStreams)) s.rngStreams[k] = int(s.rngStreams[k], 1);
+    s.eventLog = Array.isArray(raw.eventLog) ? raw.eventLog.slice(-40).filter(isObj).map((e) => ({
+      type: String(e.type || "event").slice(0, 64), cause: String(e.cause || "system").slice(0, 32),
+      detail: String(e.detail || "").slice(0, 180), drop: clamp(int(e.drop, 0), 0, 1000000000)
+    })) : [];
     s.lastEmitterX = clamp(num(s.lastEmitterX, 210), 36, 384);
     s.lastEmitterPower = clamp(num(s.lastEmitterPower, 0.35), 0, 1);
     if (!MATERIALS[s.lastMaterial]) s.lastMaterial = "standard";
@@ -633,6 +955,8 @@
         ? " Pierwsza mutacja: wybierz 1 z 3 kart przed bossem."
         : " Przygotowano 3 karty mutacji do wyboru.";
     }
+    emitEvent(state, "contract.finished", abandoned ? "player" : "contract",
+      success ? "Kontrakt ukończony." : abandoned ? "Kontrakt porzucony." : "Kontrakt oblany.");
     refreshOffers(state);
     checkAchievements(state);
     return { ok: true, success, abandoned, lost: success ? 0 : c.stake,
@@ -660,6 +984,25 @@
       if (MODULES[ev]) state.mastery.modules[ev] = (state.mastery.modules[ev] || 0) + 1;
     }
     if (outcome.material) state.mastery.materials[outcome.material] = (state.mastery.materials[outcome.material] || 0) + 1;
+    const layers = ensureLayers(state);
+    let fieldResult = null;
+    if (layers.fields.enabled && layers.fields.law && !outcome.automated &&
+        outcome.countsForContract !== false && (outcome.fieldCrossings || 0) > 0) {
+      layers.fields.crossings += outcome.fieldCrossings;
+      const shardsBefore = layers.fields.shards;
+      layers.fields.shards = clamp(layers.fields.shards + 1, 0, 999);
+      fieldResult = { crossings: outcome.fieldCrossings, shardsGained: layers.fields.shards - shardsBefore,
+        shards: layers.fields.shards };
+      emitEvent(state, "field.boundary_crossed", "player",
+        `Kontrolowane przekroczenie granicy: +${fieldResult.shardsGained} Odłamek Prawa.`);
+    }
+    const chainResult = evaluateChain(state, outcome);
+    if (chainResult && chainResult.result === "break" && chainResult.after < chainResult.before) {
+      messages.push(`Łańcuch ${chainResult.before} → ${chainResult.after}: ${chainResult.reason}`);
+    } else if (chainResult && chainResult.result === "success" && chainResult.after > chainResult.before &&
+        (chainResult.after === 2 || chainResult.after === 3)) {
+      messages.push(`Łańcuch Rezonansu: ${chainResult.after}. ${chainResult.reason} Możesz wydać go na interwencję pola.`);
+    }
     const c = state.activeContract;
     let contractResult = null;
     // Kulka zalicza się wyłącznie do kontraktu aktywnego w chwili zrzutu.
@@ -699,7 +1042,7 @@
       else if (c.ballsLeft <= 0) contractResult = finishContract(state, false, "skończyły się kulki kontraktu");
     }
     checkAchievements(state);
-    return { coins, messages, contractResult };
+    return { coins, messages, contractResult, chainResult, fieldResult };
   }
 
   function checkAchievements(state) {
@@ -1137,6 +1480,12 @@
       lastEmitterPower: clamp(num(state.lastEmitterPower, 0.35), 0, 1),
       lastMaterial: MATERIALS[state.lastMaterial] ? state.lastMaterial : "standard",
       activeMutation: null,
+      schemaVersion: state.schemaVersion || 1,
+      layers: (() => { const layers = JSON.parse(JSON.stringify(ensureLayers(state)));
+        layers.chain.value = 0; layers.chain.seriesBalls = 0; layers.chain.lastSlot = null;
+        layers.chain.shield = false; return layers; })(),
+      rngStreams: state.rngStreams || { contracts: state.contractSeed, fields: 17, chain: 29 },
+      eventLog: (state.eventLog || []).slice(-20),
       mutationOffers: generateMutationOffers(state),
       migratedFrom: state.migratedFrom
     };
@@ -1231,6 +1580,11 @@
       spawnChild: false,
       heatAtDrop: state.heat,
       automated: !!options.automated,
+      fieldInside: false,
+      fieldCrossings: 0,
+      fieldCharge: 0,
+      fieldTime: 0,
+      fieldCooldown: 0,
       contractId: state.activeContract ? state.activeContract.id : null,
       countsForContract: options.countsForContract !== false,
       settled: false,
@@ -1255,6 +1609,40 @@
     }
   }
 
+  function applyFieldPhysics(state, ball, dt, events) {
+    const cfg = fieldConfig(state);
+    if (!cfg) { ball.fieldInside = false; return; }
+    const z = cfg.zone;
+    const inside = ball.x >= z.x0 && ball.x <= z.x1 && ball.y >= z.y0 && ball.y <= z.y1;
+    ball.fieldCooldown = Math.max(0, (ball.fieldCooldown || 0) - dt);
+    if (inside && !ball.fieldInside && ball.fieldCooldown <= 0) {
+      ball.fieldCooldown = 0.75;
+      ball.fieldCrossings = (ball.fieldCrossings || 0) + 1;
+      ball.events.push("field_boundary");
+      events.push("field_boundary");
+      if (cfg.law.id === "mirror") ball.vx = -ball.vx * 0.82 + cfg.direction * 18;
+    }
+    if (inside) {
+      ball.fieldTime = (ball.fieldTime || 0) + dt;
+      if (cfg.law.id === "sticky") {
+        const dampX = Math.max(0.9, 1 - 1.2 * dt);
+        const dampY = Math.max(0.94, 1 - 0.9 * dt);
+        ball.vx *= dampX;
+        ball.vy *= dampY;
+        ball.vx += cfg.direction * 14 * dt;
+        const charge = Math.min(0.18 - (ball.fieldCharge || 0), dt * 0.04);
+        if (charge > 0) { ball.fieldCharge = (ball.fieldCharge || 0) + charge; ball.valueMult += charge; }
+      } else if (cfg.law.id === "well") {
+        const centerX = (z.x0 + z.x1) / 2;
+        ball.vx += (centerX - ball.x) * 4.0 * cfg.direction * dt;
+        ball.vy += (353 - ball.y) * 0.35 * cfg.direction * dt;
+      } else if (cfg.law.id === "mirror") {
+        ball.vx += cfg.direction * 55 * dt;
+      }
+    }
+    ball.fieldInside = inside;
+  }
+
   function stepBall(state, board, ball, dt, runtime, options) {
     const events = [];
     if (ball.settled) return events;
@@ -1272,9 +1660,20 @@
     const material = MATERIALS[ball.material];
     const galaxy = GALAXIES[state.galaxy] || GALAXIES.none;
     if (options && options.externalIntegrate) {
-      // Natywny rdzeń WASM już policzył grawitację, ściany i kołki.
+      // Natywny rdzeń WASM już policzył grawitację, ściany, kołki i pole lokalne.
       if (options.pegHits) ball.valueMult += options.pegHits * (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
+      if (options.fieldHits) {
+        ball.fieldCrossings = (ball.fieldCrossings || 0) + options.fieldHits;
+        ball.events.push("field_boundary");
+        events.push("field_boundary");
+      }
+      const cfg = fieldConfig(state);
+      if (cfg && cfg.law.id === "sticky" && options.fieldTimeDelta > 0) {
+        const charge = Math.min(0.18 - (ball.fieldCharge || 0), options.fieldTimeDelta * 0.04);
+        if (charge > 0) { ball.fieldCharge = (ball.fieldCharge || 0) + charge; ball.valueMult += charge; }
+      }
     } else {
+    applyFieldPhysics(state, ball, dt, events);
     let gravity = 620 * material.gravity * galaxy.gravity;
     if (state.activeMutation === "heavy_air_rich") gravity *= 1.25;
     if (state.activeContract && state.activeContract.rule === "heavy_air") gravity *= 1.3;
@@ -1473,6 +1872,9 @@
     if (state.upgrades && state.upgrades.aim === "power") mult *= 1 + clamp(power || 0, 0, 1) * 0.28;
     mult *= 1 + masteryLevel(state, "materials", material) * 0.03;
     mult *= 1 + Math.min(0.2, Object.keys(state.placedModules || {}).length * 0.02);
+    const field = fieldConfig(state);
+    if (field) mult *= field.law.id === "sticky" ? 1.04 : field.law.id === "mirror" ? 1.02 :
+      field.zone.id === "center" ? 1.06 : 0.98;
     return 5.2 * slotAvg * mat.value * (1.08 + clamp(power || 0, 0, 1) * 0.12) *
       heatPayoutMultiplier(state, state.heat || 0) * (1 + (state.stage - 1) * 0.16) * mult;
   }
@@ -1671,7 +2073,7 @@
 
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
-  const LAYER_IDS = ["contracts","table","materials","mutations","boss","idle","duty",
+  const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
     "challenges","build","research","prestige","doctrines","sparksTree","galaxies","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
@@ -1685,6 +2087,8 @@
       ["table", "Budowa stołu", done >= 1 || highest >= 2, "Odblokuje się, gdy ukończysz pierwszy kontrakt."],
       ["materials", "Kulki specjalne", done >= 1 || highest >= 2, "Odblokuje się, gdy ukończysz pierwszy kontrakt. Miedziana dodatkowo wymaga etapu 2."],
       ["mutations", "Mutacje", done >= 2 || (state.mutationOffers || []).length > 0 || !!state.activeMutation || (state.permanentMutations || []).length > 0, "Odblokuje się po drugim kontrakcie, przed bossem: wybierzesz 1 z 3 kart."],
+      ["fields", "Pola lokalne", fieldsUnlocked(state), "Odblokuje się po drugim kontrakcie: wybierzesz prawo fizyki i strefę stołu."],
+      ["chain", "Łańcuch Rezonansu", fieldsUnlocked(state), "Odblokuje się z polami: ręczne serie budują łańcuch na interwencje."],
       ["boss", "Boss etapu", (state.signals || 0) >= 3 || (state.bossesDone || 0) >= 1, "Odblokuje się, gdy zdobędziesz 3 sygnały z wygranych kontraktów."],
       ["idle", "Generatory idle", (state.prestiges || 0) >= 1 || (highest >= 2 && wins >= 4), "Odblokuje się po bossie etapu 1 i pierwszym kontrakcie na etapie 2."],
       ["duty", "Dyżur offline", (state.prestiges || 0) >= 1 || (highest >= 2 && wins >= 5), "Odblokuje się po generatorach i kolejnym kontrakcie na etapie 2."],
@@ -1743,6 +2147,11 @@
         "Boss jest w kontraktach. Na czas bossa stół i build są zablokowane, a porażka zabiera stawkę. Boss wymaga potwierdzenia, bo blokuje stół.",
         state.signals || 0, 3, "sygnałów", "contracts", "Otwórz boss-kontrakt");
     }
+    if (fieldsUnlocked(state) && ensureLayers(state).fields.enabled && !ensureLayers(state).fields.law) {
+      return goal("Pola lokalne", "Wybierz prawo i strefę pola",
+        "Pierwsze pole jest darmowe: lepki ładunek kontroluje tor, zwierciadło odwraca prędkość poziomą, studnia przyciąga do środka strefy. Potem ręczne przekroczenia granicy budują Łańcuch Rezonansu.",
+        0, 1, "wybór", "contracts", "Wybierz pole");
+    }
     if (done === 0 && (state.drops || 0) === 0 && (state.prestiges || 0) === 0) {
       return goal("Pierwszy kontrakt · krok 1/3", "Wybierz kontrakt",
         "Otwórz kontrakty i porównaj stawkę, limit kulek, nagrodę oraz warunek porażki. Zwykły kontrakt przyjmiesz jednym kliknięciem, bez dodatkowego potwierdzenia.",
@@ -1776,6 +2185,7 @@
   const api = {
     SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
+    FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -1785,7 +2195,10 @@
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
     selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
-    stepBall, payoutForBall, expectedPayout
+    stepBall, payoutForBall, expectedPayout,
+    defaultLayers, sanitizeLayers, ensureLayers, emitEvent, bigParts, formatBigNumber,
+    fieldsUnlocked, fieldConfig, setLayerEnabled, chooseFieldLaw, spendChain,
+    evaluateChain, nextChainCondition
   };
   global.PlinkoCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

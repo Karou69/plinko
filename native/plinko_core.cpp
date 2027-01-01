@@ -21,6 +21,11 @@ struct Ball {
   float x, y, vx, vy, r, restitution, gravity_mult;
   int32_t active;
   int32_t peg_hits;
+  // P1 pola lokalne: dokładane na końcu, żeby stare offsety JS zostały stabilne.
+  int32_t field_inside;
+  int32_t field_hits;
+  float field_time;
+  float field_cooldown;
 };
 
 struct Peg {
@@ -31,6 +36,10 @@ Ball g_balls[kMaxBalls];
 Peg g_pegs[kMaxPegs];
 int g_ball_count = 0;
 int g_peg_count = 0;
+// Pole lokalne P1: 0=brak, 1=lepki ładunek, 2=zwierciadło, 3=studnia.
+int g_field_type = 0;
+float g_field_x0 = 0, g_field_x1 = 0, g_field_y0 = 0, g_field_y1 = 0;
+float g_field_direction = 1.0f;
 
 inline float clampf(float v, float lo, float hi) {
   return v < lo ? lo : (v > hi ? hi : v);
@@ -46,6 +55,13 @@ __attribute__((visibility("default"))) int plinko_max_balls() { return kMaxBalls
 __attribute__((visibility("default"))) int plinko_max_pegs() { return kMaxPegs; }
 __attribute__((visibility("default"))) int plinko_ball_stride() { return (int)sizeof(Ball); }
 __attribute__((visibility("default"))) int plinko_peg_stride() { return (int)sizeof(Peg); }
+
+__attribute__((visibility("default"))) void plinko_set_field(int type, float x0, float x1,
+                                                              float y0, float y1, float direction) {
+  g_field_type = type < 0 || type > 3 ? 0 : type;
+  g_field_x0 = x0; g_field_x1 = x1; g_field_y0 = y0; g_field_y1 = y1;
+  g_field_direction = direction < 0 ? -1.0f : 1.0f;
+}
 
 __attribute__((visibility("default"))) void plinko_set_counts(int balls, int pegs) {
   g_ball_count = balls < 0 ? 0 : (balls > kMaxBalls ? kMaxBalls : balls);
@@ -63,7 +79,38 @@ __attribute__((visibility("default"))) int plinko_step(float dt, float gravity,
   for (int i = 0; i < g_ball_count; ++i) {
     Ball& b = g_balls[i];
     b.peg_hits = 0;
+    b.field_hits = 0;
     if (!b.active) continue;
+    if (g_field_type != 0) {
+      const bool inside = b.x >= g_field_x0 && b.x <= g_field_x1 &&
+                          b.y >= g_field_y0 && b.y <= g_field_y1;
+      b.field_cooldown -= dt;
+      if (b.field_cooldown < 0) b.field_cooldown = 0;
+      if (inside && !b.field_inside && b.field_cooldown <= 0) {
+        b.field_cooldown = 0.75f;
+        b.field_hits += 1;
+        if (g_field_type == 2) b.vx = -b.vx * 0.82f + g_field_direction * 18.0f;
+      }
+      if (inside) {
+        b.field_time += dt;
+        if (g_field_type == 1) {
+          const float damp_x = 1.0f - 1.2f * dt;
+          const float damp_y = 1.0f - 0.9f * dt;
+          b.vx *= damp_x > 0.9f ? damp_x : 0.9f;
+          b.vy *= damp_y > 0.94f ? damp_y : 0.94f;
+          b.vx += g_field_direction * 14.0f * dt;
+        } else if (g_field_type == 3) {
+          const float center_x = (g_field_x0 + g_field_x1) * 0.5f;
+          b.vx += (center_x - b.x) * 4.0f * g_field_direction * dt;
+          b.vy += (353.0f - b.y) * 0.35f * g_field_direction * dt;
+        } else if (g_field_type == 2) {
+          b.vx += g_field_direction * 55.0f * dt;
+        }
+      }
+      b.field_inside = inside ? 1 : 0;
+    } else {
+      b.field_inside = 0;
+    }
     b.vy += gravity * b.gravity_mult * dt;
     b.vx += magnetic_accel * dt;
     // Lekkie tłumienie poziome, zgodne z fallbackiem JS.

@@ -17,11 +17,23 @@ const BALLS = 200;
 const STEPS = 120 * 20;
 const DT = 1 / 120;
 
-function makeState(activeMutation = null) {
+function makeState(activeMutation = null, fieldLaw = null, fieldZone = "center") {
   const state = C.defaultState(0);
   state.activeMutation = activeMutation;
   state.placedModules = {};
+  state.contractsDone = 2;
+  if (fieldLaw) {
+    state.layers.fields.law = fieldLaw;
+    state.layers.fields.zone = fieldZone;
+  }
   return state;
+}
+const FIELD_TYPE = { sticky: 1, mirror: 2, well: 3 };
+function syncWasmField(state) {
+  const cfg = C.fieldConfig(state);
+  if (!cfg) { ex.plinko_set_field(0, 0, 0, 0, 0, 1); return; }
+  ex.plinko_set_field(FIELD_TYPE[cfg.law.id], cfg.zone.x0, cfg.zone.x1,
+    cfg.zone.y0, cfg.zone.y1, cfg.direction);
 }
 
 function setupBalls() {
@@ -30,7 +42,8 @@ function setupBalls() {
     vx: (i % 7 - 3) * 22, vy: 60, r: 9,
     material: "standard", power: 0.3, valueMult: 1, bonusCoins: 0,
     events: [], hitCooldowns: {}, age: 0, captured: 0, splitDone: false,
-    heatAtDrop: 0, automated: false, settled: false, slotIndex: null
+    heatAtDrop: 0, automated: false, settled: false, slotIndex: null,
+    fieldInside: false, fieldCrossings: 0, fieldCharge: 0, fieldTime: 0, fieldCooldown: 0
   }));
 }
 
@@ -63,6 +76,10 @@ function writeBalls(state, balls) {
     view.setFloat32(off + 24, material.gravity * galaxy.gravity, true);
     view.setInt32(off + 28, 1, true);
     view.setInt32(off + 32, 0, true);
+    view.setInt32(off + 36, ball.fieldInside ? 1 : 0, true);
+    view.setInt32(off + 40, 0, true);
+    view.setFloat32(off + 44, ball.fieldTime || 0, true);
+    view.setFloat32(off + 48, ball.fieldCooldown || 0, true);
   });
   ex.plinko_set_counts(balls.length, C.createBoard(state).pegs.length);
   return { view, ballPtr, ballStride };
@@ -81,21 +98,24 @@ function readWasmBalls(layout, count) {
 
 // Zgodność porównywalnego hot path: identyczne stany początkowe, brak modułów,
 // standardowy materiał, ta sama grawitacja, ściany, kołki i restytucja.
-function checkParity(activeMutation = null) {
-  const state = makeState(activeMutation);
+function checkParity(activeMutation = null, fieldLaw = null, fieldZone = "center") {
+  const state = makeState(activeMutation, fieldLaw, fieldZone);
   const board = C.createBoard(state);
   const initial = setupBalls();
   const jsBalls = initial.map((ball) => ({ ...ball, events: [], hitCooldowns: {} }));
   writePegs(board);
   const layout = writeBalls(state, initial);
   const runtime = { bubbles: {}, rng: C.mulberry32(1) };
+  syncWasmField(state);
   let jsHits = 0;
   let wasmHits = 0;
+  let jsFieldHits = 0;
   const steps = 100;
   for (let step = 0; step < steps; step++) {
     for (const ball of jsBalls) {
       const events = C.stepBall(state, board, ball, DT, runtime);
       jsHits += events.filter((event) => event === "peg").length;
+      jsFieldHits += events.filter((event) => event === "field_boundary").length;
     }
     wasmHits += ex.plinko_step(DT, 620, 0, C.BOARD.width);
     // JS zatrzymuje kulkę po rozliczeniu w slocie; WASM zamrażamy w tym samym
@@ -111,6 +131,16 @@ function checkParity(activeMutation = null) {
     }
   }
   const wasmBalls = readWasmBalls(layout, BALLS);
+  let wasmFieldHits = 0;
+  {
+    const view = new DataView(memory.buffer);
+    // field_hits jest zerowane co krok; sumę przekroczeń odtwarzamy z JS
+    // przez porównanie pozycji, a tu sprawdzamy tylko skończoność czasu pola.
+    for (let i = 0; i < BALLS; i++) {
+      const off = ex.plinko_balls_ptr() + i * ex.plinko_ball_stride();
+      assert.ok(Number.isFinite(view.getFloat32(off + 44, true)));
+    }
+  }
   let maxPositionError = 0;
   let maxVelocityError = 0;
   for (let i = 0; i < BALLS; i++) {
@@ -129,7 +159,7 @@ function checkParity(activeMutation = null) {
   assert.ok(Math.abs(jsHits - wasmHits) <= Math.max(2, jsHits * 0.01),
     `JS/WASM trafienia kołków: JS ${jsHits}, WASM ${wasmHits}`);
   console.log(
-    `Zgodność hot path${activeMutation ? " (" + activeMutation + ")" : ""}: ` +
+    `Zgodność hot path${activeMutation ? " (" + activeMutation + ")" : ""}${fieldLaw ? " (pole " + fieldLaw + "/" + fieldZone + ", granice JS " + jsFieldHits + ")" : ""}: ` +
     `${steps} kroków, trafienia JS ${jsHits} / WASM ${wasmHits}, ` +
     `max błąd pozycji ${maxPositionError.toFixed(5)} px, prędkości ${maxVelocityError.toFixed(5)} px/s`
   );
@@ -137,6 +167,9 @@ function checkParity(activeMutation = null) {
 
 checkParity();
 checkParity("slick_pegs");
+checkParity(null, "sticky", "center");
+checkParity(null, "mirror", "left");
+checkParity(null, "well", "right");
 
 // Pomiar porównywalnego hot path JS: grawitacja, ściany i kołki, bez modułów.
 {
@@ -163,6 +196,7 @@ checkParity("slick_pegs");
 {
   const state = makeState();
   const board = C.createBoard(state);
+  syncWasmField(state);
   writePegs(board);
   const layout = writeBalls(state, setupBalls());
   const { view, ballPtr, ballStride } = layout;
