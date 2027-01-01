@@ -25,6 +25,16 @@ const finite = () => {
 };
 
 function spend() {
+  // P1/P2: bot wybiera pole, głęboki slot i wydaje łańcuch/Głębię jak gracz.
+  if (s.contractsDone >= 2 && !C.fieldConfig(s)) {
+    if (C.chooseFieldLaw(s, "well", "center").ok) mark("pole lokalne: well/center");
+  }
+  if (C.recursionUnlocked(s) && !s.layers.recursion.slotChosen) {
+    if (C.chooseDeepSlot(s, 2).ok) mark("rekurencja lite: głęboki slot 3");
+  }
+  if (s.layers.chain.value >= 4 && !s.activeContract) C.spendChain(s, "shield");
+  if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
+  else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
   while (changed && guard++ < 60) {
     changed = false;
@@ -108,7 +118,29 @@ function dropOne(automated) {
   const flight = Math.max(2.4, steps / 120);
   activeSec += flight; C.tick(s, flight);
   const coins = C.payoutForBall(s, ball);
-  const result = C.settleBall(s, { coins, slotIndex: ball.slotIndex, events: ball.events, material, heatAtSettle: s.heat, overheated: !!ball.overheated, contractId: ball.contractId, countsForContract: ball.countsForContract !== false });
+  let result = C.settleBall(s, { coins, slotIndex: ball.slotIndex, events: ball.events, material, heatAtSettle: s.heat, overheated: !!ball.overheated, contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
+    automated: !!automated, fieldCrossings: ball.fieldCrossings || 0 });
+  if (result.recursionPending) {
+    mark("rekurencja: pierwsze wejście w głęboki slot");
+    const pending = s.layers.recursion.pending;
+    const cash = s.heat > 78 || pending.heldCoins > 28 + s.stage * 6 || rng() < 0.22 ||
+      (contract && (contract.type === "precision" || contract.type === "sequence"));
+    if (cash) {
+      result = C.cashOutRecursion(s);
+    } else if (C.beginRecursionDive(s).ok) {
+      const inner = C.createInnerBall(s, { aimX: pending.slotIndex >= 3 ? 315 : 105, power: 0.32, rng });
+      const innerBoard = C.createBoard(s, C.tableBlueprint(s, 1));
+      let innerSteps = 0;
+      while (inner && !inner.settled && innerSteps++ < 3000) C.stepBall(s, innerBoard, inner, 1 / 120, runtime);
+      activeSec += Math.max(1.2, innerSteps / 120);
+      const innerResult = C.settleInnerBall(s, inner);
+      if (!innerResult.ok) throw new Error("Bot: mini-stół nie rozliczył kulki");
+      result = s.layers.recursion.pending.heldCoins <= 22 + s.stage * 5 && s.heat < 82
+        ? C.resolveRecursionLevel2(s, rng)
+        : C.cashOutRecursion(s);
+    }
+    if (s.layers.recursion.pending) throw new Error("Bot: pending rekurencji nie rozliczony");
+  }
   if (result.contractResult && result.contractResult.stageAdvanced) board = C.createBoard(s);
   return true;
 }
@@ -136,6 +168,8 @@ while (activeSec < maxActive) {
   if (C.layerUnlocked(s, "duty")) mark("dyżur offline");
   if (C.layerUnlocked(s, "build")) mark("build");
   if (C.layerUnlocked(s, "research")) mark("badania");
+  if (C.layerUnlocked(s, "fields")) mark("pola lokalne + łańcuch");
+  if (C.layerUnlocked(s, "recursion")) mark("rekurencja lite odblokowana");
   if (s.bossesDone >= 1) mark("boss etapu 1");
   if (s.stage >= 2) mark("etap 2");
   if (s.stage >= 5) mark("etap 5");
@@ -221,6 +255,10 @@ console.log("=== Pełna progresja bota (seed " + seed + ") ===");
 for (const [name, m] of Object.entries(milestones)) console.log(name.padEnd(42), m.t, "(aktywny " + m.active + ", offline " + m.offline + ")");
 console.log(JSON.stringify({
   czasGry: fmtT(now()), aktywny: fmtT(activeSec), offline: fmtT(offlineSec),
+  ENDGAME_czas: { razem: fmtT(now()), aktywny: fmtT(activeSec), offline: fmtT(offlineSec),
+    aktywnyProcent: Math.round(activeSec / Math.max(1, now()) * 1000) / 10 + "%",
+    offlineProcent: Math.round(offlineSec / Math.max(1, now()) * 1000) / 10 + "%" },
+  rekurencja: { ...s.layers.recursion, pending: undefined, archived: undefined },
   udzialAktywnejGryCzas: Math.round(activeSec / Math.max(1, now()) * 1000) / 10 + "%",
   monetyOffline: offlineCoins, czesciOffline: offlineParts,
   udzialOfflineWMonetachLifetime: Math.round(offlineCoins / Math.max(1, s.lifetimeCoins) * 1000) / 10 + "%",

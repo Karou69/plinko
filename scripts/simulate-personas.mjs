@@ -188,3 +188,230 @@ assert.ok(Math.abs(ablationDelta) >= 0.05 || decisionsOn > decisionsOff + 2,
 assert.ok(Object.values(personaBest).every((r) => r.interventions > 0.2),
   "każda persona sensownie wydaje łańcuch na interwencje");
 console.log("PERSONY P1 OK — werdykt wstępny: KEEP (do potwierdzenia feelu na telefonie Kamila)");
+
+// ---------- Persony P2: rekurencja lite ----------
+console.log("\nPersony P2 rekurencja lite (24 seedy × 160 ręcznych kulek, głęboki slot + mini-stół fizyczny + poziom 2):");
+const P2_PERSONAS = {
+  fast:      { label: "szybka", deepSlot: 3, dive: (p, s, rand) => p.heldCoins >= 25 || rand() < 0.35,
+               level2: (p, s, rand) => rand() < 0.72 },
+  safe:      { label: "bezpieczna", deepSlot: 2, dive: (p, s) => p.heldCoins <= 12 && s.heat < 62,
+               level2: () => false },
+  economic:  { label: "ekonomiczna", deepSlot: 3, dive: (p, s) => p.heldCoins <= 34 && s.heat < 78,
+               level2: (p, s) => p.heldCoins <= 26 && s.heat < 82 },
+  experiment:{ label: "eksperymentalna", deepSlot: 2, dive: (p, s, rand) => rand() < 0.72,
+               level2: (p, s, rand) => rand() < 0.55 },
+  optimal:   { label: "optymalna", deepSlot: 3,
+               dive: (p, s) => {
+                 const f = C.sampleDistribution(s, { depth: 1, blueprint: C.tableBlueprint(s, 1),
+                   samples: 48, seed: 9000 + p.heldCoins, aimX: p.slotIndex >= 3 ? 315 : 105 });
+                 const diveValue = p.heldCoins * f.meanMult + 3 - 6 - (s.heat > 72 ? 10 : 0);
+                 const cashValue = p.heldCoins + 11 + (s.heat > 68 ? 7 : 0);
+                 return diveValue > cashValue;
+               },
+               level2: (p, s) => {
+                 const d = C.recursionLevel2Distribution(s, C.tableBlueprint(s, 2));
+                 return p.heldCoins * d.ev + 2 > p.heldCoins + 8 || p.heldCoins < 16;
+               } }
+};
+
+function runRecursionPersona(personaId, seed, balls = 160) {
+  const persona = P2_PERSONAS[personaId];
+  const base = PERSONAS[personaId];
+  const rand = rng(seed);
+  const s = C.defaultState(0);
+  s.contractsDone = 2;
+  s.mutationOffers = [];
+  s.prestiges = 1;
+  s.coins = 5000;
+  s.balls = 9999;
+  s.materials = { heavy: 999, light: 999, copper: 999 };
+  s.heat = personaId === "safe" ? 42 : 55;
+  const lawByPersona = { fast: ["mirror", "right"], safe: ["sticky", "center"],
+    economic: ["well", "center"], experiment: ["mirror", "left"], optimal: ["sticky", "center"] };
+  assert.equal(C.chooseFieldLaw(s, lawByPersona[personaId][0], lawByPersona[personaId][1]).ok, true);
+  assert.equal(C.chooseDeepSlot(s, persona.deepSlot).ok, true);
+  const board = C.createBoard(s);
+  let coins = 0, decisions = 0, entries = 0, cashes = 0, dives = 0, deepDives = 0;
+  let failures = 0, recoveries = 0, nextChanged = 0, returns = 0;
+  let entryAimBucket = null, awaitingNextAim = false, failedLast = false;
+  const payouts = [];
+  const aimBucket = (x) => x < 150 ? "left" : x > 270 ? "right" : "center";
+
+  for (let i = 0; i < balls; i++) {
+    const rec = s.layers.recursion;
+    if (rec.depth >= 3 && s.heat > 78 && C.spendDepth(s, "stabilize").ok) decisions++;
+    else if (rec.depth >= 7 && !rec.echo && C.spendDepth(s, "echo").ok) decisions++;
+
+    let aim = base.aim[0] + rand() * (base.aim[1] - base.aim[0]);
+    if (rec.seal > 0) {
+      aim = persona.deepSlot >= 3 ? 90 + rand() * 90 : 240 + rand() * 90;
+      decisions++;
+    } else if (rec.echo > 0) {
+      aim = (persona.deepSlot + 0.5) * 60 + (rand() * 2 - 1) * 18;
+      decisions++;
+    } else if (rec.awaitingRecovery) {
+      aim = 185 + rand() * 50;
+      decisions++;
+    } else if (s.layers.chain.condition === "boundary") {
+      const z = C.FIELD_ZONES[s.layers.fields.zone];
+      aim = (z.x0 + z.x1) / 2 + (rand() * 2 - 1) * 45;
+      decisions++;
+    }
+    if (awaitingNextAim) {
+      if (aimBucket(aim) !== entryAimBucket || rec.seal > 0 || rec.echo > 0 || rec.awaitingRecovery) nextChanged++;
+      awaitingNextAim = false;
+    }
+    const power = base.power[0] + rand() * (base.power[1] - base.power[0]);
+    const ball = C.createBall(s, { x: aim, material: base.material, power, rng: rand });
+    const runtime = { bubbles: {} };
+    for (let step = 0; step < 900 && !ball.settled; step++) C.stepBall(s, board, ball, 1 / 60, runtime);
+    assert.ok(ball.settled, `P2 kulka musi się rozliczyć ${personaId} seed=${seed}`);
+    const payout = C.payoutForBall(s, ball);
+    let result = C.settleBall(s, { coins: payout, slotIndex: ball.slotIndex, events: ball.events,
+      material: ball.material, heatAtSettle: s.heat, automated: false,
+      fieldCrossings: ball.fieldCrossings || 0, countsForContract: true, contractId: null });
+
+    if (result.recursionPending) {
+      entries++;
+      entryAimBucket = aimBucket(aim);
+      const pending = s.layers.recursion.pending;
+      decisions++;
+      if (!persona.dive(pending, s, rand)) {
+        result = C.cashOutRecursion(s);
+        cashes++;
+      } else {
+        dives++;
+        assert.equal(C.beginRecursionDive(s).ok, true);
+        const innerAim = pending.slotIndex >= 3 ? 315 : 105;
+        decisions++;
+        const inner = C.createInnerBall(s, { aimX: innerAim, power: 0.32, rng: rand });
+        const innerBoard = C.createBoard(s, C.tableBlueprint(s, 1));
+        for (let step = 0; step < 900 && !inner.settled; step++) C.stepBall(s, innerBoard, inner, 1 / 60, runtime);
+        assert.ok(inner.settled, `P2 mini-kulka musi się rozliczyć ${personaId} seed=${seed}`);
+        const innerResult = C.settleInnerBall(s, inner);
+        assert.equal(innerResult.ok, true);
+        decisions++;
+        if (persona.level2(s.layers.recursion.pending, s, rand)) {
+          deepDives++;
+          result = C.resolveRecursionLevel2(s, rand);
+        } else {
+          result = C.cashOutRecursion(s);
+        }
+      }
+      returns++;
+      awaitingNextAim = true;
+      const mult = result.recursion && result.recursion.mult;
+      if (mult != null && mult < 0.7) { failures++; failedLast = true; }
+      else if (failedLast && mult != null && mult >= 1) { recoveries++; failedLast = false; }
+    }
+    coins += result.coins || 0;
+    payouts.push(result.coins || 0);
+    s.heat = Math.max(0, Math.min(90, s.heat + (55 - s.heat) * 0.08 + (rand() * 2 - 1) * 5));
+    assert.ok(Number.isFinite(s.coins) && Number.isFinite(result.coins || 0));
+    assert.equal(s.layers.recursion.pending, null);
+  }
+  const mean = coins / balls;
+  const variance = payouts.reduce((acc, v) => acc + (v - mean) ** 2, 0) / balls;
+  return { persona: personaId, coinsPerBall: mean, decisions, entries, cashes, dives, deepDives,
+    failures, recoveries, nextChanged, returns, depthEnd: s.layers.recursion.depth,
+    bestMult: s.layers.recursion.bestMult, stdDev: Math.sqrt(variance) };
+}
+
+const p2Totals = { entries: 0, cashes: 0, dives: 0, deepDives: 0, nextChanged: 0, returns: 0,
+  failures: 0, recoveries: 0, decisions: 0 };
+const p2Best = {};
+for (const personaId of Object.keys(P2_PERSONAS)) {
+  const runs = [];
+  for (let seed = 1; seed <= SEEDS; seed++) runs.push(runRecursionPersona(personaId, seed * 15485863 + personaId.length * 977));
+  const avg = (key) => runs.reduce((a, r) => a + r[key], 0) / runs.length;
+  const sum = (key) => runs.reduce((a, r) => a + r[key], 0);
+  const r = { coinsPerBall: avg("coinsPerBall"), decisions: avg("decisions"), entries: avg("entries"),
+    cashes: avg("cashes"), dives: avg("dives"), deepDives: avg("deepDives"),
+    failures: avg("failures"), recoveries: avg("recoveries"), nextChanged: avg("nextChanged"),
+    returns: avg("returns"), depthEnd: avg("depthEnd"), bestMult: avg("bestMult"), stdDev: avg("stdDev") };
+  p2Best[personaId] = r;
+  for (const key of Object.keys(p2Totals)) p2Totals[key] += sum(key);
+  console.log(
+    `${P2_PERSONAS[personaId].label.padEnd(17)} monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje ${r.decisions.toFixed(1)}, ` +
+    `wejścia ${r.entries.toFixed(1)}, wypłaty ${r.cashes.toFixed(1)}, nurkowania ${r.dives.toFixed(1)}, poziom2 ${r.deepDives.toFixed(1)}, ` +
+    `zmiana następnego celu ${(r.returns ? r.nextChanged / r.returns * 100 : 0).toFixed(0)}%, porażki ${r.failures.toFixed(1)}, ` +
+    `powroty ${r.recoveries.toFixed(1)}, Głębia na końcu ${r.depthEnd.toFixed(1)}, najlepszy ×${r.bestMult.toFixed(2)}, σ ${r.stdDev.toFixed(1)}`
+  );
+}
+const p2CashShare = p2Totals.entries ? p2Totals.cashes / p2Totals.entries : 0;
+const p2DiveShare = p2Totals.entries ? p2Totals.dives / p2Totals.entries : 0;
+const p2NextShare = p2Totals.returns ? p2Totals.nextChanged / p2Totals.returns : 0;
+console.log(`P2 łącznie: wejścia ${p2Totals.entries}, wypłaty ${(p2CashShare * 100).toFixed(1)}%, ` +
+  `nurkowania ${(p2DiveShare * 100).toFixed(1)}%, poziom2 ${p2Totals.deepDives}, ` +
+  `powrót zmienia następną decyzję ${(p2NextShare * 100).toFixed(1)}%, decyzje ${p2Totals.decisions}`);
+assert.ok(p2Totals.entries >= 500, "P2 musi mieć dość wejść do oceny");
+assert.ok(p2CashShare >= 0.2, "wypłata co najmniej 20% wejść P2");
+assert.ok(p2DiveShare >= 0.2, "nurkowanie co najmniej 20% wejść P2");
+assert.ok(p2NextShare >= 0.35, "powrót z głębi zmienia następną decyzję");
+assert.ok(Object.values(p2Best).every((r) => r.entries > 3), "każda persona wchodzi do rekurencji");
+console.log("PERSONY P2 OK — werdykt wstępny: KEEP rekurencji lite (feel nadal do testu na telefonie)");
+
+// Forced-strategy P2: czy jedna decyzja zawsze wygrywa dochodowo?
+function runForcedRecursion(strategy, law, zone, seed, balls = 160) {
+  const rand = rng(seed);
+  const s = C.defaultState(0);
+  s.contractsDone = 2; s.mutationOffers = []; s.prestiges = 1;
+  s.coins = 5000; s.balls = 9999; s.heat = 55;
+  assert.equal(C.chooseFieldLaw(s, law, zone).ok, true);
+  assert.equal(C.chooseDeepSlot(s, 3).ok, true);
+  const board = C.createBoard(s);
+  let coins = 0, entries = 0;
+  for (let i = 0; i < balls; i++) {
+    const rec = s.layers.recursion;
+    if (rec.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
+    else if (rec.depth >= 7 && !rec.echo) C.spendDepth(s, "echo");
+    let aim = 170 + rand() * 80;
+    if (rec.seal > 0) aim = 90 + rand() * 90;
+    else if (rec.echo > 0) aim = 210 + (rand() * 2 - 1) * 18;
+    else if (rec.awaitingRecovery) aim = 185 + rand() * 50;
+    else if (s.layers.chain.condition === "boundary") {
+      const z = C.FIELD_ZONES[s.layers.fields.zone];
+      aim = (z.x0 + z.x1) / 2 + (rand() * 2 - 1) * 45;
+    }
+    const ball = C.createBall(s, { x: aim, material: "standard", power: 0.3 + rand() * 0.3, rng: rand });
+    const runtime = { bubbles: {} };
+    for (let step = 0; step < 900 && !ball.settled; step++) C.stepBall(s, board, ball, 1 / 60, runtime);
+    let result = C.settleBall(s, { coins: C.payoutForBall(s, ball), slotIndex: ball.slotIndex,
+      events: ball.events, material: "standard", heatAtSettle: s.heat, automated: false,
+      fieldCrossings: ball.fieldCrossings || 0, countsForContract: true, contractId: null });
+    if (result.recursionPending) {
+      entries++;
+      if (strategy === "cash") result = C.cashOutRecursion(s);
+      else {
+        assert.equal(C.beginRecursionDive(s).ok, true);
+        const inner = C.createInnerBall(s, { aimX: 315, power: 0.32, rng: rand });
+        const innerBoard = C.createBoard(s, C.tableBlueprint(s, 1));
+        for (let step = 0; step < 900 && !inner.settled; step++) C.stepBall(s, innerBoard, inner, 1 / 60, runtime);
+        assert.equal(C.settleInnerBall(s, inner).ok, true);
+        result = strategy === "dive2" ? C.resolveRecursionLevel2(s, rand) : C.cashOutRecursion(s);
+      }
+    }
+    coins += result.coins || 0;
+    s.heat = Math.max(0, Math.min(90, s.heat + (55 - s.heat) * 0.08 + (rand() * 2 - 1) * 5));
+  }
+  return { coinsPerBall: coins / balls, entries, depthEnd: s.layers.recursion.depth };
+}
+console.log("Forced-strategy P2 (24 seedy × 160 kulek, ciepło wraca do 55%):");
+for (const [law, zone] of [["sticky", "center"], ["mirror", "right"], ["well", "center"]]) {
+  const forced = {};
+  for (const strategy of ["cash", "dive1", "dive2"]) {
+    let coins = 0, entries = 0, depth = 0;
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const r = runForcedRecursion(strategy, law, zone, seed * 15485863 + 32 * 977);
+      coins += r.coinsPerBall; entries += r.entries; depth += r.depthEnd;
+    }
+    forced[strategy] = { coinsPerBall: coins / SEEDS, entries: entries / SEEDS, depthEnd: depth / SEEDS };
+  }
+  const premium = (forced.dive2.coinsPerBall - forced.cash.coinsPerBall) / forced.cash.coinsPerBall;
+  console.log(`${law}/${zone}: cash ${forced.cash.coinsPerBall.toFixed(2)}, dive1 ${forced.dive1.coinsPerBall.toFixed(2)}, ` +
+    `dive2 ${forced.dive2.coinsPerBall.toFixed(2)} monet/kulkę; premia dive2 ${(premium * 100).toFixed(1)}%, ` +
+    `Głębia cash/dive2 ${forced.cash.depthEnd.toFixed(1)}/${forced.dive2.depthEnd.toFixed(1)}`);
+  assert.ok(premium <= 0.25, "zawsze nurkować nie może dawać ponad 25% premii dochodowej");
+  assert.ok(forced.cash.depthEnd > forced.dive2.depthEnd, "wypłata ma dawać więcej Głębi niż nurkowanie");
+}
+console.log("FORCED-STRATEGY P2 OK");

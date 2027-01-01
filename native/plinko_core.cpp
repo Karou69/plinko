@@ -87,9 +87,9 @@ __attribute__((visibility("default"))) int plinko_step(float dt, float gravity,
       b.field_cooldown -= dt;
       if (b.field_cooldown < 0) b.field_cooldown = 0;
       if (inside && !b.field_inside && b.field_cooldown <= 0) {
-        b.field_cooldown = 0.75f;
+        b.field_cooldown = 1.1f;
         b.field_hits += 1;
-        if (g_field_type == 2) b.vx = -b.vx * 0.82f + g_field_direction * 18.0f;
+        if (g_field_type == 2) b.vx = -b.vx * 0.62f + g_field_direction * 8.0f;
       }
       if (inside) {
         b.field_time += dt;
@@ -104,7 +104,7 @@ __attribute__((visibility("default"))) int plinko_step(float dt, float gravity,
           b.vx += (center_x - b.x) * 4.0f * g_field_direction * dt;
           b.vy += (353.0f - b.y) * 0.35f * g_field_direction * dt;
         } else if (g_field_type == 2) {
-          b.vx += g_field_direction * 55.0f * dt;
+          b.vx += g_field_direction * 30.0f * dt;
         }
       }
       b.field_inside = inside ? 1 : 0;

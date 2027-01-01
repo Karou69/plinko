@@ -79,6 +79,9 @@
   try { muted = localStorage.getItem("plinko_rebuild_muted") === "1"; } catch (_) {}
   let saveTimer = 0;
   let toastTimer = 0;
+  let fieldPreview = null;
+  let _histSig = "", _histBefore = null, _histAfter = null;
+  let innerBall = null, innerBoard = null, innerAimX = 315, recursionZoomAt = 0;
 
   function save(force) {
     const now = Date.now();
@@ -339,6 +342,26 @@
     }
   }
 
+  function handleRecursionFinal(result) {
+    if (!result || result.ok === false) { toast(result && result.reason ? result.reason : "Nie da się rozliczyć głębi."); return false; }
+    const rec = result.recursion || {};
+    floats.push({ x: 210, y: 600, text: "+" + result.coins, life: 1.2, color: "#f5b841" });
+    burst(210, 596, "#f5b841", 18);
+    beep(rec.mult >= 1.15 ? 990 : 420, 0.12, 0.045);
+    toast(rec.message || ("Powrót z głębi: +" + result.coins + " monet."), 5200);
+    for (const msg of result.messages || []) {
+      if (!rec.message || !msg.includes(rec.message)) toast(msg);
+    }
+    if (result.contractResult) {
+      toast(result.contractResult.message, 5200);
+      if (result.contractResult.success) beep(990, 0.18, 0.05);
+      rebuildBoard();
+    }
+    innerBall = null;
+    save(true);
+    refreshUI();
+    return true;
+  }
   function settleBall(ball) {
     const coins = C.payoutForBall(state, ball);
     const result = C.settleBall(state, {
@@ -348,6 +371,19 @@
       automated: !!ball.automated, fieldCrossings: ball.fieldCrossings || 0
     });
     const slotX = (ball.slotIndex + 0.5) * (C.BOARD.width / 7);
+    if (result.recursionPending) {
+      floats.push({ x: slotX, y: 600, text: "▼ GŁĘBIA?", life: 1.3, color: "#f5b841" });
+      burst(slotX, 596, "#f5b841", 24);
+      beep(740, 0.14, 0.045);
+      toast(result.recursion.message, 5200);
+      if (result.pending && result.pending.phase === "innerReady") {
+        innerBoard = C.createBoard(state, C.tableBlueprint(state, 1));
+        recursionZoomAt = performance.now();
+      }
+      save(true);
+      refreshUI();
+      return;
+    }
     floats.push({ x: slotX, y: 600, text: "+" + result.coins, life: 1.1, color: ball.slotIndex === 3 ? "#f5b841" : "#e2e8f0" });
     if (floats.length > 18) floats.shift();
     burst(slotX, 596, ball.slotIndex === 3 ? "#f5b841" : "#38bdf8", ball.slotIndex === 3 ? 22 : 9);
@@ -363,6 +399,22 @@
   }
 
   function stepPhysics(dt) {
+    if (innerBall && !innerBall.settled) {
+      if (!innerBoard) innerBoard = C.createBoard(state, C.tableBlueprint(state, 1));
+      const events = C.stepBall(state, innerBoard, innerBall, dt, runtime);
+      for (const ev of events) if (ev === "field_boundary") beep(740, 0.05, 0.02);
+      if (innerBall.settled) {
+        const settledInner = innerBall;
+        innerBall = null;
+        const result = C.settleInnerBall(state, settledInner);
+        if (result.autoDeep) handleRecursionFinal(result);
+        else if (result.ok) {
+          toast(`Mini-stół: ${result.slot.glyph} ${result.slot.name} ×${result.slot.mult}. Wstrzymano ${result.heldCoins} monet: wypłać albo poziom 2.`, 5200);
+          beep(result.slot.mult >= 1.15 ? 920 : 460, 0.11, 0.04);
+          save(true); refreshUI();
+        } else toast(result.reason || "Mini-stół nie rozliczył kulki.");
+      }
+    }
     if (nativeCore.ready) nativeStep(dt);
     const spawned = [];
     for (const ball of balls) {
@@ -395,6 +447,77 @@
   }
 
   // ---------- Render planszy ----------
+  function drawInnerBoard() {
+    const bp = C.tableBlueprint(state, 1);
+    if (!innerBoard) innerBoard = C.createBoard(state, bp);
+    const zoom = Math.min(1, Math.max(0, (performance.now() - recursionZoomAt) / 450));
+    const inset = (1 - zoom) * 70;
+    ctx.strokeStyle = palette.accent;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 5]);
+    ctx.strokeRect(10 + inset, 86 + inset * 0.4, 400 - inset * 2, 548 - inset * 0.8);
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+    ctx.fillStyle = palette.accent;
+    ctx.font = "bold 17px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("▼ WNĘTRZE GŁĘBOKIEGO SLOTU", 210, 58);
+    ctx.fillStyle = palette.slotMuted;
+    ctx.font = "12px system-ui";
+    const pending = C.recursionConfig(state).pending;
+    ctx.fillText(pending ? pending.heldCoins + " monet w grze · cel: " +
+      (innerAimX < 150 ? "lewa" : innerAimX > 270 ? "prawa" : "środek") : "", 210, 78);
+    // Pole z blueprintu w odwróconej strefie.
+    if (bp.field) {
+      const zoneId = bp.field.zone === "left" ? "right" : bp.field.zone === "right" ? "left" : "center";
+      const z = C.FIELD_ZONES[zoneId];
+      const law = C.FIELD_LAWS[bp.field.law];
+      ctx.strokeStyle = palette.accent;
+      ctx.setLineDash(bp.field.law === "mirror" ? [8, 5] : bp.field.law === "well" ? [2, 4] : []);
+      ctx.strokeRect(z.x0 + 1, z.y0, z.x1 - z.x0 - 2, z.y1 - z.y0);
+      ctx.setLineDash([]);
+      ctx.fillStyle = palette.accent;
+      ctx.font = "bold 11px system-ui";
+      ctx.fillText(law.glyph + " " + law.name.toUpperCase() + " " + (bp.field.direction > 0 ? "←" : "→"),
+        (z.x0 + z.x1) / 2, z.y0 + 13);
+    }
+    ctx.fillStyle = palette.peg;
+    for (const peg of innerBoard.pegs) {
+      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
+    }
+    // Emitter mini-stołu.
+    ctx.strokeStyle = palette.aim;
+    ctx.setLineDash([4, 7]);
+    ctx.beginPath(); ctx.moveTo(innerAimX, 92); ctx.lineTo(innerAimX, 150); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = palette.emitter;
+    ctx.strokeStyle = palette.emitterLine;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(innerAimX - 22, 92, 44, 22, 8); else ctx.rect(innerAimX - 22, 92, 44, 22);
+    ctx.fill(); ctx.stroke();
+    const slotW = 420 / 5;
+    bp.innerSlots.forEach((slot, i) => {
+      ctx.fillStyle = slot.id === "heart" || slot.id === "echo" ? palette.slotCenter
+        : slot.id === "void" ? palette.slotEdge : palette.slot;
+      ctx.fillRect(i * slotW + 2, 586, slotW - 4, 48);
+      ctx.strokeStyle = slot.mult >= 1.15 ? palette.accent : palette.slotLine;
+      ctx.strokeRect(i * slotW + 2, 586, slotW - 4, 48);
+      ctx.fillStyle = slot.mult >= 1.15 ? palette.accent : palette.slotText;
+      ctx.font = "bold 12px system-ui"; ctx.textAlign = "center";
+      ctx.fillText(slot.glyph + " ×" + slot.mult, i * slotW + slotW / 2, 603);
+      ctx.font = "10px system-ui"; ctx.fillStyle = palette.slotMuted;
+      ctx.fillText(slot.name.toUpperCase(), i * slotW + slotW / 2, 621);
+    });
+    if (innerBall) {
+      const mat = C.MATERIALS[innerBall.material];
+      ctx.fillStyle = mat.color;
+      ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
+      ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = palette.accent; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r + 3, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  }
   function draw() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const cssW = canvas.clientWidth || 420;
@@ -406,6 +529,21 @@
     ctx.setTransform(canvas.width / 420, 0, 0, canvas.height / 640, 0, 0);
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, 0, 420, 640);
+    const recursionCfg = C.recursionConfig(state);
+    const innerMode = recursionCfg.enabled && recursionCfg.pending &&
+      (recursionCfg.pending.phase === "innerReady" ||
+       recursionCfg.pending.phase === "innerFlying" ||
+       recursionCfg.pending.phase === "choice2" || !!innerBall);
+    if (innerMode) {
+      drawInnerBoard();
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 3, 3);
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
 
     // Emitter i celownik
     ctx.strokeStyle = palette.aim;
@@ -495,7 +633,22 @@
       ctx.font = "bold 13px system-ui"; ctx.textAlign = "center";
       ctx.fillText("×" + C.BOARD.slotMultipliers[i], i * slotW + slotW / 2, 606);
       ctx.font = "10px system-ui"; ctx.fillStyle = palette.slotMuted;
-      ctx.fillText(center ? "ŚRODEK" : i === 0 || i === 6 ? "krawędź" : "", i * slotW + slotW / 2, 622);
+      const isDeep = recursionCfg.enabled && recursionCfg.unlocked && recursionCfg.slotChosen && recursionCfg.deepSlot === i;
+      const isPulse = !recursionCfg.unlocked && unlocked("fields") && i === 3;
+      if (isDeep || isPulse) {
+        const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 280);
+        ctx.globalAlpha = isPulse ? pulse : 1;
+        ctx.strokeStyle = palette.accent;
+        ctx.lineWidth = 2;
+        ctx.setLineDash(isPulse ? [5, 4] : []);
+        ctx.strokeRect(i * slotW + 4, 588, slotW - 8, 44);
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillText(isDeep ? (recursionCfg.seal ? "PIECZĘĆ " + recursionCfg.seal : "▼ GŁĘBIA")
+        : isPulse ? "▼ ?" : center ? "ŚRODEK" : i === 0 || i === 6 ? "krawędź" : "",
+        i * slotW + slotW / 2, 622);
     }
 
     // Kulki
@@ -578,9 +731,11 @@
       : "Gorący reaktor płaci więcej, ale rozrzuca kulki. 100% = przegrzanie.";
     $("soundBtn").textContent = muted ? "—" : "♪";
     const dropBtn = $("dropBtn");
-    dropBtn.disabled = state.balls <= 0 || state.overheatLock > 0;
+    dropBtn.disabled = state.balls <= 0 || state.overheatLock > 0 ||
+      !!C.ensureLayers(state).recursion.pending || !!innerBall;
     $("powerLabel").textContent = charging ? "moc " + Math.round(power * 100) + "% — puść!" :
       state.overheatLock > 0 ? "blokada " + state.overheatLock.toFixed(1) + " s" :
+      C.ensureLayers(state).recursion.pending ? "decyzja głębi" :
       dropCooldown > 0 ? "podajnik…" : "moc 0%";
     renderMaterials();
     renderContractBanner();
@@ -628,6 +783,11 @@
 
   function chainHtml() {
     if (!unlocked("fields")) return "";
+    if (!C.ensureLayers(state).chain.enabled) {
+      return `<div class="chain-bar"><div class="chain-head"><strong>⛓ Łańcuch wyłączony</strong>
+        <span>archiwum wraca po włączeniu</span></div>
+        <p>Warstwa łańcucha jest wyłączona w prototypie. Serie i pola działają bez interwencji.</p></div>`;
+    }
     const layers = C.ensureLayers(state);
     const chain = layers.chain;
     const condition = C.CHAIN_CONDITIONS[chain.condition];
@@ -648,30 +808,194 @@
         <button type="button" data-action="chain-condition" ${chain.value >= 3 ? "" : "disabled"}>⇄ Warunek · 3</button>
       </div></div>`;
   }
+  function layerToggleHtml() {
+    const layers = C.ensureLayers(state);
+    const rows = [
+      ["fields", "Pola lokalne", layers.fields.enabled,
+        "Wyłączenie: Odłamki Prawa konwertują się 4:1 na części, przypisanie prawa/strefy trafia do archiwum i wraca po włączeniu bez duplikacji."],
+      ["chain", "Łańcuch Rezonansu", layers.chain.enabled,
+        "Wyłączenie: wartość łańcucha trafia do archiwum i wraca po włączeniu. Serie działają jak baza."],
+      ["recursion", "Rekurencja lite", layers.recursion.enabled,
+        "Wyłączenie: wstrzymana wypłata rozlicza się od razu, Głębia konwertuje się 10:1 na Iskry, reszta Głębi oraz głęboki slot/polityka trafiają do archiwum i wracają po włączeniu bez duplikacji."]
+    ].filter(([id]) => id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived);
+    return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
+      ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
+        <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
+          ${enabled ? "Wyłącz warstwę: " + esc(name) + "…" : "Włącz warstwę: " + esc(name)}</button>`).join("")}
+      </div>`;
+  }
+  function histogramHtml(before, after, beforeLabel, afterLabel) {
+    const maxP = Math.max(0.01, ...before.probabilities, ...after.probabilities);
+    const bars = (dist, label) => `<div class="hist-row" aria-label="${esc(label)}">
+      <span class="hist-label">${esc(label)}</span>
+      <span class="hist-bars">${dist.probabilities.map((p, i) =>
+        `<span class="hist-col"><i style="height:${Math.max(3, Math.round(p / maxP * 42))}px"></i><b>${Math.round(p * 100)}%</b><small>×${C.BOARD.slotMultipliers[i]}</small></span>`).join("")}</span></div>`;
+    return `<div class="histogram">
+      ${bars(before, beforeLabel)}
+      ${bars(after, afterLabel)}
+      <p>Sampler: ${before.samples} widm na kopii stołu, ten sam seed ${before.seed}. Średnia wypłata ${before.meanPayout.toFixed(1)} → ${after.meanPayout.toFixed(1)} monet, środek ${Math.round(before.centerRate * 100)}% → ${Math.round(after.centerRate * 100)}%, krawędzie ${Math.round(before.edgeRate * 100)}% → ${Math.round(after.edgeRate * 100)}%. To prognoza rozkładu, nie gwarancja pojedynczej kulki.</p>
+    </div>`;
+  }
+  function fieldHistogramHtml(active) {
+    const layers = C.ensureLayers(state);
+    if (!layers.fields.enabled) return "";
+    if (!fieldPreview) {
+      fieldPreview = active ? { law: active.law.id, zone: active.zone.id } : { law: "sticky", zone: "center" };
+    }
+    const previewLaw = C.FIELD_LAWS[fieldPreview.law] || C.FIELD_LAWS.sticky;
+    const previewZone = C.FIELD_ZONES[fieldPreview.zone] || C.FIELD_ZONES.center;
+    const sig = JSON.stringify([
+      active ? [active.law.id, active.zone.id, active.direction] : null,
+      previewLaw.id, previewZone.id, Math.round(state.heat), state.stage,
+      state.lastEmitterX, state.lastEmitterPower, state.lastMaterial,
+      state.placedModules, state.activeMutation, state.galaxy
+    ]);
+    if (sig !== _histSig) {
+      _histSig = sig;
+      const common = { samples: 160, seed: 4242, aimX: state.lastEmitterX || 210,
+        power: state.lastEmitterPower == null ? 0.35 : state.lastEmitterPower,
+        material: state.lastMaterial || "standard" };
+      _histBefore = C.sampleDistribution(state, { ...common,
+        field: active ? { law: active.law.id, zone: active.zone.id, direction: active.direction } : null });
+      _histAfter = C.sampleDistribution(state, { ...common,
+        field: { law: previewLaw.id, zone: previewZone.id,
+          direction: active ? active.direction : 1 } });
+    }
+    const isActivePreview = active && active.law.id === previewLaw.id && active.zone.id === previewZone.id;
+    const cost = !active ? 0 : (active.law.id === previewLaw.id ? 0 : 8) +
+      (active.zone.id === previewZone.id ? 0 : 5);
+    return `<div class="card"><h4>Histogram przed / po zmianie prawa</h4>
+      <p>Podgląd: <strong>${esc(previewLaw.glyph + " " + previewLaw.name)}</strong>, strefa <strong>${esc(previewZone.name)}</strong>. Kliknij prawo i strefę poniżej, żeby zmienić podgląd; dopiero przycisk potwierdzenia zmienia fizykę.</p>
+      ${histogramHtml(_histBefore, _histAfter,
+        active ? "teraz" : "bez pola", "podgląd")}
+      <button type="button" class="primary-btn" data-action="field-law" data-id="${previewLaw.id}" data-zone="${previewZone.id}"
+        ${isActivePreview || layers.fields.shards < cost ? "disabled" : ""}>
+        ${isActivePreview ? "✓ To pole jest aktywne" : layers.fields.shards < cost
+          ? `Brakuje Odłamków Prawa: potrzeba ${cost}, masz ${layers.fields.shards}`
+          : `Zastosuj podgląd: ${esc(previewLaw.name)} / ${esc(previewZone.name)}${cost ? " za " + cost + " ◈" : " za darmo"}`}</button></div>`;
+  }
+  function recursionHtml() {
+    const cfg = C.recursionConfig(state);
+    if (!cfg.unlocked) {
+      return `<h3>Rekurencja lite</h3>${lockedCard("recursion", "Wcześniej jeden slot pulsuje jako zapowiedź.")}`;
+    }
+    if (!cfg.enabled) {
+      return `<h3>Rekurencja lite</h3><div class="card"><p>Warstwa jest wyłączona. Głęboki slot płaci normalnie, a archiwum wróci po ponownym włączeniu.</p></div>${layerToggleHtml()}`;
+    }
+    const bp = C.tableBlueprint(state, 1);
+    const slotButtons = C.BOARD.slotMultipliers.map((mult, i) => {
+      const selected = cfg.slotChosen && cfg.deepSlot === i;
+      const cost = cfg.slotChosen && !selected ? 3 : 0;
+      return `<button type="button" class="deep-slot-btn ${selected ? "active" : ""}" data-action="deep-slot" data-id="${i}"
+        ${selected || cfg.depth < cost || !!cfg.pending ? "disabled" : ""}>
+        ${selected ? "▼ " : ""}Slot ${i + 1}<br>×${mult}${cost ? "<br>" + cost + " Głębi" : selected ? "<br>głęboki" : "<br>darmowy"}</button>`;
+    }).join("");
+    const policies = Object.values(C.RECURSION_POLICIES).map((p) =>
+      `<button type="button" class="policy-btn ${cfg.policy.id === p.id ? "active" : ""}" data-action="recursion-policy" data-id="${p.id}"
+        ${cfg.policy.id === p.id ? "disabled" : ""}>${cfg.policy.id === p.id ? "✓ " : ""}${esc(p.name)}</button>`).join("");
+    return `<h3>Rekurencja lite — stół w stole</h3>
+      <div class="card"><p><strong>▼ Głębia: ${cfg.depth}</strong> · głęboki slot: <strong>${cfg.slotChosen ? "slot " + (cfg.deepSlot + 1) + " ×" + C.BOARD.slotMultipliers[cfg.deepSlot] : "nie wybrany"}</strong>
+      ${cfg.seal ? ` · <strong>pieczęć: ${cfg.seal} ręczne kulki</strong>` : ""}${cfg.echo ? " · <strong>echo gotowe +18%</strong>" : ""}<br>
+      Ręczna kulka w głębokim slocie wstrzymuje wypłatę. <strong>Wypłać</strong>: monety +1 Głębia, slot zostaje otwarty, ciepło -3%.
+      <strong>Nurkuj</strong>: fizyczny mini-stół z blueprintu twojego stołu (${bp.field ? esc(C.FIELD_LAWS[bp.field.law].name) + " w odwróconej strefie" : "bez pola"}),
+      potem wypłata albo statystyczny poziom 2. Po nurkowaniu slot jest zapieczętowany na 2 ręczne kulki, więc następny cel musi się zmienić.
+      Automatyka i offline nigdy nie nurkują ani nie farmią Głębi.</p>
+      <p>Mini-stół od lewej: ${bp.innerSlots.map((s) => `${s.glyph} ${esc(s.name)} ×${s.mult}`).join(" · ")}.</p>
+      <p>${esc(cfg.lastOutcome || "")}</p>
+      <div class="meta"><span class="pill">Wejścia ${cfg.entries}</span><span class="pill">Wypłaty ${cfg.cashes}</span>
+      <span class="pill">Nurkowania ${cfg.dives}</span><span class="pill">Poziom 2 ${cfg.deepDives}</span>
+      <span class="pill">Porażki ${cfg.failures}</span><span class="pill">Powroty ${cfg.recoveries}</span></div>
+      <h4>${cfg.slotChosen ? "Przenieś głęboki slot (3 Głębie)" : "Wybierz głęboki slot za darmo"}</h4>
+      <div class="deep-slot-row">${slotButtons}</div>
+      <h4>Polityka decyzji</h4><p>${esc(cfg.policy.desc)}</p>
+      <div class="policy-row">${policies}</div>
+      <h4>Wydaj Głębię</h4>
+      <button type="button" class="ghost-btn" data-action="depth-spend" data-id="echo" ${cfg.depth < 3 || cfg.echo ? "disabled" : ""}>
+        Echo Głębi za 4: następna ręczna kulka +18% wartości</button>
+      <button type="button" class="ghost-btn" data-action="depth-spend" data-id="stabilize" ${cfg.depth < 2 ? "disabled" : ""}>
+        Stabilizacja za 3: -25% ciepła i tarcza łańcucha</button>
+      </div>`;
+  }
+  function recursionBarHtml() {
+    const cfg = C.recursionConfig(state);
+    if (!cfg.unlocked || !cfg.enabled) return "";
+    const p = cfg.pending;
+    if (!p) {
+      if (!cfg.slotChosen) {
+        return `<div class="recursion-bar"><div class="chain-head"><strong>▼ Rekurencja odblokowana</strong><span>Głębia ${cfg.depth}</span></div>
+          <p>Wybierz jeden głęboki slot. Potem ręczna kulka w nim wstrzyma wypłatę: wypłać albo nurkuj.</p>
+          <button type="button" class="recursion-wide" data-action="goal-open" data-tab="table">Wybierz głęboki slot →</button></div>`;
+      }
+      return `<div class="recursion-bar"><div class="chain-head"><strong>▼ Głęboki slot ${cfg.deepSlot + 1}</strong>
+        <span>Głębia ${cfg.depth}${cfg.seal ? " · pieczęć " + cfg.seal : ""}${cfg.echo ? " · echo +18%" : ""}</span></div>
+        <p>${cfg.seal ? "Slot zapieczętowany po nurkowaniu: celuj gdzie indziej przez " + cfg.seal + " ręczne kulki." : "Ręczna kulka w tym slocie: wypłać bezpiecznie albo nurkuj do mini-stołu."}</p></div>`;
+    }
+    if (p.phase === "choice1") {
+      const bp = C.tableBlueprint(state, 1);
+      const forecast = C.sampleDistribution(state, { depth: 1, blueprint: bp, samples: 120, seed: 777, aimX: 315 });
+      return `<div class="recursion-bar decision" aria-label="Decyzja rekurencji">
+        <div class="chain-head"><strong>▼ Wypłać czy nurkuj?</strong><span>${p.heldCoins} monet wstrzymanych</span></div>
+        <p>Wypłata: +${p.heldCoins} monet, +1 Głębia, slot otwarty. Nurkowanie: mini-stół ${bp.innerSlots.map((s) => s.glyph + "×" + s.mult).join(" ")};
+        prognoza samplera dla prawego celu EV ×${forecast.meanMult.toFixed(2)} (${forecast.samples} widm), potem pieczęć slotu na 2 kulki.</p>
+        <div class="recursion-actions">
+          <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}<br><small>+1 Głębia</small></button>
+          <button type="button" data-action="recursion-dive">▼ Nurkuj<br><small>mini-stół fizyczny</small></button>
+        </div></div>`;
+    }
+    if (p.phase === "innerReady" || p.phase === "innerFlying") {
+      return `<div class="recursion-bar decision" aria-label="Mini-stół rekurencji">
+        <div class="chain-head"><strong>▼ Wnętrze slotu</strong><span>${p.heldCoins} monet w grze</span></div>
+        <p>${innerBall ? "Kulka spada w mini-stole…" : "Wybierz stronę mini-stołu i upuść kulkę. Sloty są opisane nazwą i mnożnikiem, nie tylko kolorem."}</p>
+        <div class="recursion-actions three">
+          <button type="button" data-action="recursion-aim" data-id="left" ${innerBall ? "disabled" : ""}>← Lewa</button>
+          <button type="button" data-action="recursion-aim" data-id="center" ${innerBall ? "disabled" : ""}>Środek</button>
+          <button type="button" data-action="recursion-aim" data-id="right" ${innerBall ? "disabled" : ""}>Prawa →</button>
+        </div>
+        <button type="button" class="recursion-wide" data-action="recursion-drop-inner" ${innerBall ? "disabled" : ""}>▼ Upuść w głąb</button></div>`;
+    }
+    if (p.phase === "choice2") {
+      const dist = C.recursionLevel2Distribution(state, C.tableBlueprint(state, 2));
+      return `<div class="recursion-bar decision" aria-label="Decyzja poziomu 2">
+        <div class="chain-head"><strong>▼ Wypłać czy poziom 2?</strong><span>${p.heldCoins} monet po mini-stole</span></div>
+        <p>Poziom 2 jest statystyczny: ${dist.outcomes.map((o) => `${o.glyph} ${esc(o.name)} ×${o.mult} ${Math.round(o.probability * 100)}%`).join(" · ")}.
+        EV ×${dist.ev.toFixed(2)}, mediana ×${dist.medianMult}. Po nurkowaniu slot zapieczętowany na 2 kulki.</p>
+        <div class="recursion-actions">
+          <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}</button>
+          <button type="button" data-action="recursion-level2">▼ Poziom 2<br><small>ryzyko zapaści</small></button>
+        </div></div>`;
+    }
+    return "";
+  }
   function fieldsHtml() {
     if (!unlocked("fields")) return lockedCard("fields") + lockedCard("chain");
     const layers = C.ensureLayers(state);
     const active = C.fieldConfig(state);
     const chain = layers.chain;
     const condition = C.CHAIN_CONDITIONS[chain.condition];
+    if (!layers.fields.enabled) {
+      return `<h3>Pola lokalne i Łańcuch Rezonansu</h3>
+        <div class="card"><p>Warstwa pól jest wyłączona. Stół działa jak baza, a przypisanie prawa czeka w archiwum.</p></div>
+        ${layerToggleHtml()}`;
+    }
     let html = `<h3>Pola lokalne i Łańcuch Rezonansu</h3>
       <div class="card"><p>${active
         ? `Aktywne pole: <strong>${esc(active.law.glyph + " " + active.law.name)}</strong>, strefa <strong>${esc(active.zone.name)}</strong>, kierunek <strong>${active.direction > 0 ? "→ zgodny" : "← odwrotny"}</strong>.`
         : "Nie masz jeszcze pola. Pierwszy wybór prawa i strefy jest darmowy i od razu zmienia fizykę na planszy."}
       <br>◈ Odłamki Prawa: <strong>${layers.fields.shards}</strong> — maks. 1 za ręczną kulkę, która przekroczy granicę pola i się rozliczy. Zmiana prawa kosztuje 8, przesunięcie poza interwencją 5 (łańcuchem: 4).
       <br>⛓ Łańcuch: <strong>${chain.value}/12</strong>. Warunek serii: <strong>${esc(condition.name)}</strong> — ${esc(condition.desc)}
-      Spełnienie daje +1, neutralna kulka nic nie zmienia, złamanie obniża łańcuch o połowę. Automatyka utrzyma maks. 2, offline daje 0. Łańcuch wydajesz na obrót/przesunięcie pola, tarczę albo zmianę warunku — to nie jest obowiązkowy mnożnik za klikanie.</p></div>`;
+      Spełnienie daje +1, neutralna kulka nic nie zmienia, złamanie obniża łańcuch o połowę. Automatyka utrzyma maks. 2, offline daje 0. Łańcuch wydajesz na obrót/przesunięcie pola, tarczę albo zmianę warunku — to nie jest obowiązkowy mnożnik za klikanie.</p></div>` + fieldHistogramHtml(active);
     html += Object.values(C.FIELD_LAWS).map((law) => {
       const isActive = active && active.law.id === law.id;
       return `<div class="card"><h4>${esc(law.glyph + " " + law.name)}${isActive ? " · aktywne" : ""}</h4><p>${esc(law.desc)}</p>
         <div class="field-zone-row">${Object.values(C.FIELD_ZONES).map((zone) => {
           const selected = isActive && active.zone.id === zone.id;
+          const previewed = fieldPreview && fieldPreview.law === law.id && fieldPreview.zone === zone.id;
           const cost = !active ? 0 : (isActive ? 0 : 8) + (active.zone.id === zone.id ? 0 : 5);
-          return `<button type="button" class="field-zone-btn ${selected ? "active" : ""}" data-action="field-law" data-id="${law.id}" data-zone="${zone.id}" ${selected ? "disabled" : ""}>
-            ${selected ? "✓ " : ""}${esc(zone.name)}${cost ? "<br>" + cost + " ◈" : "<br>darmowe"}</button>`;
+          return `<button type="button" class="field-zone-btn ${selected || previewed ? "active" : ""}" data-action="field-preview" data-id="${law.id}" data-zone="${zone.id}">
+            ${selected ? "✓ aktywne · " : previewed ? "◐ podgląd · " : ""}${esc(zone.name)}${cost ? "<br>" + cost + " ◈" : "<br>darmowe"}</button>`;
         }).join("")}</div></div>`;
     }).join("");
-    return html;
+    return html + layerToggleHtml();
   }
   function renderContractBanner() {
     const c = state.activeContract;
@@ -690,12 +1014,12 @@
       el.innerHTML = `<div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
         <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
-        ${progressHtml}${chainHtml()}
+        ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     } else {
       el.innerHTML = `<div class="kicker">${esc(goal.kicker)}</div>
         <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
-        ${progressHtml}${chainHtml()}
+        ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     }
   }
@@ -797,10 +1121,11 @@
 
   function panelTable() {
     if (!unlocked("table")) {
-      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}`;
+      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}`;
     }
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
+      ${recursionHtml()}
       <p class="sub">Wybierz moduł, potem gniazdo na planszy albo poniżej. Przestawianie jest darmowe między kontraktami; podczas bossa stół jest zablokowany. Moduły zużywają się i trzeba je naprawiać.</p>
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
@@ -1068,7 +1393,7 @@
         `Prestiż: +${gain} Iskier`, () => {
           const r = C.doPrestige(state, id);
           if (handleResult(r, r.ok ? `Prestiż! +${r.gain} Iskier. Doktryna: ${r.doctrine.name}.` : null)) {
-            balls = []; activeTab = "prestige"; refreshUI();
+            balls = []; innerBall = null; innerBoard = null; activeTab = "prestige"; refreshUI();
           }
         });
     }
@@ -1082,12 +1407,86 @@
     }
     else if (action === "field-law") {
       const r = C.chooseFieldLaw(state, id, btn.dataset.zone);
+      if (r.ok) { fieldPreview = { law: id, zone: btn.dataset.zone }; _histSig = ""; }
       handleResult(r, r.ok ? `Pole aktywne: ${r.law.name}, strefa ${r.zone.name}. Zobacz kontur na planszy i celuj przez granicę.` : null);
     }
     else if (action === "chain-rotate" || action === "chain-move" || action === "chain-shield" || action === "chain-condition") {
       const intervention = action.slice(6);
       const r = C.spendChain(state, intervention, id);
       handleResult(r, r.ok ? r.detail + ` Zostało łańcucha: ${r.chain}.` : null);
+    }
+    else if (action === "field-preview") {
+      fieldPreview = { law: id, zone: btn.dataset.zone };
+      renderPanel();
+    }
+    else if (action === "layer-toggle") {
+      const layers = C.ensureLayers(state);
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite" };
+      const enabled = layers[id] && layers[id].enabled;
+      const details = {
+        fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
+          Math.floor(layers.fields.shards / 4) + " części</strong> (konwersja 4:1). Przypisanie prawa/strefy trafi do archiwum i wróci po włączeniu bez duplikacji odłamków.</p>",
+        chain: "<p>Wartość łańcucha <strong>" + layers.chain.value + "</strong> trafi do archiwum i wróci po włączeniu. Baza i pola działają dalej.</p>",
+        recursion: "<p>Wstrzymana wypłata rozliczy się od razu. Głębia: <strong>" + layers.recursion.depth +
+          "</strong> → <strong>" + Math.floor(layers.recursion.depth / 10) + " Iskier</strong> (10:1), reszta " +
+          (layers.recursion.depth % 10) + " Głębi oraz głęboki slot/polityka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+      };
+      if (!enabled) {
+        const r = C.setLayerEnabled(state, id, true);
+        if (r.ok) { toast("Warstwa włączona: " + names[id] + ". Archiwum wróciło bez duplikacji."); rebuildBoard(); save(true); refreshUI(); }
+        else toast(r.reason || "Nie da się włączyć warstwy.");
+      } else {
+        askConfirm("Wyłączyć warstwę: " + names[id] + "?",
+          details[id] + "<p>Gra bazowa i wcześniejsze warstwy zostają grywalne. Zapis nie jest kasowany.</p>",
+          "Wyłącz i skonwertuj", () => {
+            const r = C.setLayerEnabled(state, id, false);
+            if (r.ok) {
+              innerBall = null; innerBoard = null;
+              toast("Warstwa wyłączona: " + names[id] + ". Konwersja/archiwum zapisane.");
+              rebuildBoard(); save(true); refreshUI();
+            } else toast(r.reason || "Nie da się wyłączyć warstwy.");
+          });
+      }
+    }
+    else if (action === "deep-slot") {
+      const r = C.chooseDeepSlot(state, Number(id));
+      handleResult(r, r.ok ? "Głęboki slot wybrany: slot " + (r.deepSlot + 1) + ". Ręczna kulka w nim wstrzyma wypłatę." : null);
+    }
+    else if (action === "recursion-policy") {
+      const r = C.setRecursionPolicy(state, id);
+      handleResult(r, r.ok ? "Polityka rekurencji: " + r.policy.name + "." : null);
+    }
+    else if (action === "depth-spend") {
+      const r = C.spendDepth(state, id);
+      handleResult(r, r.ok ? r.detail : null);
+    }
+    else if (action === "recursion-cash") {
+      handleRecursionFinal(C.cashOutRecursion(state));
+    }
+    else if (action === "recursion-dive") {
+      const r = C.beginRecursionDive(state);
+      if (r.ok) {
+        innerBoard = C.createBoard(state, r.blueprint);
+        recursionZoomAt = performance.now();
+        toast("Wnętrze slotu: wybierz stronę mini-stołu i upuść kulkę.", 4200);
+        save(true); refreshUI();
+      } else toast(r.reason || "Nie da się nurkować.");
+    }
+    else if (action === "recursion-aim") {
+      innerAimX = id === "left" ? 105 : id === "right" ? 315 : 210;
+      refreshHUD();
+    }
+    else if (action === "recursion-drop-inner") {
+      if (innerBall) return;
+      innerBall = C.createInnerBall(state, { aimX: innerAimX, power: 0.32, rng: Math.random });
+      if (innerBall) {
+        innerBoard = C.createBoard(state, C.tableBlueprint(state, 1));
+        beep(560, 0.08, 0.035);
+        save(true); refreshUI();
+      } else toast("Mini-stół nie czeka na kulkę.");
+    }
+    else if (action === "recursion-level2") {
+      handleRecursionFinal(C.resolveRecursionLevel2(state));
     }
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
@@ -1200,7 +1599,8 @@
     const keepTheme = state.theme;
     state = C.defaultState(Date.now());
     state.theme = keepTheme;
-    balls = []; rebuildBoard(); save(true); refreshUI();
+    balls = []; innerBall = null; innerBoard = null; fieldPreview = null; _histSig = "";
+    rebuildBoard(); save(true); refreshUI();
     toast("Nowa gra. Pierwszy kontrakt czeka.");
       });
   });
@@ -1305,6 +1705,9 @@
     bannerHtml: () => $("contractBanner").innerHTML,
     field: () => C.fieldConfig(state),
     chain: () => C.ensureLayers(state).chain,
+    recursion: () => C.recursionConfig(state),
+    innerBall: () => innerBall,
+    fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,
     confirmHtml: () => $("confirmBody").innerHTML,
     confirm: (ok) => closeConfirm(!!ok),

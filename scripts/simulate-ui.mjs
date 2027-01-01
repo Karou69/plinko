@@ -175,6 +175,73 @@ check("galaktyka: potwierdzenie przed wyborem", T.confirmOpen() && T.state.galax
 T.confirm(true);
 check("galaktyka: wybrana po potwierdzeniu", T.state.galaxy === "glass");
 
+// --- P1 histogram/flaga + P2 rekurencja lite ---
+T.state.mutationOffers = [];
+T.state.contractsDone = Math.max(T.state.contractsDone, 2);
+if (!T.field()) C.chooseFieldLaw(T.state, "mirror", "right");
+T.state.layers.fields.shards = 20;
+const fieldPanel = T.openPanel("contracts");
+check("histogram przed/po zmiany prawa widoczny z samplerem",
+  /Histogram przed \/ po zmianie prawa/.test(fieldPanel) && /Sampler: 160 widm/.test(fieldPanel) &&
+  /Średnia wypłata/.test(fieldPanel));
+click("field-preview", "well", { zone: "center" });
+check("podgląd pola zmienia histogram bez zmiany fizyki",
+  T.fieldPreview().law === "well" && T.field().law.id === "mirror" && /Studnia/.test(T.panelHtml()));
+click("field-law", "well", { zone: "center" });
+check("zastosowanie podglądu zmienia prawo i kosztuje odłamki",
+  T.field().law.id === "well" && T.state.layers.fields.shards === 7);
+const partsBeforeToggle = T.state.parts;
+T.openPanel("contracts");
+click("layer-toggle", "fields");
+check("flaga warstwy w UI pokazuje konwersję odłamków 4:1 i archiwum",
+  T.confirmOpen() && /4:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie pól w UI konwertuje odłamki i zostawia bazę",
+  !T.state.layers.fields.enabled && T.field() === null &&
+  T.state.parts === partsBeforeToggle + 1 && T.state.layers.fields.shards === 0);
+T.openPanel("contracts");
+click("layer-toggle", "fields");
+check("ponowne włączenie pól przywraca archiwum bez duplikacji",
+  T.state.layers.fields.enabled && T.field().law.id === "well" && T.state.layers.fields.shards === 0);
+
+check("rekurencja odblokowana po pierwszym prestiżu",
+  T.unlocks().find((l) => l.id === "recursion").unlocked);
+const tablePanel = T.openPanel("table");
+check("panel stołu pokazuje rekurencję i wybór głębokiego slotu",
+  /Rekurencja lite/.test(tablePanel) && /Wybierz głęboki slot/.test(tablePanel) && /Polityka decyzji/.test(tablePanel));
+click("deep-slot", "3");
+check("głęboki slot wybrany za darmo", T.recursion().slotChosen && T.recursion().deepSlot === 3);
+const coinsBeforeCash = T.state.coins;
+const pendingCash = C.settleBall(T.state, { coins: 50, slotIndex: 3, events: [], material: "standard",
+  heatAtSettle: 50, automated: false, fieldCrossings: 1, countsForContract: true, contractId: null });
+T.refresh();
+check("głęboki slot wstrzymuje wypłatę i pokazuje decyzję",
+  pendingCash.recursionPending && T.state.coins === coinsBeforeCash && /Wypłać czy nurkuj/.test(T.bannerHtml()));
+click("recursion-cash");
+check("wypłata z głębi daje monety i +1 Głębia, slot otwarty",
+  T.state.coins === coinsBeforeCash + 50 && T.recursion().depth === 1 && T.recursion().seal === 0);
+const pendingDive = C.settleBall(T.state, { coins: 60, slotIndex: 3, events: [], material: "standard",
+  heatAtSettle: 50, automated: false, fieldCrossings: 1, countsForContract: true, contractId: null });
+T.refresh();
+check("drugie wejście w głęboki slot znowu pyta", pendingDive.recursionPending && /Nurkuj/.test(T.bannerHtml()));
+click("recursion-dive");
+check("nurkowanie otwiera mini-stół", T.recursion().pending.phase === "innerReady" && /Wnętrze slotu/.test(T.bannerHtml()));
+click("recursion-aim", "right");
+click("recursion-drop-inner");
+check("kulka mini-stołu leci fizycznie", !!T.innerBall() && T.recursion().pending.phase === "innerFlying");
+for (let frame = 0; frame < 900 && T.recursion().pending && T.recursion().pending.phase === "innerFlying"; frame++) {
+  nowMs += 1000 / 60;
+  const cb = rafCallback;
+  rafCallback = null;
+  if (cb) cb(nowMs);
+}
+check("mini-stół rozlicza się do decyzji wypłata/poziom 2",
+  T.recursion().pending && T.recursion().pending.phase === "choice2" && /Wypłać czy poziom 2/.test(T.bannerHtml()));
+click("recursion-level2");
+check("poziom 2 wraca z wynikiem i pieczętuje slot na 2 kulki",
+  !T.recursion().pending && T.recursion().seal === 2 && T.recursion().deepDives === 1 &&
+  Number.isFinite(T.state.coins));
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

@@ -604,9 +604,11 @@ test("P0: stary zapis v8 bez warstw migruje do namespace P1", () => {
 
 test("P0: nieznany namespace warstwy z nowszego zapisu jest zachowany", () => {
   const raw = C.defaultState(0);
-  raw.layers.recursion = { enabled: true, depth: 3, nested: { tables: [1, 2] } };
+  raw.layers.futureLayer = { enabled: true, depth: 3, nested: { tables: [1, 2] } };
+  raw.layers.recursion.futureField = { nested: [3, 4] };
   const s = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
-  assert.deepEqual(s.layers.recursion, { enabled: true, depth: 3, nested: { tables: [1, 2] } });
+  assert.deepEqual(s.layers.futureLayer, { enabled: true, depth: 3, nested: { tables: [1, 2] } });
+  assert.deepEqual(s.layers.recursion.futureField, { nested: [3, 4] });
 });
 
 test("P0/P1: wyłączenie pól konwertuje odłamki, ponowne włączenie nie duplikuje", () => {
@@ -754,4 +756,198 @@ test("P1: zdarzenia mają przyczynę i dziennik jest ograniczony", () => {
   assert.ok(s.eventLog.some((e) => e.type === "chain.gained" && e.cause === "player"));
   for (let i = 0; i < 60; i++) C.emitEvent(s, "test", "player", "x" + i);
   assert.ok(s.eventLog.length <= 40);
+});
+
+function recursionState(law = "mirror", zone = "right", deepSlot = 3) {
+  const s = unlockedFieldState(law, zone);
+  s.prestiges = 1;
+  s.heat = 55;
+  s.balls = 20;
+  assert.equal(C.chooseDeepSlot(s, deepSlot).ok, true);
+  return s;
+}
+function settleDeep(s, coins = 50, outcome = {}) {
+  return C.settleBall(s, { coins, slotIndex: s.layers.recursion.deepSlot, events: [],
+    material: "standard", heatAtSettle: 55, automated: false, fieldCrossings: 1,
+    countsForContract: true, contractId: null, ...outcome });
+}
+
+test("P2: migracja P0/P1 dodaje namespace rekurencji bez utraty postępu", () => {
+  const old = unlockedFieldState("well", "left");
+  delete old.layers.recursion;
+  old.coins = 4321; old.prestiges = 1; old.layers.fields.shards = 7;
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(old)), 1000);
+  assert.equal(s.coins, 4321);
+  assert.equal(s.layers.fields.shards, 7);
+  assert.equal(s.layers.recursion.enabled, true);
+  assert.equal(s.layers.recursion.depth, 0);
+  assert.equal(C.recursionUnlocked(s), true);
+  assert.ok(s.rngStreams.recursion > 0);
+});
+
+test("P2: odblokowanie po prestiżu albo 50 Iskrach, wybór slotu darmowy", () => {
+  const s = unlockedFieldState();
+  assert.equal(C.recursionUnlocked(s), false);
+  assert.equal(C.chooseDeepSlot(s, 3).ok, false);
+  s.sparks = 50;
+  assert.equal(C.recursionUnlocked(s), true);
+  assert.equal(C.chooseDeepSlot(s, 2).cost, 0);
+  assert.equal(C.chooseDeepSlot(s, 4).ok, false, "przeniesienie kosztuje Głębię");
+  s.layers.recursion.depth = 3;
+  assert.equal(C.chooseDeepSlot(s, 4).ok, true);
+  assert.equal(s.layers.recursion.depth, 0);
+});
+
+test("P2: głęboki slot wstrzymuje wypłatę, wypłata daje Głębię i nie pieczętuje", () => {
+  const s = recursionState();
+  const coinsBefore = s.coins;
+  const pending = settleDeep(s, 50);
+  assert.equal(pending.recursionPending, true);
+  assert.equal(s.coins, coinsBefore);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, false, "decyzja blokuje następny zrzut");
+  const cashed = C.cashOutRecursion(s);
+  assert.equal(cashed.ok, true);
+  assert.equal(s.coins, coinsBefore + 50);
+  assert.equal(s.layers.recursion.depth, 1);
+  assert.equal(s.layers.recursion.seal, 0);
+  assert.equal(s.layers.recursion.pending, null);
+});
+
+test("P2: nurkowanie fizyczne i poziom 2 zmieniają wynik, pieczęć i następny cel", () => {
+  const s = recursionState();
+  s.layers.chain.value = 4;
+  assert.equal(settleDeep(s, 60).recursionPending, true);
+  assert.equal(C.beginRecursionDive(s).ok, true);
+  const ball = C.createInnerBall(s, { aimX: 315, rng: C.mulberry32(123) });
+  const board = C.createBoard(s, C.tableBlueprint(s, 1));
+  for (let i = 0; i < 900 && !ball.settled; i++) C.stepBall(s, board, ball, 1 / 60, { bubbles: {} });
+  assert.equal(ball.settled, true);
+  assert.ok(ball.slotIndex >= 0 && ball.slotIndex <= 4);
+  const inner = C.settleInnerBall(s, ball);
+  assert.equal(inner.ok, true);
+  assert.equal(s.layers.recursion.pending.phase, "choice2");
+  const deep = C.resolveRecursionLevel2(s, () => 0.99);
+  assert.equal(deep.ok, true);
+  assert.equal(s.layers.recursion.pending, null);
+  assert.equal(s.layers.recursion.seal, 2);
+  assert.equal(s.layers.recursion.deepDives, 1);
+  assert.ok(Number.isFinite(s.coins) && Number.isFinite(deep.coins));
+  // Zapieczętowany głęboki slot płaci normalnie i odlicza pieczęć.
+  const sealed = settleDeep(s, 40);
+  assert.notEqual(sealed.recursionPending, true);
+  assert.equal(s.layers.recursion.seal, 1);
+});
+
+test("P2: blueprint i sampler są wspólne dla histogramu i mini-stołu", () => {
+  const s = recursionState("well", "center", 2);
+  const bp = C.tableBlueprint(s, 1);
+  assert.equal(bp.deepSlot, 2);
+  assert.equal(bp.field.law, "well");
+  assert.equal(bp.innerSlots.length, 5);
+  assert.equal(bp.policy.recursion, "ask");
+  assert.ok(bp.modules.length > 0);
+  const before = C.sampleDistribution(s, { samples: 120, seed: 4242,
+    field: { law: "well", zone: "center", direction: 1 } });
+  const after = C.sampleDistribution(s, { samples: 120, seed: 4242,
+    field: { law: "mirror", zone: "right", direction: 1 } });
+  assert.equal(before.slots.reduce((a, b) => a + b, 0), 120);
+  assert.equal(after.slots.reduce((a, b) => a + b, 0), 120);
+  assert.notDeepEqual(before.slots, after.slots);
+  assert.ok(Number.isFinite(before.meanPayout) && Number.isFinite(after.meanPayout));
+  const inner = C.sampleDistribution(s, { depth: 1, blueprint: bp, samples: 160, seed: 777, aimX: 315 });
+  assert.equal(inner.slots.length, 5);
+  assert.ok(inner.meanMult > 0.5 && inner.meanMult < 1.6);
+});
+
+test("P2: model statystyczny poziomu 2 i sampler mieszczą się w progach fizyki", () => {
+  const s = recursionState("sticky", "center", 3);
+  const bp = C.tableBlueprint(s, 1);
+  const forecast = C.sampleDistribution(s, { depth: 1, blueprint: bp, samples: 400, seed: 777, aimX: 315 });
+  const physical = C.sampleDistribution(s, { depth: 1, blueprint: bp, samples: 400, seed: 888, aimX: 315 });
+  assert.ok(Math.abs(forecast.meanMult - physical.meanMult) / physical.meanMult <= 0.10,
+    `średnia samplera ${forecast.meanMult} vs fizyka ${physical.meanMult}`);
+  for (let i = 0; i < 5; i++) {
+    assert.ok(Math.abs(forecast.probabilities[i] - physical.probabilities[i]) <= 0.05,
+      `slot ${i}: ${forecast.probabilities[i]} vs ${physical.probabilities[i]}`);
+  }
+  const level2 = C.recursionLevel2Distribution(s, C.tableBlueprint(s, 2));
+  const probSum = level2.outcomes.reduce((a, o) => a + o.probability, 0);
+  assert.ok(Math.abs(probSum - 1) < 1e-9);
+  assert.ok(level2.ev > 0.85 && level2.ev < 1.2);
+  assert.ok(level2.medianMult <= 1.45);
+});
+
+test("P2: automatyka, bliźniaki, boss i offline nie farmią Głębi", () => {
+  const s = recursionState();
+  assert.notEqual(settleDeep(s, 50, { automated: true }).recursionPending, true);
+  assert.notEqual(settleDeep(s, 50, { countsForContract: false }).recursionPending, true);
+  s.activeContract = { id: "boss1", boss: true, type: "earn", progress: 0, target: 999,
+    ballsLeft: 5, totalBalls: 5, edges: 0, edgeLimit: 99, stake: 10, rewardCoins: 10, rewardParts: 1, stage: 1 };
+  assert.notEqual(settleDeep(s, 50, { contractId: "boss1" }).recursionPending, true);
+  s.activeContract = null;
+  const depthBefore = s.layers.recursion.depth;
+  s.generators.peg_bot = 2; s.stage = 2; s.highestStage = 2;
+  C.applyOffline(s, 4 * 3600);
+  assert.equal(s.layers.recursion.depth, depthBefore);
+  assert.equal(s.layers.recursion.pending, null);
+});
+
+test("P2: flaga wyłączenia rozlicza pending, konwertuje Głębię i archiwizuje bez duplikacji", () => {
+  const s = recursionState("well", "left", 2);
+  s.layers.recursion.depth = 23;
+  const sparksBefore = s.sparks;
+  assert.equal(settleDeep(s, 44).recursionPending, true);
+  s.layers.recursion.policy = "dive1";
+  const coinsBeforeOff = s.coins;
+  const off = C.setLayerEnabled(s, "recursion", false);
+  assert.equal(off.ok, true);
+  assert.equal(off.conversion.sparks, 2);
+  assert.equal(off.conversion.archivedDepth, 4);
+  assert.equal(s.sparks, sparksBefore + 2);
+  assert.equal(s.coins, coinsBeforeOff + 44, "pending rozliczony przed wyłączeniem");
+  assert.equal(s.layers.recursion.depth, 0);
+  assert.equal(s.layers.recursion.pending, null);
+  // Baza i P1 grywalne bez P2.
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true);
+  assert.notEqual(settleManual(s, { slotIndex: 2, coins: 30 }).recursionPending, true);
+  const on = C.setLayerEnabled(s, "recursion", true);
+  assert.equal(on.ok, true);
+  assert.equal(s.layers.recursion.depth, 4);
+  assert.equal(s.layers.recursion.deepSlot, 2);
+  assert.equal(s.layers.recursion.policy, "dive1");
+  assert.equal(s.sparks, sparksBefore + 2, "brak duplikacji Iskier");
+  assert.ok([s.coins, s.sparks, s.layers.recursion.depth].every(Number.isFinite));
+});
+
+test("P2: polityki, echo i stabilizacja wydają Głębię na decyzje", () => {
+  const s = recursionState();
+  assert.equal(C.setRecursionPolicy(s, "cash_small").ok, true);
+  const small = settleDeep(s, 10);
+  assert.equal(small.recursion.auto, true);
+  assert.equal(s.layers.recursion.depth, 1);
+  s.layers.recursion.depth = 8;
+  s.heat = 80;
+  assert.equal(C.spendDepth(s, "stabilize").ok, true);
+  assert.equal(s.heat, 55);
+  assert.equal(s.layers.chain.shield, true);
+  assert.equal(C.spendDepth(s, "echo").ok, true);
+  const ball = C.createBall(s, { x: 210, material: "standard", power: 0.3, rng: () => 0.5 });
+  assert.equal(ball.recursionEcho, true);
+  assert.ok(ball.valueMult > 1.15);
+  assert.equal(s.layers.recursion.echo, 0);
+});
+
+test("P2: uszkodzony pending i wielkie liczby nie dają NaN/Infinity", () => {
+  const raw = recursionState();
+  raw.layers.recursion.pending = { phase: "innerFlying", slotIndex: 99, baseCoins: "x",
+    heldCoins: Infinity, outcome: { events: [1, 2], material: "nope" } };
+  raw.layers.recursion.depth = NaN;
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.equal(s.layers.recursion.pending.phase, "innerReady");
+  assert.ok(Number.isFinite(s.layers.recursion.pending.heldCoins));
+  assert.equal(s.layers.recursion.depth, 0);
+  const big = recursionState();
+  assert.equal(settleDeep(big, 1000000000).recursionPending, true);
+  const cashed = C.cashOutRecursion(big);
+  assert.ok(Number.isFinite(cashed.coins) && Number.isFinite(big.coins));
 });

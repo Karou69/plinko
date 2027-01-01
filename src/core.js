@@ -123,7 +123,7 @@
 
   const FIELD_LAWS = Object.freeze({
     sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość. Dobra do kontroli toru, słabsza przy szybkich seriach." },
-    mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą. Buduje trasy lewa–prawa i ratuje zły kąt." },
+    mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą, ale kosztuje 16% wartości kulki. Buduje trasy lewa–prawa i ratuje zły kąt za cenę." },
     well: { id: "well", name: "Studnia", icon: "◎", glyph: "◎", desc: "Strefa przyciąga kulkę do swojego środka. Obrót pola zamienia przyciąganie w odpychanie." }
   });
   const FIELD_ZONES = Object.freeze({
@@ -142,6 +142,28 @@
     move: { id: "move", name: "Przesuń pole", cost: 4, desc: "Przenosi pole do sąsiedniej strefy w trakcie serii." },
     shield: { id: "shield", name: "Tarcza łańcucha", cost: 4, desc: "Chroni przed jednym złamaniem warunku." },
     condition: { id: "condition", name: "Zmień warunek", cost: 3, desc: "Losuje następny warunek serii bez utraty łańcucha." }
+  });
+  // P2 rekurencja lite: jeden głęboki slot, poziom 1 fizyczny,
+  // poziom 2 statystyczny z rozkładu samplera/blueprintu.
+  const RECURSION_INNER_SLOTS = Object.freeze([
+    { id: "heart", name: "Serce", glyph: "◆", mult: 1.85, depth: 1, desc: "Rzadkie serce stołu: duża wypłata i 1 Głębia." },
+    { id: "return", name: "Zwrot", glyph: "↩", mult: 0.65, depth: 0, desc: "Wracasz z większością wypłaty." },
+    { id: "void", name: "Pustka", glyph: "○", mult: 0.1, depth: 0, desc: "Większość wypłaty przepada, łańcuch może pęknąć." },
+    { id: "depth", name: "Głębia", glyph: "▼", mult: 1.12, depth: 0, desc: "Wypłata rośnie bez darmowej Głębi; Głębię daje głównie wypłata." },
+    { id: "echo", name: "Echo", glyph: "◐", mult: 1.38, depth: 0, desc: "Wypłata rośnie, następna kulka ma echo." }
+  ]);
+  const RECURSION_LEVEL2_SLOTS = Object.freeze([
+    { id: "collapse", name: "Zapaść", glyph: "○", mult: 0, depth: 0 },
+    { id: "return", name: "Powrót", glyph: "↩", mult: 0.7, depth: 0 },
+    { id: "depth", name: "Głębia", glyph: "▼", mult: 1.45, depth: 1 },
+    { id: "echo", name: "Echo", glyph: "◐", mult: 2.4, depth: 1 },
+    { id: "heart", name: "Serce", glyph: "◆", mult: 3.8, depth: 1 }
+  ]);
+  const RECURSION_POLICIES = Object.freeze({
+    ask: { id: "ask", name: "Pytaj zawsze", desc: "Każde wejście w głęboki slot zatrzymuje wypłatę do twojej decyzji." },
+    cash_small: { id: "cash_small", name: "Wypłacaj małe", desc: "Małe wypłaty wypłacają się same; duże nadal pytają." },
+    dive1: { id: "dive1", name: "Nurkuj poziom 1", desc: "Automatycznie wchodzisz do mini-stołu, ale celujesz i decydujesz o poziomie 2." },
+    dive2: { id: "dive2", name: "Nurkuj do poziomu 2", desc: "Po mini-stole poziom 2 rozlicza się statystycznie bez pytania." }
   });
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
@@ -167,7 +189,44 @@
       chain: { enabled: true, value: 0, peak: 0, condition: "opposite", series: 0,
         seriesBalls: 0, lastSlot: null, shield: false, gained: 0, broken: 0,
         spent: 0, interventions: 0, lastReason: "Łańcuch odblokuje się po drugim kontrakcie.",
-        archivedValue: 0 }
+        archivedValue: 0 },
+      recursion: { enabled: true, unlockedEver: false, deepSlot: 3, slotChosen: false,
+        depth: 0, archivedDepth: 0, archived: null, policy: "ask", pending: null,
+        seal: 0, echo: 0, entries: 0, cashes: 0, dives: 0, deepDives: 0,
+        returns: 0, failures: 0, recoveries: 0, awaitingRecovery: false,
+        bestMult: 1, lastOutcome: "Slot otworzy się po pierwszym prestiżu albo przy 50 Iskrach." }
+    };
+  }
+  function sanitizeRecursionPending(raw) {
+    if (!isObj(raw)) return null;
+    const phases = ["choice1", "innerReady", "choice2"];
+    // innerFlying jest stanem runtime: po przeładowaniu wracamy do celowania
+    // w mini-stole bez utraty wstrzymanej wypłaty.
+    const phase = raw.phase === "innerFlying" ? "innerReady" : phases.includes(raw.phase) ? raw.phase : null;
+    if (!phase) return null;
+    const outcome = isObj(raw.outcome) ? raw.outcome : {};
+    return {
+      phase,
+      slotIndex: clamp(int(raw.slotIndex, 3), 0, 6),
+      baseCoins: clamp(int(raw.baseCoins, 0), 0, 1000000000000),
+      heldCoins: clamp(int(raw.heldCoins, raw.baseCoins || 0), 0, 1000000000000),
+      dived: !!raw.dived,
+      innerSlotIndex: Number.isFinite(Number(raw.innerSlotIndex)) && raw.innerSlotIndex !== null
+        ? clamp(int(raw.innerSlotIndex, 0), 0, 4) : null,
+      innerMult: clamp(num(raw.innerMult, 1), 0, 10),
+      depthGain: clamp(int(raw.depthGain, 0), 0, 10),
+      aimX: clamp(num(raw.aimX, 210), 36, 384),
+      outcome: {
+        slotIndex: clamp(int(outcome.slotIndex, raw.slotIndex || 3), 0, 6),
+        events: Array.isArray(outcome.events) ? outcome.events.slice(0, 40).map((e) => String(e).slice(0, 32)) : [],
+        material: MATERIALS[outcome.material] ? outcome.material : "standard",
+        heatAtSettle: clamp(num(outcome.heatAtSettle, 0), 0, 100),
+        overheated: !!outcome.overheated,
+        contractId: outcome.contractId == null ? null : String(outcome.contractId).slice(0, 80),
+        countsForContract: outcome.countsForContract !== false,
+        automated: false,
+        fieldCrossings: clamp(int(outcome.fieldCrossings, 0), 0, 100)
+      }
     };
   }
   function sanitizeLayers(raw) {
@@ -177,7 +236,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -213,12 +272,41 @@
     out.chain.interventions = clamp(int(c.interventions, 0), 0, 1000000000);
     out.chain.archivedValue = clamp(int(c.archivedValue, 0), 0, 12);
     out.chain.lastReason = typeof c.lastReason === "string" ? c.lastReason.slice(0, 180) : base.chain.lastReason;
+    const r = isObj(raw && raw.recursion) ? raw.recursion : {};
+    out.recursion = { ...base.recursion, ...r };
+    out.recursion.enabled = r.enabled !== false;
+    out.recursion.unlockedEver = !!r.unlockedEver;
+    out.recursion.deepSlot = clamp(int(r.deepSlot, 3), 0, 6);
+    out.recursion.slotChosen = !!r.slotChosen;
+    out.recursion.depth = clamp(int(r.depth, 0), 0, 999);
+    out.recursion.archivedDepth = clamp(int(r.archivedDepth, 0), 0, 9);
+    out.recursion.policy = RECURSION_POLICIES[r.policy] ? r.policy : "ask";
+    out.recursion.pending = out.recursion.enabled ? sanitizeRecursionPending(r.pending) : null;
+    out.recursion.seal = clamp(int(r.seal, 0), 0, 9);
+    out.recursion.echo = clamp(int(r.echo, 0), 0, 3);
+    for (const k of ["entries", "cashes", "dives", "deepDives", "returns", "failures", "recoveries"]) {
+      out.recursion[k] = clamp(int(r[k], 0), 0, 1000000000);
+    }
+    out.recursion.awaitingRecovery = !!r.awaitingRecovery;
+    out.recursion.bestMult = clamp(num(r.bestMult, 1), 0, 100);
+    out.recursion.lastOutcome = typeof r.lastOutcome === "string"
+      ? r.lastOutcome.slice(0, 180) : base.recursion.lastOutcome;
+    out.recursion.archived = isObj(r.archived) ? {
+      deepSlot: clamp(int(r.archived.deepSlot, out.recursion.deepSlot), 0, 6),
+      slotChosen: !!r.archived.slotChosen,
+      policy: RECURSION_POLICIES[r.archived.policy] ? r.archived.policy : "ask",
+      seal: clamp(int(r.archived.seal, 0), 0, 9),
+      echo: clamp(int(r.archived.echo, 0), 0, 3)
+    } : null;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain) state.layers = sanitizeLayers(state.layers);
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion) {
+      state.layers = sanitizeLayers(state.layers);
+    }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41 };
+    if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -270,9 +358,246 @@
     layers.chain.seriesBalls = 0;
     return CHAIN_CONDITIONS[layers.chain.condition];
   }
+  function recursionUnlocked(state) {
+    const layers = ensureLayers(state);
+    return (state.prestiges || 0) >= 1 || (state.sparks || 0) >= 50 ||
+      layers.recursion.unlockedEver || layers.recursion.entries > 0;
+  }
+  function recursionConfig(state) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    return {
+      enabled: r.enabled, unlocked: recursionUnlocked(state),
+      deepSlot: r.deepSlot, slotChosen: r.slotChosen, depth: r.depth,
+      policy: RECURSION_POLICIES[r.policy] || RECURSION_POLICIES.ask,
+      pending: r.pending, seal: r.seal, echo: r.echo,
+      entries: r.entries, cashes: r.cashes, dives: r.dives,
+      deepDives: r.deepDives, returns: r.returns, failures: r.failures,
+      recoveries: r.recoveries, bestMult: r.bestMult, lastOutcome: r.lastOutcome
+    };
+  }
+  // Wspólny blueprint stołu: ten sam opis zasila stół główny, mini-stół,
+  // sampler histogramu, prognozę rekurencji i przyszłe reaktory/fabrykę.
+  // Blueprint jest danymi, nie runtime; nie mutuje stanu.
+  function tableBlueprint(state, depth) {
+    const layers = ensureLayers(state);
+    const field = fieldConfig(state);
+    const r = layers.recursion;
+    const tableDepth = clamp(int(depth, 0), 0, 2);
+    const orientation = r.deepSlot < 3 ? -1 : 1;
+    const innerSlots = orientation > 0 ? RECURSION_INNER_SLOTS : [...RECURSION_INNER_SLOTS].reverse();
+    return {
+      version: 1,
+      depth: tableDepth,
+      stage: state.stage || 1,
+      galaxy: state.galaxy || "none",
+      doctrine: state.doctrine || null,
+      mutation: state.activeMutation || null,
+      heat: clamp(num(state.heat, 0), 0, 100),
+      slotMultipliers: [...BOARD.slotMultipliers],
+      deepSlot: r.deepSlot,
+      slotChosen: r.slotChosen,
+      seal: r.seal,
+      echo: r.echo,
+      orientation,
+      innerSlots: innerSlots.map((s) => ({ ...s })),
+      field: field ? { law: field.law.id, zone: field.zone.id, direction: field.direction } : null,
+      modules: Object.entries(state.placedModules || {}).map(([socketId, placed]) => ({
+        socketId, type: placed.type, hp: placed.hp
+      })),
+      series: {
+        chainCondition: layers.chain.condition,
+        chainValue: layers.chain.value,
+        chainShield: layers.chain.shield,
+        heatBand: state.heat >= 75 ? "danger" : state.heat >= 45 ? "risk" : "safe"
+      },
+      policy: {
+        recursion: r.policy,
+        automation: state.automation ? {
+          unlocked: !!state.automation.unlocked, on: !!state.automation.on,
+          heatCap: state.automation.heatCap, reserve: state.automation.reserve
+        } : null
+      },
+      physics: {
+        gravityScale: tableDepth === 1 ? 0.82 : 1,
+        ballRadiusScale: tableDepth === 1 ? 0.78 : 1,
+        slotCount: tableDepth === 1 ? 5 : 7
+      }
+    };
+  }
+  function createInnerPegs(blueprint) {
+    const bp = blueprint || {};
+    const rows = [150, 248, 346, 444, 540];
+    const lawShift = 0;
+    const pegs = [];
+    rows.forEach((y, row) => {
+      const offset = (row % 2 ? 30 : 0) + lawShift * (row % 2 ? -1 : 1);
+      for (let x = 52 + offset; x <= 372; x += 62) {
+        if (x < 34 || x > 386) continue;
+        pegs.push({ x, y, r: 5 });
+      }
+    });
+    return pegs;
+  }
+  function cloneForSampler(state, options) {
+    const clone = JSON.parse(JSON.stringify(state));
+    clone.activeContract = null;
+    clone.heat = clamp(num(options.heat, state.heat || 0), 0, 100);
+    ensureLayers(clone);
+    clone.layers.recursion.pending = null;
+    clone.layers.recursion.seal = 0;
+    clone.layers.recursion.echo = 0;
+    if (Object.prototype.hasOwnProperty.call(options, "field")) {
+      if (!options.field) {
+        clone.layers.fields.law = null;
+      } else {
+        clone.layers.fields.enabled = true;
+        clone.layers.fields.law = FIELD_LAWS[options.field.law] ? options.field.law : null;
+        clone.layers.fields.zone = FIELD_ZONES[options.field.zone] ? options.field.zone : "center";
+        clone.layers.fields.direction = options.field.direction === -1 ? -1 : 1;
+      }
+    }
+    return clone;
+  }
+  // Sampler rozkładów: fizyczne widma na kopii stanu/blueprintu.
+  // Ten sam seed i te same wejścia dają ten sam rozkład; UI pokazuje
+  // liczbę próbek, więc histogram jest prognozą, nie obietnicą.
+  function sampleDistribution(state, options) {
+    const opts = options || {};
+    const depth = clamp(int(opts.depth, 0), 0, 1);
+    const blueprint = opts.blueprint || tableBlueprint(state, depth);
+    const samples = clamp(int(opts.samples, 160), 12, 400);
+    const seed = int(opts.seed, 4242) || 4242;
+    const rng = mulberry32(seed);
+    const simState = cloneForSampler(state, opts);
+    if (opts.field && depth === 1) {
+      // Mini-stół dziedziczy prawo z blueprintu, ale strefę ma odwróconą:
+      // gracz widzi, że wnętrze slotu nie jest kopią 1:1.
+      simState.layers.fields.zone = simState.layers.fields.zone === "left" ? "right"
+        : simState.layers.fields.zone === "right" ? "left" : "center";
+    }
+    const board = createBoard(simState, blueprint);
+    const material = MATERIALS[opts.material] ? opts.material : "standard";
+    const aimX = clamp(num(opts.aimX, state.lastEmitterX || 210), 36, 384);
+    const aimSpread = clamp(num(opts.aimSpread, depth === 1 ? 6 : 55), 0, 160);
+    const power = clamp(num(opts.power, state.lastEmitterPower == null ? 0.35 : state.lastEmitterPower), 0, 1);
+    const powerSpread = clamp(num(opts.powerSpread, depth === 1 ? 0.05 : 0.12), 0, 0.5);
+    const slotCount = depth === 1 ? 5 : 7;
+    const slots = new Array(slotCount).fill(0);
+    const payouts = [];
+    let crossings = 0;
+    for (let i = 0; i < samples; i++) {
+      const ball = createBall(simState, {
+        x: clamp(aimX + (rng() * 2 - 1) * aimSpread, 36, 384),
+        material,
+        power: clamp(power + (rng() * 2 - 1) * powerSpread, 0, 1),
+        automated: false, countsForContract: false, rng,
+        tableDepth: depth, blueprint
+      });
+      const runtime = { bubbles: {}, rng };
+      for (let step = 0; step < 900 && !ball.settled; step++) {
+        stepBall(simState, board, ball, 1 / 60, runtime);
+      }
+      const slot = clamp(int(ball.slotIndex, Math.floor(slotCount / 2)), 0, slotCount - 1);
+      slots[slot] += 1;
+      crossings += ball.fieldCrossings || 0;
+      const mirrorCost = depth === 1 && blueprint.field && blueprint.field.law === "mirror"
+        ? Math.pow(0.84, Math.min(2, ball.fieldCrossings || 0)) : 1;
+      payouts.push(depth === 1 ? blueprint.innerSlots[slot].mult * mirrorCost : payoutForBall(simState, ball));
+    }
+    payouts.sort((a, b) => a - b);
+    const mean = payouts.reduce((a, b) => a + b, 0) / samples;
+    const at = (q) => payouts[clamp(Math.floor(q * (samples - 1)), 0, samples - 1)];
+    const probabilities = slots.map((n) => n / samples);
+    return {
+      samples, seed, depth, slots, probabilities,
+      mean, median: at(0.5), p10: at(0.1), p90: at(0.9),
+      meanPayout: depth === 0 ? mean : null,
+      meanMult: depth === 1 ? mean : null,
+      centerRate: probabilities[Math.floor(slotCount / 2)] || 0,
+      edgeRate: (probabilities[0] || 0) + (probabilities[slotCount - 1] || 0),
+      boundaryRate: crossings / samples,
+      blueprint
+    };
+  }
+  function recursionLevel2Distribution(state, blueprint) {
+    const bp = blueprint || tableBlueprint(state, 2);
+    // Wagi skalibrowane do fizycznego mini-stołu i korygowane blueprintem:
+    // prawo pola, ciepło i łańcuch zmieniają ryzyko, nie tylko EV.
+    const weights = [0.32, 0.30, 0.22, 0.12, 0.04];
+    if (bp.field && bp.field.law === "sticky") { weights[0] -= 0.04; weights[1] += 0.04; }
+    if (bp.field && bp.field.law === "mirror") { weights[0] += 0.03; weights[3] += 0.03; weights[2] -= 0.06; }
+    if (bp.field && bp.field.law === "well") { weights[0] -= 0.02; weights[2] += 0.03; weights[1] -= 0.01; }
+    if (bp.heat >= 75) { weights[0] += 0.05; weights[4] += 0.02; weights[1] -= 0.04; weights[2] -= 0.03; }
+    else if (bp.heat >= 45) { weights[3] += 0.02; weights[1] -= 0.02; }
+    if (bp.series && bp.series.chainValue >= 6) { weights[0] -= 0.03; weights[2] += 0.03; }
+    if (bp.deepSlot === 0 || bp.deepSlot === 6) { weights[0] += 0.02; weights[4] += 0.01; weights[1] -= 0.03; }
+    let total = 0;
+    for (let i = 0; i < weights.length; i++) { weights[i] = Math.max(0.005, weights[i]); total += weights[i]; }
+    const outcomes = RECURSION_LEVEL2_SLOTS.map((slot, i) => ({
+      ...slot, probability: weights[i] / total
+    }));
+    const ev = outcomes.reduce((a, o) => a + o.probability * o.mult, 0);
+    let acc = 0, medianMult = outcomes[outcomes.length - 1].mult;
+    for (const o of outcomes) { acc += o.probability; if (acc >= 0.5) { medianMult = o.mult; break; } }
+    return { outcomes, ev, medianMult, blueprint: bp };
+  }
+  function chooseDeepSlot(state, slotIndex) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    if (!r.enabled) return { ok: false, reason: "Warstwa rekurencji jest wyłączona w prototypie." };
+    if (!recursionUnlocked(state)) {
+      return { ok: false, reason: "Rekurencja odblokuje się po pierwszym prestiżu albo przy 50 Iskrach." };
+    }
+    const slot = clamp(int(slotIndex, -1), 0, 6);
+    if (slotIndex == null || slot < 0 || slot > 6) return { ok: false, reason: "Wybierz slot od 1 do 7." };
+    if (r.pending) return { ok: false, reason: "Najpierw rozlicz wstrzymaną wypłatę z głębi." };
+    if (r.slotChosen && r.deepSlot === slot) return { ok: false, reason: "Ten slot już jest głęboki." };
+    const cost = r.slotChosen ? 3 : 0;
+    if (r.depth < cost) {
+      return { ok: false, reason: `Przeniesienie głębokiego slotu kosztuje 3 Głębie, masz ${r.depth}.` };
+    }
+    r.depth -= cost;
+    r.deepSlot = slot;
+    r.slotChosen = true;
+    r.unlockedEver = true;
+    r.seal = 0;
+    emitEvent(state, "recursion.slot_chosen", "player",
+      `Głęboki slot: ${slot + 1} (×${BOARD.slotMultipliers[slot]}).`);
+    return { ok: true, deepSlot: slot, cost, depth: r.depth };
+  }
+  function setRecursionPolicy(state, policyId) {
+    const layers = ensureLayers(state);
+    if (!RECURSION_POLICIES[policyId]) return { ok: false, reason: "Nieznana polityka rekurencji." };
+    layers.recursion.policy = policyId;
+    emitEvent(state, "policy.decision", "player",
+      `Polityka rekurencji: ${RECURSION_POLICIES[policyId].name}.`);
+    return { ok: true, policy: RECURSION_POLICIES[policyId] };
+  }
+  function spendDepth(state, actionId) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    if (!r.enabled || !recursionUnlocked(state)) return { ok: false, reason: "Rekurencja nie jest aktywna." };
+    if (actionId === "echo") {
+      if (r.depth < 4) return { ok: false, reason: `Echo Głębi kosztuje 4 Głębie, masz ${r.depth}.` };
+      if (r.echo > 0) return { ok: false, reason: "Echo jest już gotowe na następną ręczną kulkę." };
+      r.depth -= 4; r.echo = 1;
+      emitEvent(state, "recursion.echo", "player", "Echo Głębi: następna ręczna kulka +18% wartości.");
+      return { ok: true, action: "echo", cost: 4, depth: r.depth, detail: "Echo gotowe: następna ręczna kulka ma +18% wartości." };
+    }
+    if (actionId === "stabilize") {
+      if (r.depth < 3) return { ok: false, reason: `Stabilizacja kosztuje 3 Głębie, masz ${r.depth}.` };
+      r.depth -= 3;
+      state.heat = Math.max(0, state.heat - 25);
+      if (layers.chain.enabled) layers.chain.shield = true;
+      emitEvent(state, "recursion.stabilize", "player", "Stabilizacja: -25% ciepła i tarcza łańcucha.");
+      return { ok: true, action: "stabilize", cost: 3, depth: r.depth, detail: "Stabilizacja: -25% ciepła i tarcza łańcucha." };
+    }
+    return { ok: false, reason: "Nieznane wydanie Głębi." };
+  }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -292,6 +617,26 @@
       layer.shield = false;
       conversion = { archivedChain: layer.archivedValue };
       emitEvent(state, "layer.disabled", "prototype", "Łańcuch wyłączony; wartość serii zarchiwizowana.");
+    } else if (!enabled && layerId === "recursion") {
+      // Wstrzymana wypłata rozlicza się przed wyłączeniem: nic nie znika
+      // w połowie decyzji. Głębia konwertuje stratnie 10:1 na Iskry,
+      // reszta i konfiguracja slotu trafiają do archiwum bez duplikacji.
+      let cashed = null;
+      if (layer.pending) cashed = cashOutRecursion(state, "layer-disabled");
+      const depth = layer.depth || 0;
+      const sparks = Math.floor(depth / 10);
+      state.sparks += sparks;
+      layer.archivedDepth = depth % 10;
+      layer.archived = { deepSlot: layer.deepSlot, slotChosen: layer.slotChosen,
+        policy: layer.policy, seal: layer.seal, echo: layer.echo };
+      layer.depth = 0;
+      layer.seal = 0;
+      layer.echo = 0;
+      layer.pending = null;
+      conversion = { depth, sparks, archivedDepth: layer.archivedDepth,
+        rate: "10 Głębi = 1 Iskra, reszta do archiwum", cashedCoins: cashed ? cashed.coins : 0 };
+      emitEvent(state, "layer.disabled", "prototype",
+        `Rekurencja wyłączona; ${depth} Głębi zamieniono na ${sparks} Iskier, reszta zarchiwizowana.`);
     } else if (enabled && layerId === "fields" && layer.archived) {
       layer.law = layer.archived.law;
       layer.zone = layer.archived.zone;
@@ -302,6 +647,18 @@
       layer.value = clamp(layer.archivedValue || 0, 0, 12);
       layer.archivedValue = 0;
       emitEvent(state, "layer.enabled", "prototype", "Łańcuch włączony; wartość serii wróciła z archiwum.");
+    } else if (enabled && layerId === "recursion") {
+      if (layer.archived) {
+        layer.deepSlot = layer.archived.deepSlot;
+        layer.slotChosen = layer.archived.slotChosen;
+        layer.policy = layer.archived.policy;
+        layer.seal = layer.archived.seal;
+        layer.echo = layer.archived.echo;
+        layer.archived = null;
+      }
+      layer.depth = clamp(layer.archivedDepth || 0, 0, 9);
+      layer.archivedDepth = 0;
+      emitEvent(state, "layer.enabled", "prototype", "Rekurencja włączona; głęboki slot i reszta Głębi wróciły z archiwum.");
     }
     layer.enabled = !!enabled;
     return { ok: true, layerId, enabled: layer.enabled, conversion };
@@ -513,7 +870,7 @@
       lastMaterial: "standard",
       schemaVersion: 1,
       layers: defaultLayers(),
-      rngStreams: { contracts: 1000, fields: 17, chain: 29 },
+      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41 },
       eventLog: [],
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
@@ -640,7 +997,7 @@
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 1e6);
     s.schemaVersion = clamp(int(s.schemaVersion, 1), 1, 999);
     s.layers = sanitizeLayers(raw.layers);
-    s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29,
+    s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41,
       ...(isObj(raw.rngStreams) ? raw.rngStreams : {}) };
     for (const k of Object.keys(s.rngStreams)) s.rngStreams[k] = int(s.rngStreams[k], 1);
     s.eventLog = Array.isArray(raw.eventLog) ? raw.eventLog.slice(-40).filter(isObj).map((e) => ({
@@ -869,6 +1226,9 @@
   }
 
   function startContract(state, contractId) {
+    if (ensureLayers(state).recursion.pending) {
+      return { ok: false, reason: "Najpierw rozlicz decyzję głębi: wypłać albo nurkuj." };
+    }
     if (state.activeContract) return { ok: false, reason: "Masz już aktywny kontrakt." };
     const c = (state.offers || []).find((x) => x.id === contractId);
     if (!c) return { ok: false, reason: "Ten kontrakt już zniknął." };
@@ -964,6 +1324,9 @@
   }
 
   function abandonContract(state) {
+    if (ensureLayers(state).recursion.pending) {
+      return { ok: false, reason: "Najpierw rozlicz decyzję głębi: wypłać albo nurkuj." };
+    }
     if (!state.activeContract) return { ok: false, reason: "Brak aktywnego kontraktu." };
     return finalizeContract(state, "abandoned");
   }
@@ -972,9 +1335,9 @@
     return finalizeContract(state, success ? "success" : "failure", reason);
   }
 
-  function settleBall(state, outcome) {
+  function applySettledBall(state, outcome, coinsOverride) {
     const messages = [];
-    const coins = Math.max(0, Math.round(outcome.coins || 0));
+    const coins = Math.max(0, Math.round(coinsOverride == null ? outcome.coins || 0 : coinsOverride));
     state.coins += coins;
     state.runCoins += coins;
     state.lifetimeCoins += coins;
@@ -1002,6 +1365,29 @@
     } else if (chainResult && chainResult.result === "success" && chainResult.after > chainResult.before &&
         (chainResult.after === 2 || chainResult.after === 3)) {
       messages.push(`Łańcuch Rezonansu: ${chainResult.after}. ${chainResult.reason} Możesz wydać go na interwencję pola.`);
+    }
+    // Powrót z głębi zmienia następną decyzję: sukces dokłada łańcuch,
+    // Pustka/Zapaść może go złamać, a pieczęć zmusza do innego celu.
+    if (outcome.recursionEffect === "success" && layers.chain.enabled && fieldsUnlocked(state)) {
+      if (layers.chain.value < 12) {
+        layers.chain.value += 1;
+        layers.chain.gained += 1;
+        layers.chain.peak = Math.max(layers.chain.peak, layers.chain.value);
+      }
+      layers.chain.lastReason = "Powrót z głębi wzmocnił łańcuch.";
+    } else if (outcome.recursionEffect === "failure" && layers.chain.enabled && fieldsUnlocked(state)) {
+      if (layers.chain.shield) {
+        layers.chain.shield = false;
+        layers.chain.lastReason = "Tarcza uratowała łańcuch po porażce w głębi.";
+      } else if (layers.chain.value > 0) {
+        layers.chain.value = Math.floor(layers.chain.value / 2);
+        layers.chain.broken += 1;
+        layers.chain.lastReason = "Porażka w głębi złamała łańcuch o połowę.";
+      }
+    }
+    if (!outcome.automated && outcome.countsForContract !== false &&
+        !outcome.recursionReturn && layers.recursion.seal > 0) {
+      layers.recursion.seal -= 1;
     }
     const c = state.activeContract;
     let contractResult = null;
@@ -1043,6 +1429,225 @@
     }
     checkAchievements(state);
     return { coins, messages, contractResult, chainResult, fieldResult };
+  }
+
+  function recursionEligible(state, outcome, coins) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    return r.enabled && recursionUnlocked(state) && r.slotChosen && !r.pending &&
+      r.seal <= 0 && outcome.slotIndex === r.deepSlot && coins > 0 &&
+      !outcome.automated && outcome.countsForContract !== false && !outcome.overheated &&
+      !(state.activeContract && state.activeContract.boss);
+  }
+  function finishRecursion(state, pending, finalCoins, detail) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    const mult = pending.baseCoins > 0 ? finalCoins / pending.baseCoins : 1;
+    const depthGain = clamp(int(detail.depthGain, 0), 0, 10);
+    r.depth = clamp(r.depth + depthGain, 0, 999);
+    r.returns += 1;
+    r.bestMult = Math.max(r.bestMult || 1, mult);
+    if (detail.failure) {
+      r.failures += 1;
+      r.awaitingRecovery = true;
+      state.heat = clamp(state.heat + 8, 0, 100);
+    } else if (r.awaitingRecovery && (detail.cashed || mult >= 1)) {
+      r.recoveries += 1;
+      r.awaitingRecovery = false;
+    }
+    if (pending.dived) {
+      r.seal = 2;
+      if (mult >= 1.45) r.echo = Math.max(r.echo, 1);
+    } else {
+      state.heat = Math.max(0, state.heat - 3);
+    }
+    r.lastOutcome = detail.message;
+    r.pending = null;
+    const outcome = {
+      ...pending.outcome,
+      recursionReturn: true,
+      recursionEffect: detail.failure ? "failure" : mult >= 1.45 ? "success" : null
+    };
+    const result = applySettledBall(state, outcome, finalCoins);
+    emitEvent(state, "recursion.returned", "player", detail.message);
+    return {
+      ...result,
+      recursion: {
+        cashed: !!detail.cashed, dived: !!pending.dived, deepDived: !!detail.deepDived,
+        baseCoins: pending.baseCoins, finalCoins, mult, depthGain,
+        depth: r.depth, seal: r.seal, echo: r.echo,
+        innerSlotIndex: pending.innerSlotIndex, level2SlotIndex: detail.level2SlotIndex == null ? null : detail.level2SlotIndex,
+        message: detail.message
+      }
+    };
+  }
+  function cashOutRecursion(state, cause) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    const pending = r.pending;
+    if (!pending || (pending.phase !== "choice1" && pending.phase !== "choice2")) {
+      return { ok: false, reason: "Brak wstrzymanej wypłaty do wypłacenia." };
+    }
+    r.cashes += 1;
+    const depthGain = pending.phase === "choice1" ? 1 : pending.depthGain;
+    const message = pending.phase === "choice1"
+      ? `Wypłacono ${pending.heldCoins} monet z głębokiego slotu i +1 Głębia. Slot zostaje otwarty.`
+      : `Wypłacono ${pending.heldCoins} monet po mini-stole. Głęboki slot zapieczętowany na 2 ręczne kulki.`;
+    const result = finishRecursion(state, pending, pending.heldCoins, {
+      cashed: true, depthGain, failure: false, message
+    });
+    return { ok: true, ...result, cause: cause || "player" };
+  }
+  function beginRecursionDive(state) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    const pending = r.pending;
+    if (!pending || pending.phase !== "choice1") {
+      return { ok: false, reason: "Brak decyzji o nurkowaniu do mini-stołu." };
+    }
+    pending.phase = "innerReady";
+    pending.dived = true;
+    r.dives += 1;
+    state.heat = clamp(state.heat + 4, 0, 100);
+    emitEvent(state, "recursion.entered", "player",
+      `Nurkowanie do mini-stołu z wypłatą ${pending.heldCoins} monet.`);
+    return { ok: true, pending, blueprint: tableBlueprint(state, 1) };
+  }
+  function createInnerBall(state, options) {
+    const layers = ensureLayers(state);
+    const pending = layers.recursion.pending;
+    if (!pending || pending.phase !== "innerReady") return null;
+    const opts = options || {};
+    const blueprint = tableBlueprint(state, 1);
+    pending.aimX = clamp(num(opts.aimX, pending.aimX || 210), 36, 384);
+    pending.phase = "innerFlying";
+    const ball = createBall(state, {
+      x: pending.aimX,
+      material: pending.outcome.material || "standard",
+      power: clamp(num(opts.power, 0.32), 0, 1),
+      automated: false, countsForContract: false,
+      rng: opts.rng || Math.random,
+      tableDepth: 1, blueprint
+    });
+    ball.inner = true;
+    return ball;
+  }
+  function settleInnerBall(state, ball) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    const pending = r.pending;
+    if (!pending || (pending.phase !== "innerFlying" && pending.phase !== "innerReady")) {
+      return { ok: false, reason: "Mini-stół nie czeka na rozliczenie." };
+    }
+    const blueprint = tableBlueprint(state, 1);
+    const slotIndex = clamp(int(ball && ball.slotIndex, 2), 0, 4);
+    const slot = blueprint.innerSlots[slotIndex];
+    pending.innerSlotIndex = slotIndex;
+    const mirrorCost = blueprint.field && blueprint.field.law === "mirror"
+      ? Math.pow(0.84, Math.min(2, int(ball && ball.fieldCrossings, 0))) : 1;
+    pending.innerMult = slot.mult * mirrorCost;
+    pending.depthGain = slot.depth;
+    pending.heldCoins = Math.max(0, Math.floor(pending.baseCoins * pending.innerMult));
+    pending.phase = "choice2";
+    r.lastOutcome = `Mini-stół: ${slot.glyph} ${slot.name} ×${slot.mult}` +
+      (mirrorCost < 1 ? `, koszt zwierciadła ×${mirrorCost.toFixed(2)}` : "") +
+      `. Wstrzymano ${pending.heldCoins} monet.`;
+    emitEvent(state, "recursion.inner_settled", "player", r.lastOutcome);
+    if (r.policy === "dive2") {
+      const deep = resolveRecursionLevel2(state);
+      return { ok: true, autoDeep: true, slot, slotIndex, ...deep };
+    }
+    return { ok: true, slot, slotIndex, heldCoins: pending.heldCoins, pending };
+  }
+  function resolveRecursionLevel2(state, rngOverride) {
+    const layers = ensureLayers(state);
+    const r = layers.recursion;
+    const pending = r.pending;
+    if (!pending || pending.phase !== "choice2") {
+      return { ok: false, reason: "Poziom 2 wymaga najpierw wyniku mini-stołu." };
+    }
+    const distribution = recursionLevel2Distribution(state, tableBlueprint(state, 2));
+    let roll;
+    if (typeof rngOverride === "function") roll = clamp(num(rngOverride(), 0.5), 0, 0.999999);
+    else {
+      const seed = int(state.rngStreams.recursion, 41) || 41;
+      roll = mulberry32(seed)();
+      state.rngStreams.recursion = (seed * 1664525 + 1013904223) >>> 0 || 41;
+    }
+    let acc = 0, slotIndex = distribution.outcomes.length - 1;
+    for (let i = 0; i < distribution.outcomes.length; i++) {
+      acc += distribution.outcomes[i].probability;
+      if (roll < acc) { slotIndex = i; break; }
+    }
+    const slot = distribution.outcomes[slotIndex];
+    const finalCoins = Math.max(0, Math.floor(pending.heldCoins * slot.mult));
+    r.deepDives += 1;
+    state.heat = clamp(state.heat + 6, 0, 100);
+    const failure = slot.mult === 0 || pending.innerMult <= 0.1;
+    const depthGain = pending.depthGain + slot.depth;
+    const message = `Poziom 2: ${slot.glyph} ${slot.name} ×${slot.mult}. Powrót z ${finalCoins} monetami; głęboki slot zapieczętowany na 2 ręczne kulki.`;
+    const result = finishRecursion(state, pending, finalCoins, {
+      cashed: false, deepDived: true, depthGain, failure,
+      level2SlotIndex: slotIndex, message
+    });
+    return { ok: true, ...result, distribution, level2Slot: slot, roll };
+  }
+  function settleBall(state, outcome) {
+    const coins = Math.max(0, Math.round(outcome.coins || 0));
+    if (recursionEligible(state, outcome, coins)) {
+      const layers = ensureLayers(state);
+      const r = layers.recursion;
+      r.unlockedEver = true;
+      r.entries += 1;
+      const smallThreshold = Math.max(25, (state.stage || 1) * 15);
+      if (r.policy === "cash_small" && coins < smallThreshold) {
+        r.cashes += 1;
+        r.depth = clamp(r.depth + 1, 0, 999);
+        r.returns += 1;
+        if (r.awaitingRecovery) { r.recoveries += 1; r.awaitingRecovery = false; }
+        state.heat = Math.max(0, state.heat - 3);
+        r.lastOutcome = `Polityka wypłaciła małą wypłatę ${coins} monet i +1 Głębia.`;
+        const result = applySettledBall(state, { ...outcome, recursionReturn: true }, coins);
+        emitEvent(state, "recursion.returned", "policy", r.lastOutcome);
+        return { ...result, recursion: { cashed: true, auto: true, baseCoins: coins,
+          finalCoins: coins, mult: 1, depthGain: 1, depth: r.depth, seal: r.seal,
+          echo: r.echo, message: r.lastOutcome } };
+      }
+      const pending = {
+        phase: "choice1",
+        slotIndex: outcome.slotIndex,
+        baseCoins: coins,
+        heldCoins: coins,
+        dived: false,
+        innerSlotIndex: null,
+        innerMult: 1,
+        depthGain: 0,
+        aimX: clamp(num(state.lastEmitterX, 210), 36, 384),
+        outcome: {
+          slotIndex: outcome.slotIndex,
+          events: Array.isArray(outcome.events) ? [...outcome.events] : [],
+          material: outcome.material || "standard",
+          heatAtSettle: num(outcome.heatAtSettle, state.heat || 0),
+          overheated: !!outcome.overheated,
+          contractId: outcome.contractId == null ? null : outcome.contractId,
+          countsForContract: outcome.countsForContract !== false,
+          automated: false,
+          fieldCrossings: outcome.fieldCrossings || 0
+        }
+      };
+      r.pending = pending;
+      r.lastOutcome = `Głęboki slot wstrzymał ${coins} monet: wypłać albo nurkuj.`;
+      emitEvent(state, "recursion.entered", "player", r.lastOutcome);
+      if (r.policy === "dive1" || r.policy === "dive2") beginRecursionDive(state);
+      return {
+        coins: 0, messages: [r.lastOutcome], contractResult: null,
+        chainResult: null, fieldResult: null,
+        recursionPending: true, pending,
+        recursion: { pending: true, baseCoins: coins, heldCoins: coins,
+          deepSlot: r.deepSlot, policy: r.policy, message: r.lastOutcome }
+      };
+    }
+    return applySettledBall(state, outcome, coins);
   }
 
   function checkAchievements(state) {
@@ -1301,6 +1906,9 @@
   }
 
   function canDrop(state, material) {
+    if (ensureLayers(state).recursion.pending) {
+      return { ok: false, reason: "Najpierw rozlicz decyzję głębi: wypłać albo nurkuj." };
+    }
     if (state.overheatLock > 0) return { ok: false, reason: "Reaktor jest zablokowany po przegrzaniu." };
     if (state.balls <= 0) return { ok: false, reason: "Brak kulek. Poczekaj na regenerację." };
     if (material !== "standard" && (state.materials[material] || 0) <= 0) {
@@ -1457,6 +2065,7 @@
     if (gain <= 0) return { ok: false, reason: "Prestiż wymaga etapu 5 albo 20000 monet w biegu." };
     if (!DOCTRINES[doctrineId]) return { ok: false, reason: "Wybierz doktrynę na następny bieg." };
     if (state.activeContract) return { ok: false, reason: "Najpierw ukończ albo porzuć aktywny kontrakt." };
+    if (ensureLayers(state).recursion.pending) cashOutRecursion(state, "prestige");
     const keep = {
       sparks: state.sparks + gain,
       cores: state.cores,
@@ -1483,8 +2092,11 @@
       schemaVersion: state.schemaVersion || 1,
       layers: (() => { const layers = JSON.parse(JSON.stringify(ensureLayers(state)));
         layers.chain.value = 0; layers.chain.seriesBalls = 0; layers.chain.lastSlot = null;
-        layers.chain.shield = false; return layers; })(),
-      rngStreams: state.rngStreams || { contracts: state.contractSeed, fields: 17, chain: 29 },
+        layers.chain.shield = false;
+        layers.recursion.unlockedEver = true;
+        layers.recursion.pending = null; layers.recursion.seal = 0; layers.recursion.echo = 0;
+        return layers; })(),
+      rngStreams: state.rngStreams || { contracts: state.contractSeed, fields: 17, chain: 29, recursion: 41 },
       eventLog: (state.eventLog || []).slice(-20),
       mutationOffers: generateMutationOffers(state),
       migratedFrom: state.migratedFrom
@@ -1539,14 +2151,19 @@
     return pegs;
   }
 
-  function createBoard(state) {
+  function createBoard(state, blueprint) {
+    if (blueprint && blueprint.depth === 1) {
+      return { pegs: createInnerPegs(blueprint), sockets: [], modules: [], blueprint, inner: true };
+    }
     return {
       pegs: createPegs(state),
       sockets: SOCKETS,
       modules: Object.entries(state.placedModules || {}).map(([socketId, placed]) => {
         const socket = SOCKETS.find((s) => s.id === socketId);
         return { socketId, type: placed.type, hp: placed.hp, x: socket.x, y: socket.y, r: MODULES[placed.type].radius };
-      })
+      }),
+      blueprint: blueprint || null,
+      inner: false
     };
   }
 
@@ -1554,22 +2171,39 @@
     const material = MATERIALS[options.material] || MATERIALS.standard;
     const rng = options.rng || Math.random;
     const power = clamp(options.power || 0, 0, 1);
-    const spread = (options.automated ? 18 : 7) * spreadMultiplier(state) * (0.55 + power);
+    const spread = (options.automated ? 18 : options.tableDepth === 1 ? 20 : 7) *
+      spreadMultiplier(state) * (0.55 + power);
     if (!options.automated && options.countsForContract !== false && Number.isFinite(options.x)) {
       state.lastEmitterX = clamp(options.x, 36, 384);
       state.lastEmitterPower = power;
       state.lastMaterial = material.id;
     }
-    const angle = (rng() * 2 - 1) * 0.16 * spreadMultiplier(state) * (0.6 + power);
+    const angle = (rng() * 2 - 1) * (options.tableDepth === 1 ? 0.54 : 0.16) *
+      spreadMultiplier(state) * (0.6 + power);
+    const tableDepth = clamp(int(options.tableDepth, 0), 0, 1);
+    const blueprint = options.blueprint || null;
+    let echoMult = 1;
+    if (tableDepth === 0 && !options.automated && options.countsForContract !== false) {
+      const layers = ensureLayers(state);
+      if (layers.recursion.enabled && layers.recursion.echo > 0) {
+        layers.recursion.echo -= 1;
+        echoMult = 1.18;
+      }
+    }
     return {
       x: clamp(options.x || BOARD.width / 2, 24, BOARD.width - 24) + (rng() * 2 - 1) * spread,
       y: BOARD.emitterY,
       vx: Math.sin(angle) * (70 + power * 150),
       vy: 45 + power * 150,
-      r: material.radius,
+      r: material.radius * (tableDepth === 1 ? 0.78 : 1),
       material: material.id,
       power,
-      valueMult: material.value,
+      valueMult: material.value * echoMult,
+      recursionEcho: echoMult > 1,
+      tableDepth,
+      blueprint,
+      gravityScale: blueprint && blueprint.physics ? blueprint.physics.gravityScale : tableDepth === 1 ? 0.82 : 1,
+      slotCount: tableDepth === 1 ? 5 : 7,
       bonusCoins: 0,
       events: [],
       hitCooldowns: {},
@@ -1610,17 +2244,25 @@
   }
 
   function applyFieldPhysics(state, ball, dt, events) {
-    const cfg = fieldConfig(state);
+    let cfg = fieldConfig(state);
+    if (ball.tableDepth === 1 && ball.blueprint && ball.blueprint.field) {
+      const bpField = ball.blueprint.field;
+      const zoneId = bpField.zone === "left" ? "right" : bpField.zone === "right" ? "left" : "center";
+      cfg = { law: FIELD_LAWS[bpField.law], zone: FIELD_ZONES[zoneId], direction: -bpField.direction };
+    }
     if (!cfg) { ball.fieldInside = false; return; }
     const z = cfg.zone;
     const inside = ball.x >= z.x0 && ball.x <= z.x1 && ball.y >= z.y0 && ball.y <= z.y1;
     ball.fieldCooldown = Math.max(0, (ball.fieldCooldown || 0) - dt);
     if (inside && !ball.fieldInside && ball.fieldCooldown <= 0) {
-      ball.fieldCooldown = 0.75;
+      // Review Puszka: zwierciadło wygrywało głównie darmową korektą błędu
+      // na granicy strefy bocznej. Słabsze odbicie/dryf i dłuższy cooldown
+      // zostawiają trasę lewa-prawa, ale nie ratują każdego złego kąta.
+      ball.fieldCooldown = 1.1;
       ball.fieldCrossings = (ball.fieldCrossings || 0) + 1;
       ball.events.push("field_boundary");
       events.push("field_boundary");
-      if (cfg.law.id === "mirror") ball.vx = -ball.vx * 0.82 + cfg.direction * 18;
+      if (cfg.law.id === "mirror") { ball.vx = -ball.vx * 0.62 + cfg.direction * 8; ball.valueMult *= 0.84; }
     }
     if (inside) {
       ball.fieldTime = (ball.fieldTime || 0) + dt;
@@ -1637,7 +2279,7 @@
         ball.vx += (centerX - ball.x) * 4.0 * cfg.direction * dt;
         ball.vy += (353 - ball.y) * 0.35 * cfg.direction * dt;
       } else if (cfg.law.id === "mirror") {
-        ball.vx += cfg.direction * 55 * dt;
+        ball.vx += cfg.direction * 30 * dt;
       }
     }
     ball.fieldInside = inside;
@@ -1663,6 +2305,8 @@
       // Natywny rdzeń WASM już policzył grawitację, ściany, kołki i pole lokalne.
       if (options.pegHits) ball.valueMult += options.pegHits * (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
       if (options.fieldHits) {
+        const cfg0 = fieldConfig(state);
+        if (cfg0 && cfg0.law.id === "mirror") ball.valueMult *= Math.pow(0.84, options.fieldHits);
         ball.fieldCrossings = (ball.fieldCrossings || 0) + options.fieldHits;
         ball.events.push("field_boundary");
         events.push("field_boundary");
@@ -1674,7 +2318,7 @@
       }
     } else {
     applyFieldPhysics(state, ball, dt, events);
-    let gravity = 620 * material.gravity * galaxy.gravity;
+    let gravity = 620 * material.gravity * galaxy.gravity * (ball.gravityScale || 1);
     if (state.activeMutation === "heavy_air_rich") gravity *= 1.25;
     if (state.activeContract && state.activeContract.rule === "heavy_air") gravity *= 1.3;
     ball.vy += gravity * dt;
@@ -1705,10 +2349,10 @@
     }
 
     }
-    if (hasNode(state, "cores", "gravity_lens") && ball.y > 420 && ball.captured <= 0) {
+    if (ball.tableDepth !== 1 && hasNode(state, "cores", "gravity_lens") && ball.y > 420 && ball.captured <= 0) {
       ball.vx += (BOARD.width / 2 - ball.x) * 0.55 * dt;
     }
-    for (const mod of board.modules) {
+    for (const mod of ball.tableDepth === 1 ? [] : board.modules) {
       const placed = state.placedModules[mod.socketId];
       if (!placed || placed.hp <= 0) continue;
       const dx = ball.x - mod.x, dy = ball.y - mod.y;
@@ -1818,14 +2462,15 @@
       }
     }
 
+    const slotCount = ball.slotCount || (ball.tableDepth === 1 ? 5 : 7);
     if (ball.y >= BOARD.settleY) {
       ball.settled = true;
-      ball.slotIndex = clamp(Math.floor((ball.x / BOARD.width) * 7), 0, 6);
+      ball.slotIndex = clamp(Math.floor((ball.x / BOARD.width) * slotCount), 0, slotCount - 1);
       events.push("slot");
     }
     if (ball.age > 18) {
       ball.settled = true;
-      ball.slotIndex = clamp(Math.floor((ball.x / BOARD.width) * 7), 0, 6);
+      ball.slotIndex = clamp(Math.floor((ball.x / BOARD.width) * slotCount), 0, slotCount - 1);
       events.push("timeout_slot");
     }
     return events;
@@ -2074,7 +2719,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -2099,6 +2744,7 @@
       ["doctrines", "Doktryny", prestigeGain(state) > 0 || (state.prestiges || 0) >= 1, "Odblokuje się, gdy prestiż będzie dostępny: etap 5 albo 20000 monet w biegu."],
       ["sparksTree", "Drzewo Iskier", (state.prestiges || 0) >= 1 || (state.sparks || 0) > 0 || ((state.trees || {}).sparks || []).length > 0, "Odblokuje się po pierwszym prestiżu, gdy zdobędziesz Iskry."],
       ["galaxies", "Galaktyki", (state.prestiges || 0) >= 1, "Odblokuje się po pierwszym prestiżu. Galaktykę wybierasz na początku biegu."],
+      ["recursion", "Rekurencja lite", recursionUnlocked(state), "Odblokuje się po pierwszym prestiżu albo przy 50 Iskrach. Jeden slot otworzy się do mini-stołu: wypłać albo nurkuj głębiej."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -2121,6 +2767,17 @@
       progress: { current, target, unit, percent: target > 0 ? clamp(Math.round(current / target * 100), 0, 100) : 100 },
       action: { tab, label: actionLabel }
     });
+    const recursion = ensureLayers(state).recursion;
+    if (recursion.pending) {
+      const p = recursion.pending;
+      return goal("Rekurencja lite", p.phase === "choice1" ? "Wypłać czy nurkuj?" : p.phase === "choice2" ? "Wypłać czy poziom 2?" : "Celuj w mini-stole",
+        p.phase === "choice1"
+          ? `Głęboki slot wstrzymał ${p.heldCoins} monet. Wypłata daje +1 Głębia i slot zostaje otwarty. Nurkowanie otwiera mini-stół, ale potem slot jest zapieczętowany na 2 ręczne kulki.`
+          : p.phase === "choice2"
+            ? `Po mini-stole wstrzymano ${p.heldCoins} monet. Wypłać teraz albo ryzykuj statystyczny poziom 2.`
+            : "Wybierz lewą, środek albo prawą stronę mini-stołu i upuść kulkę w głąb.",
+        p.heldCoins, p.heldCoins, "monet", "table", "Otwórz decyzję głębi");
+    }
     if (state.activeContract) {
       const c = state.activeContract;
       const firstGuide = done === 0 && !c.boss
@@ -2151,6 +2808,11 @@
       return goal("Pola lokalne", "Wybierz prawo i strefę pola",
         "Pierwsze pole jest darmowe: lepki ładunek kontroluje tor, zwierciadło odwraca prędkość poziomą, studnia przyciąga do środka strefy. Potem ręczne przekroczenia granicy budują Łańcuch Rezonansu.",
         0, 1, "wybór", "contracts", "Wybierz pole");
+    }
+    if (recursionUnlocked(state) && recursion.enabled && !recursion.slotChosen) {
+      return goal("Rekurencja lite", "Wybierz głęboki slot",
+        "Jeden slot przestanie być tylko wypłatą. Ręczna kulka w tym slocie wstrzyma monety: wypłacisz bezpiecznie z +1 Głębią albo zanurkujesz do mini-stołu. Pierwszy wybór slotu jest darmowy.",
+        0, 1, "wybór", "table", "Wybierz głęboki slot");
     }
     if (done === 0 && (state.drops || 0) === 0 && (state.prestiges || 0) === 0) {
       return goal("Pierwszy kontrakt · krok 1/3", "Wybierz kontrakt",
@@ -2186,6 +2848,7 @@
     SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
+    RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -2198,7 +2861,11 @@
     stepBall, payoutForBall, expectedPayout,
     defaultLayers, sanitizeLayers, ensureLayers, emitEvent, bigParts, formatBigNumber,
     fieldsUnlocked, fieldConfig, setLayerEnabled, chooseFieldLaw, spendChain,
-    evaluateChain, nextChainCondition
+    evaluateChain, nextChainCondition,
+    recursionUnlocked, recursionConfig, tableBlueprint, createInnerPegs,
+    sampleDistribution, recursionLevel2Distribution, chooseDeepSlot,
+    setRecursionPolicy, spendDepth, cashOutRecursion, beginRecursionDive,
+    createInnerBall, settleInnerBall, resolveRecursionLevel2
   };
   global.PlinkoCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
