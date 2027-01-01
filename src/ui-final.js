@@ -36,3 +36,51 @@ export function queueToast(message, show) {
 export function spendNeedsConfirm(cost, balance) {
   return balance > 0 && cost / balance > UI_FINAL.spendBrakeConfirmAbove;
 }
+
+export function initUiFinal(doc = document) {
+  doc.documentElement.dataset.theme = "amoled";
+  doc.body.classList.add("ui-amoled");
+  collapseBanner(doc.getElementById("contractBanner"));
+
+  const panel = doc.querySelector(".panel, #panel, main");
+  if (panel) {
+    let saved = 0;
+    panel.addEventListener("scroll", () => { saved = panel.scrollTop; }, { passive: true });
+    new MutationObserver(() => { panel.scrollTop = saved; }).observe(panel, { childList: true });
+  }
+
+  const tabs = doc.querySelector(".tabs, #tabs, nav");
+  if (tabs && !doc.querySelector(".ui-subtabs")) {
+    const sub = doc.createElement("div");
+    sub.className = "ui-subtabs";
+    sub.innerHTML = '<button type="button">Kontrakty</button><button type="button">Stół</button>';
+    tabs.appendChild(sub);
+  }
+
+  const toast = doc.getElementById("toast");
+  if (toast) {
+    new MutationObserver(() => {
+      if (toast.textContent) queueToast(toast.textContent, () => {});
+    }).observe(toast, { childList: true, characterData: true, subtree: true });
+  }
+
+  doc.addEventListener("click", (event) => {
+    const btn = event.target.closest("button");
+    if (!btn) return;
+    if (btn.id === "dropBtn") showCooldown(btn, 1);
+    const cost = Number(btn.dataset.cost || 0);
+    const balance = Number((doc.getElementById("coinsLabel") || {}).textContent || 0);
+    if (cost && spendNeedsConfirm(cost, balance) && !confirm("Duży wydatek. Kontynuować?")) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+  }, true);
+
+  window.addEventListener("popstate", () => {
+    doc.querySelectorAll(".ui-sheet.open, .sheet.open").forEach((s) => s.classList.remove("open"));
+  });
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => initUiFinal());
+  else initUiFinal();
+}
