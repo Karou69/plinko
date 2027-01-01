@@ -264,3 +264,15 @@ przygotowuje 3 karty mutacji oraz serię kalibracyjną, której cel wynika
 z mediany symulowanych wypłat 5 kulek aktywnej gry, nie z dochodu dyżuru.
 Mutacja odblokowuje się na stałe dopiero po wygraniu kontraktu z aktywną
 mutacją, więc offline zbiera hipotezy, ale nie wygrywa gry za gracza.
+
+
+## P0+P1: fundament warstw, pola lokalne, Łańcuch Rezonansu
+
+Wdrożone jako pierwszy pionowy wycinek projektu systemowego, bez rekurencji,
+topologii i ewolucji. Namespace warstw w zapisie v8, flagi wyłączenia
+z konwersją/archiwum, dziennik zdarzeń z przyczyną, strumienie RNG, helpery
+wielkich liczb, trzy prawa pól × trzy strefy, warunek serii łańcucha
+i interwencje zamiast mnożnika za klikanie. Ocena personami botów:
+`npm run simulate:personas` (szybka, bezpieczna, ekonomiczna,
+eksperymentalna, optymalna) mierzy decyzje, interwencje, dominację praw
+i ablację, nie tylko dochód. Werdykt i liczby: raport P0+P1 poza repo.

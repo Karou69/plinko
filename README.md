@@ -2,7 +2,7 @@
 
 Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
 reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
-i galaktykach zmieniających fizykę.
+galaktykach zmieniających fizykę, polach lokalnych i Łańcuchu Rezonansu (P0+P1).
 
 Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
 
@@ -32,6 +32,7 @@ npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
 npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
+npm run simulate:personas # persony botów P1: decyzje, dominacja praw, ablacja pól
 ```
 
 Android:
@@ -53,3 +54,29 @@ gra kopiuje go do `plinko_imperium_ad_v7_backup` i przenosi część postępu
 (monety w skali logarytmicznej, Iskry, Rdzenie, etap, osiągnięcia na części).
 Migracja zobaczy stary zapis tylko przy tym samym pakiecie aplikacji, podpisie
 i originie `file://` co poprzednia instalacja.
+
+## Pola lokalne i Łańcuch Rezonansu (P0+P1)
+
+Po drugim kontrakcie (razem z pierwszą mutacją, przed bossem) odblokowują się
+pola lokalne: gracz za darmo wybiera prawo fizyki (lepki ładunek, zwierciadło,
+studnia) i strefę stołu (lewa/środek/prawa). Kontur, glif i strzałki na planszy
+pokazują strefę i kierunek; informacja nie opiera się tylko na kolorze.
+Ręczna kulka przekraczająca granicę pola daje maks. 1 Odłamek Prawa
+(zmiana prawa 8, przesunięcie poza interwencją 5).
+
+Łańcuch Rezonansu nagradza ręczne serie: jeden widoczny warunek naraz
+(granica pola, przeciwna strona, ciepło 35–75%, dwa moduły). Spełnienie +1
+(cap 12), neutralna kulka bez zmiany, złamanie obniża łańcuch o połowę.
+Łańcuch wydaje się na interwencje: obrót pola 3, przesunięcie do sąsiedniej
+strefy 4, tarcza 4, zmiana warunku 3. Automatyka utrzymuje maks. 2 i nie
+łamie ręcznego łańcucha; offline daje 0 i nie resetuje serii; bliźniaki/echo
+nie farmią łańcucha ani odłamków.
+
+Fundament P0: zapis v8 ma `schemaVersion`, namespace `layers.fields` /
+`layers.chain` z flagami `enabled`, dziennik zdarzeń z przyczyną (maks. 40),
+strumienie RNG per podsystem i helpery wielkich liczb. Nieznane namespace
+z nowszego zapisu są zachowywane. Wyłączenie warstwy (prototypowo, przez
+`setLayerEnabled`) zostawia grywalną bazę: odłamki konwertują się 4:1 na
+części, przypisanie pola i wartość łańcucha trafiają do archiwum i wracają
+po ponownym włączeniu bez duplikacji. Fizyka pól działa identycznie w JS
+i WASM (`plinko_set_field`), co sprawdza benchmark parytetu.
