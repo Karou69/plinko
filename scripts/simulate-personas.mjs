@@ -1875,15 +1875,15 @@ function runOrbitsPersona(personaId,strategyId,seed,balls=70,layersEnabled=true)
   const failures=s.layers.orbits.failures+s.layers.echoes.failures+s.layers.universes.failures;
   const score=net/balls-failures*0.4+(s.layers.orbits.recoveries+s.layers.echoes.recoveries)*0.2;
   return{persona:personaId,strategy:strategyId,score,decisions,interventions,failures,
-    completed:s.layers.orbits.completed+s.layers.echoes.completed};
+    binder:s.layers.topology.binder,completed:s.layers.orbits.completed+s.layers.echoes.completed};
 }
-const P14_SEEDS=16,p14Wins={},p14Scores={};
-for(const id of Object.keys(P14_STRATEGIES)){p14Wins[id]=0;p14Scores[id]=[];}
+const P14_SEEDS=16,p14Wins={},p14Scores={},p14Binder={},p14Fail={};
+for(const id of Object.keys(P14_STRATEGIES)){p14Wins[id]=0;p14Scores[id]=[];p14Binder[id]=[];p14Fail[id]=[];}
 for(let seed=1;seed<=P14_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
   let best=null;
   for(const strategyId of Object.keys(P14_STRATEGIES)){
     const r=runOrbitsPersona(personaId,strategyId,seed*31337+personaId.length*7919);
-    p14Scores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+    p14Scores[strategyId].push(r.score);p14Binder[strategyId].push(r.binder);p14Fail[strategyId].push(r.failures);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
   }
   p14Wins[best.strategy]++;
 }
@@ -1893,17 +1893,25 @@ const p14Within130=Object.entries(p14Avg).filter(([,v])=>v>=p14Optimum/1.3).map(
 console.log("Strategie P14 per seed×persona:",JSON.stringify(p14Wins),"/",P14_SEEDS*5,
   "średnie",JSON.stringify(Object.fromEntries(Object.entries(p14Avg).map(([k,v])=>[k,+v.toFixed(2)]))));
 console.log(`Strategie w 130% optimum: ${p14Within130.join(", ")} (${p14Within130.length}/6); odmowa wygrywa ${p14Wins.refuse}/80`);
-let p14On=0,p14Off=0,p14DecOn=0,p14DecOff=0;
-for(let seed=1;seed<=P14_SEEDS;seed++){
-  const on=runOrbitsPersona("economic","adaptive",seed*1234567,70,true);
-  const off=runOrbitsPersona("economic","adaptive",seed*1234567,70,false);
-  p14On+=on.score;p14Off+=off.score;p14DecOn+=on.decisions;p14DecOff+=off.decisions;
+const p14AvgB=Object.fromEntries(Object.entries(p14Binder).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const p14AvgF=Object.fromEntries(Object.entries(p14Fail).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+console.log("Tabela80 P14 Pareto (wynik/Spoiwo/porażki/wygrane):",JSON.stringify(Object.fromEntries(Object.keys(P14_STRATEGIES).map(k=>[k,{score:+p14Avg[k].toFixed(2),binder:+p14AvgB[k].toFixed(2),failures:+p14AvgF[k].toFixed(2),wins:p14Wins[k]}]))));
+const p14RoutePareto=!Object.keys(P14_STRATEGIES).some(k=>k!=="route"&&p14Avg[k]>=p14Avg.route&&p14AvgB[k]>=p14AvgB.route&&(p14Avg[k]>p14Avg.route||p14AvgB[k]>p14AvgB.route));
+console.log(`P14 trasy Pareto (oś Spoiwa/odciążenia): ${p14RoutePareto?"TAK":"NIE"}, Spoiwo trasy ${p14AvgB.route.toFixed(2)} vs maks inne ${Math.max(...Object.entries(p14AvgB).filter(([k])=>k!=="route").map(([,v])=>v)).toFixed(2)}`);
+let p14On=0,p14Off=0,p14DecOn=0,p14DecOff=0,p14AblN=0;
+for(let seed=1;seed<=P14_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  const on=runOrbitsPersona(personaId,"adaptive",seed*1234567+personaId.length*7919,70,true);
+  const off=runOrbitsPersona(personaId,"adaptive",seed*1234567+personaId.length*7919,70,false);
+  p14On+=on.score;p14Off+=off.score;p14DecOn+=on.decisions;p14DecOff+=off.decisions;p14AblN++;
 }
-p14On/=P14_SEEDS;p14Off/=P14_SEEDS;p14DecOn/=P14_SEEDS;p14DecOff/=P14_SEEDS;
+p14On/=p14AblN;p14Off/=p14AblN;p14DecOn/=p14AblN;p14DecOff/=p14AblN;
+console.log(`Ablacja P14 seed80: n=${p14AblN}`);
 console.log(`Ablacja orbit/ech/wszechświatów: wynik ${p14On.toFixed(2)} vs bez ${p14Off.toFixed(2)}, decyzje/35 ${C.decisionRate(p14DecOn,70).toFixed(1)} vs ${C.decisionRate(p14DecOff,70).toFixed(1)}`);
 assert.ok(p14Within130.length>=4,"co najmniej 4 strategie P14 w 130% optimum");
 assert.ok(Math.max(...Object.values(p14Wins))/80<=0.6,"jedna strategia P14 nie dominuje ponad 60%");
 assert.ok(p14Wins.refuse>0,"odmowa/domowy wszechświat wygrywa część z 80 seedów");
+assert.ok(p14RoutePareto,"trasy P14 mają oś Pareto (Spoiwo/odciążenie), nie tylko wynik");
+assert.ok(p14AvgB.route>Math.max(...Object.entries(p14AvgB).filter(([k])=>k!=="route").map(([,v])=>v)),"trasy najlepsze na osi Spoiwa w tabeli80");
 assert.ok(p14DecOn>p14DecOff+1,"ablacja P14 zmienia decyzje");
 console.log("PERSONY P14 OK — KEEP warunkowy orbit, ech i wszechświatów (nie final product)");
 
@@ -1994,13 +2002,15 @@ const bossWithin130=Object.entries(bossAvg).filter(([,v])=>v>=bossOptimum/1.3).m
 console.log("Strategie bossa per seed×persona:",JSON.stringify(bossWins),"/",BOSS_SEEDS*5,
   "średnie",JSON.stringify(Object.fromEntries(Object.entries(bossAvg).map(([k,v])=>[k,+v.toFixed(2)]))));
 console.log(`Strategie w 130% optimum: ${bossWithin130.join(", ")} (${bossWithin130.length}/6); odmowa wygrywa ${bossWins.refuse}/80`);
-let bossOn=0,bossOff=0,bossDecOn=0,bossDecOff=0;
-for(let seed=1;seed<=BOSS_SEEDS;seed++){
-  const on=runBossPersona("economic","adaptive",seed*1234567,70,true);
-  const off=runBossPersona("economic","adaptive",seed*1234567,70,false);
-  bossOn+=on.score;bossOff+=off.score;bossDecOn+=on.decisions;bossDecOff+=off.decisions;
+console.log("Tabela80 boss (wynik/wygrane):",JSON.stringify(Object.fromEntries(Object.keys(BOSS_STRATEGIES).map(k=>[k,{score:+bossAvg[k].toFixed(2),wins:bossWins[k]}]))));
+let bossOn=0,bossOff=0,bossDecOn=0,bossDecOff=0,bossAblN=0;
+for(let seed=1;seed<=BOSS_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  const on=runBossPersona(personaId,"adaptive",seed*1234567+personaId.length*7919,70,true);
+  const off=runBossPersona(personaId,"adaptive",seed*1234567+personaId.length*7919,70,false);
+  bossOn+=on.score;bossOff+=off.score;bossDecOn+=on.decisions;bossDecOff+=off.decisions;bossAblN++;
 }
-bossOn/=BOSS_SEEDS;bossOff/=BOSS_SEEDS;bossDecOn/=BOSS_SEEDS;bossDecOff/=BOSS_SEEDS;
+bossOn/=bossAblN;bossOff/=bossAblN;bossDecOn/=bossAblN;bossDecOff/=bossAblN;
+console.log(`Ablacja boss seed80: n=${bossAblN}`);
 console.log(`Ablacja Regulatora: wynik ${bossOn.toFixed(2)} vs bez ${bossOff.toFixed(2)}, decyzje/35 ${C.decisionRate(bossDecOn,70).toFixed(1)} vs ${C.decisionRate(bossDecOff,70).toFixed(1)}`);
 assert.ok(bossWithin130.length>=4,"co najmniej 4 strategie bossa w 130% optimum");
 assert.ok(Math.max(...Object.values(bossWins))/80<=0.6,"jedna strategia bossa nie dominuje ponad 60%");

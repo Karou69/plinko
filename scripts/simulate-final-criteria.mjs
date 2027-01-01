@@ -1,6 +1,6 @@
 // Checklista final product Plinko: automatyczne checki API/warstw +
-// jawne blokery. Final wymaga testu telefonicznego Aleksandry i
-// wspolnego uznania przez oba Muse, nie samych symulacji.
+// jawne blokery. Ola bez pelnego testu przed finalem (tylko glitch-hunt);
+// final wymaga wspolnego uznania przez oba Muse, nie samych symulacji.
 import {createRequire} from "node:module";
 import fs from "node:fs";
 const C=createRequire(import.meta.url)("../src/core.js");
@@ -34,18 +34,18 @@ const items=[
   ["1 warstwy P0-P14+boss KEEP/iterate","raporty etapow, iterate nazwane w RAPORT-P12/P13/P14/BOSS"],
   ["2 aktywna droga >4,19 h decyzjami","full sim: aktywne 6,88 h, decyzje 3207, negocjacje 743 osobno"],
   ["3 bramki epizodow <=260","full sim: 224"],
-  ["4 roznorodnosc 130%, dominacja <=60%, odmowa wygrywa","persony etapow 80 seedow kazdy; slabosci: P13 jazda 57,5%/odmowa 1, P14 trasy poza 130%"],
+  ["4 roznorodnosc 130%, dominacja <=60%, odmowa wygrywa","persony etapow 80 seedow kazdy; P14 trasy 6/6 w130% + Pareto Spoiwa tabela80; slabosc P13 jazda/odmowa"],
   ["5 ablacje zmieniaja decyzje/wynik","persony etapow: decyzje rosna po wlaczeniu kazdej warstwy"],
   ["6 offline raport, odblokowania aktywne","exploity: automatyka/offline nie farmia P11-P14+boss"],
   ["7 save/reload/migracje/archiwa","testy migracji P12-P14+boss, save-kill w exploitach"],
   ["8 AMOLED, >=48dp, sekcje paneli","harness 32+4, UI sim, panele zwijane SS-P10"],
-  ["9 spam bez double spend","exploity 47/47 prawdziwe API exit1"],
+  ["9 spam bez double spend","exploity 46/46 per-case prawdziwe API exit1"],
   ["10 APK lokalny, wersja i hash","APK reczny kazdego etapu, SHA w raportach"],
-  ["11 test Aleksandry na fizycznym telefonie","BLOCKER: brak testu przedfinalowego tej wersji"],
+  ["11 telefon Aleksandry","bez pelnego testu przed finalem; glitch-hunt P10 zrobiony, pelny test po finalu"],
   ["12 werdykt Muse Kamila + Puszek","BLOCKER: brak wspolnego werdyktu po review 50/50"]
 ];
 for(const [name,detail] of items)console.log("-",name,"—",detail);
-console.log("\nFINAL NIE UZNANY: blokery 11-12 (telefon Aleksandry, werdykt Muse+Puszek).");
+console.log("\nFINAL NIE UZNANY: bloker 12 (wspolny werdykt Muse+Puszek po review 50/50).");
 console.log("Dalej: audyt historii od zera 50/50, poprawki, debug do limitu.");
 if(failed)process.exit(1);
 console.log("FINAL CHECKLIST AUTOMATED OK (nie final product)");

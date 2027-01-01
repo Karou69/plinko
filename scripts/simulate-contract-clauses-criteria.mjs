@@ -1,50 +1,23 @@
-// Kryteria P7 klauzule kontraktow (baza 540c6df, przed API P7).
-// Nie zgaduje nazw: sprawdza wymagane API i raportuje braki.
-// Jedna definicja decyzji: swiadomy wybor zmieniajacy konfiguracje,
-// ryzyko albo nastepna kulke. Raport decyzje/35 i /100, bramki osobno.
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const C = require("../src/core.js");
-
-const REQUIRED_API = [
-  "contractClausesUnlocked",
-  "contractClausesConfig",
-  "previewContractClause",
-  "applyContractClause"
-];
-const REQUIRED_FIELDS = [
-  "enabled", "unlockedEver", "active", "offered", "decisions",
-  "interventions", "failures", "recoveries", "lastOutcome", "archived"
-];
-
-const missingApi = REQUIRED_API.filter((name) => typeof C[name] !== "function");
-const state = C.defaultState(0);
-const layer = state.layers && state.layers.contractClauses;
-const missingFields = layer
-  ? REQUIRED_FIELDS.filter((field) => !(field in layer))
-  : REQUIRED_FIELDS;
-
-console.log("Kryteria P7 klauzule kontraktow:");
-console.log("- jawny warunek, nagroda, kara i czas przed przyjeciem");
-console.log("- odmowa klauzuli jest realna strategia, brak klauzuli wygrywa czesc seedow");
-console.log("- klauzula zmienia decyzje w serii, sama premia procentowa nie przechodzi");
-console.log("- zlamanie nie kasuje buildu, powrot w tej samej albo nastepnej serii");
-console.log("- ablacja P7 zmienia decyzje albo wynik mierzalnie");
-console.log("- strategie w 130% optimum, alarm dominacji ponad 60%");
-console.log("- aktywna droga rosnie bez wzrostu bramek i bez offline");
-
-if (missingApi.length || missingFields.length) {
-  console.log("\nAPI P7 jeszcze niekompletne, persony czekaja na:");
-  if (missingApi.length) console.log(`- funkcje: ${missingApi.join(", ")}`);
-  if (missingFields.length) console.log(`- pola layers.contractClauses: ${missingFields.join(", ")}`);
-} else {
-  const config = C.contractClausesConfig(state);
-  console.log("\nAPI P7 obecne. Konfiguracja startowa:");
-  console.log(JSON.stringify({
-    unlocked: C.contractClausesUnlocked(state),
-    enabled: config.enabled,
-    active: config.active,
-    offered: config.offered
-  }, null, 2));
-}
+// Kryteria P7 przeciw prawdziwemu API, exit 1 przy FAIL.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+for(const n of ["contractClausesUnlocked","contractClausesConfig","previewContractClause","applyContractClause"])
+  assert.equal(typeof C[n],"function",n);
+function st(){const s=C.defaultState(0);s.contractsDone=12;s.coins=1000;s.balls=99;
+  s.materials={heavy:99,light:99,copper:99};s.mutationOffers=[];C.refreshOffers(s);return s;}
+const s=st();
+for(const f of ["enabled","unlockedEver","active","offered","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+  assert.ok(f in s.layers.contractClauses,f);
+assert.equal(C.contractClausesUnlocked(s),true);
+assert.equal(C.previewContractClause(C.defaultState(0),"no_heavy").ok,false);
+C.startContract(s,s.offers[0].id);
+s.layers.contractClauses.offered=["heat_band"];s.layers.contractClauses.offerClosed=false;
+const pv=C.previewContractClause(s,"heat_band");
+assert.equal(pv.ok,true);assert.ok(pv.condition&&pv.reward&&pv.penalty&&pv.duration&&pv.forecast>0,"warunek/nagroda/kara/czas jawne");
+assert.equal(C.applyContractClause(s,"heat_band").ok,true);
+const s2=st();C.startContract(s2,s2.offers[0].id);const coins=s2.coins;
+assert.equal(C.applyContractClause(s2,"refuse-all").ok,true);
+assert.equal(s2.coins,coins,"odmowa bez kary");
+assert.equal(C.applyContractClause(s2,"refuse-all").ok,false,"spam odmów blokowany");
+console.log("KRYTERIA P7 OK (prawdziwe API): klauzula jawna, odmowa bez kary/spamu");

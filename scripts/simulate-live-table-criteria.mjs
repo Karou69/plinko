@@ -1,64 +1,22 @@
-// Kryteria P5 zywy stol lite (baza aad71b7, przed API P5).
-// Skrypt nie zgaduje nazw: sprawdza wymagane API i raportuje braki.
-// Po wdrozeniu P5 podepnij persony pod te same progi i definicje decyzji.
-//
-// Jedna definicja decyzji: swiadomy wybor zmieniajacy konfiguracje,
-// ryzyko albo nastepna kulke. Rzut, losowy aim, automatyka i fizyka
-// sie nie licza. Raport: decyzje/35 i decyzje/100, rekurencja osobno.
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const C = require("../src/core.js");
-
-const REQUIRED_API = [
-  "liveTableUnlocked",
-  "liveTableConfig",
-  "previewLiveTableChange",
-  "applyLiveTableChange"
-];
-const REQUIRED_FIELDS = [
-  "enabled", "unlockedEver", "mode", "pendingChange", "announcedAt",
-  "decisions", "interventions", "failures", "recoveries",
-  "lastOutcome", "archived"
-];
-const THRESHOLDS = {
-  maxStrategyShare: 0.60,
-  withinOptimum: 1.30,
-  minActiveHoursGain: 0.5,
-  decisionsPer35Min: 6.9,
-  decisionsPer100Min: 19.7
-};
-
-const missingApi = REQUIRED_API.filter((name) => typeof C[name] !== "function");
-const state = C.defaultState(0);
-const layer = state.layers && state.layers.liveTable;
-const missingFields = layer
-  ? REQUIRED_FIELDS.filter((field) => !(field in layer))
-  : REQUIRED_FIELDS;
-
-console.log("Kryteria P5 zywy stol lite:");
-console.log(`- alarm dominacji strategii: >${THRESHOLDS.maxStrategyShare * 100}% wygranych seedow`);
-console.log(`- strategie w ${THRESHOLDS.withinOptimum * 100}% optimum, raport Pareto`);
-console.log(`- aktywna droga: co najmniej +${THRESHOLDS.minActiveHoursGain} h ponad P4 3,19 h, bez pompowania offline`);
-console.log(`- decyzje: co najmniej ${THRESHOLDS.decisionsPer35Min}/35 i ${THRESHOLDS.decisionsPer100Min}/100, rekurencja osobno`);
-console.log("- zapowiedz zmiany co najmniej serie wczesniej, z przyczyna w UI");
-console.log("- brak losowego niszczenia buildu: strata ograniczona, odwracalna albo zapowiedziana");
-console.log("- powrot po porazce w tej samej albo nastepnej serii");
-console.log("- ablacja P5 zmienia decyzje albo wynik mierzalnie");
-
-if (missingApi.length || missingFields.length) {
-  console.log("\nAPI P5 jeszcze niekompletne, testy person czekaja na:");
-  if (missingApi.length) console.log(`- funkcje: ${missingApi.join(", ")}`);
-  if (missingFields.length) console.log(`- pola layers.liveTable: ${missingFields.join(", ")}`);
-  console.log("Po wdrozeniu P5 podepnij persony pod progi powyzej bez zmiany definicji decyzji.");
-} else {
-  const config = C.liveTableConfig(state);
-  console.log("\nAPI P5 obecne. Konfiguracja startowa:");
-  console.log(JSON.stringify({
-    unlocked: C.liveTableUnlocked(state),
-    enabled: config.enabled,
-    mode: config.mode,
-    pendingChange: config.pendingChange
-  }, null, 2));
-  console.log("Uruchom persony P5 i porownaj z progami powyzej.");
-}
+// Kryteria P5 przeciw prawdziwemu API, exit 1 przy FAIL (assert).
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+for(const n of ["liveTableUnlocked","liveTableConfig","previewLiveTableChange","applyLiveTableChange"])
+  assert.equal(typeof C[n],"function",n);
+const s=C.defaultState(0);s.prestiges=5;s.sparks=1000;s.contractsDone=40;s.stage=5;
+s.layers.topology.routesDone=3;s.layers.scale.cyclesDone=120;s.heat=50;
+for(const f of ["enabled","unlockedEver","mode","pendingChange","announcedAt","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+  assert.ok(f in s.layers.liveTable,f);
+assert.equal(C.liveTableUnlocked(s),true);
+assert.equal(C.liveTableUnlocked(C.defaultState(0)),false);
+const stance=s.layers.liveTable.stance;
+const pv=C.previewLiveTableChange(s,"heal");
+assert.equal(pv.ok,true);assert.ok(pv.before.samples>0&&Number.isFinite(pv.delta.meanPayout));
+assert.equal(s.layers.liveTable.stance,stance,"preview nie mutuje");
+assert.equal(C.applyLiveTableChange(s,"heal").ok,true);
+assert.equal(s.layers.liveTable.pendingChange.id,"heal","zapowiedź przed skutkiem");
+assert.equal(C.applyLiveTableChange(s,"nope").ok,false);
+const off=C.setLayerEnabled(s,"liveTable",false);assert.equal(off.ok,true);
+assert.equal(C.previewLiveTableChange(s,"heal").ok,false,"ablacja wyłącza warstwę");
+console.log("KRYTERIA P5 OK (prawdziwe API): zapowiedź, preview bez mutacji, ablacja");

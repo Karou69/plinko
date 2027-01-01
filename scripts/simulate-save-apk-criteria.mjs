@@ -8,7 +8,7 @@ const CHECKLIST = [
   "unknown namespaces zachowane",
   "offline po aktualizacji bez podwojnej nagrody",
   "reczny build APK jako bramka etapu, powtarzalny",
-  "test instalacji na telefonie Aleksandry"
+  "install-over: ten sam podpis/package/versionCode rosnie; telefon po finalu"
 ];
 
 console.log("Kryteria save/migracji/APK przed finalem:");

@@ -475,7 +475,7 @@
       effect:"+1% ciepła / kulkę, +1 Odłamek co 3 krawędzie",desc:"Orbita skrajna: krawędzie karmią pole, seria grzeje."},
     route_orbit:{id:"route_orbit",name:"Orbita tras",glyph:"⌁",target:8,
       condition:"kulka przechodzi co najmniej 2 krawędzie",
-      effect:"+1 Spoiwo co 5 kulek z trasą",desc:"Orbita przepływu: blueprint prowadzi serię."},
+      effect:"+1 Spoiwo co 5 kulek z trasą, trasa odciąża obciążenia krawędzi",desc:"Orbita przepływu: blueprint prowadzi serię, jedyna oś Spoiwa i odciążenia (Pareto, nie mnożnik)."},
     hot_orbit:{id:"hot_orbit",name:"Gorąca orbita",glyph:"♨",target:12,
       condition:"kulka rozlicza się przy cieple co najmniej 55%",
       effect:"+2% ciepła / kulkę, +1 część co 10 kulek",desc:"Orbita blisko reaktora: tempo za ryzyko przegrzania."}
@@ -488,7 +488,7 @@
     diversity_echo:{id:"diversity_echo",name:"Echo różnorodności",glyph:"✦",target:6,
       condition:"różne sloty w serii (cel 6 z 7)",
       desc:"Echo odwiedza cały stół, monokultura nie wraca."},
-    chain_echo:{id:"chain_echo",name:"Echo łańcucha",glyph:"⛓",target:12,
+    chain_echo:{id:"chain_echo",name:"Echo łańcucha",glyph:"⛓",target:5,
       condition:"kulka spełnia warunek Łańcucha Rezonansu",
       desc:"Echo rezonansu: seria trzyma warunek łańcucha."},
     cool_echo:{id:"cool_echo",name:"Echo chłodu",glyph:"✚",target:18,
@@ -509,7 +509,7 @@
       desc:"Zimne prawa: bezpieczeństwo kosztem premii za ciepło."},
     route:{id:"route",name:"Wszechświat tras",glyph:"⌁",
       law:"przepływ przez krawędzie buduje stół",
-      effect:"+1 Spoiwo co 4 kulki z trasą i +1 część co 10, środek bez trasy +1% ciepła",
+      effect:"+1 Spoiwo co 4 kulki z trasą i +1 część co 10, trasa odciąża krawędzie, środek bez trasy +1% ciepła",
       desc:"Prawa przepływu: blueprint jest fizyką świata."},
     fragile:{id:"fragile",name:"Wszechświat kruchy",glyph:"◇",
       law:"tempo płaci częściami, ciepło rośnie szybciej",
@@ -3852,7 +3852,8 @@
       }else if(un.active==="cold"){state.heat=clamp(state.heat-2,0,100);un.interventions++;
         if(heat<60&&un.manualBalls%14===0)state.parts+=1;}
       else if(un.active==="route"){
-        if(edges>=2){un.interventions++;if(un.manualBalls%4===0&&layers.topology.enabled)
+        if(edges>=2){un.interventions++;for(const id of Object.keys(layers.topology.loads))layers.topology.loads[id]=Math.max(0,layers.topology.loads[id]*0.7-0.1);
+          if(un.manualBalls%4===0&&layers.topology.enabled)
           layers.topology.binder=clamp(layers.topology.binder+1,0,999);
           if(un.manualBalls%10===0)state.parts+=1;}
         else if(slot===3)state.heat=clamp(state.heat+1,0,100);
@@ -3871,7 +3872,8 @@
         if(a.id==="low_orbit"){hit=slot>=2&&slot<=4&&heat<70;state.heat=clamp(state.heat-1,0,100);ob.interventions++;}
         else if(a.id==="edge_orbit"){hit=slot===0||slot===6;state.heat=clamp(state.heat+1,0,100);ob.interventions++;
           if(hit&&a.hits%3===2&&layers.fields.enabled)layers.fields.shards=clamp(layers.fields.shards+1,0,999);}
-        else if(a.id==="route_orbit"){hit=edges>=2;
+        else if(a.id==="route_orbit"){hit=edges>=2;ob.interventions++;
+          if(hit)for(const id of Object.keys(layers.topology.loads))layers.topology.loads[id]=Math.max(0,layers.topology.loads[id]*0.7-0.1);
           if(hit&&a.hits%5===4&&layers.topology.enabled)layers.topology.binder=clamp(layers.topology.binder+1,0,999);}
         else if(a.id==="hot_orbit"){hit=heat>=55;state.heat=clamp(state.heat+2,0,100);ob.interventions++;
           if(a.progress%10===9)state.parts+=1;}
@@ -3933,7 +3935,7 @@
   }
   function regulatorForecast(state,ruleId){
     const heat=state.heat||0;
-    const table={narrow_center:38,edge_tax:64,
+    const table={narrow_center:44,edge_tax:42,
       cool_cap:heat<45?72:heat>80?20:50,diversity_audit:56};
     return clamp(Math.round((table[ruleId]||40)+ensureLayers(state).bossRegulator.targetRelief*4),2,94);
   }

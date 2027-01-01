@@ -1,54 +1,23 @@
-// Kryteria P8 frakcje i reaktory statystyczne (baza dbd54d5, przed API P8).
-// Nie zgaduje nazw: sprawdza wymagane API i raportuje braki.
-// Jedna definicja decyzji: swiadomy wybor zmieniajacy konfiguracje,
-// ryzyko albo nastepna kulke. Raport decyzje/35 i /100, bramki osobno.
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const C = require("../src/core.js");
-
-const REQUIRED_API = [
-  "factionsUnlocked",
-  "factionsConfig",
-  "previewFaction",
-  "applyFaction",
-  "previewStatisticalReactor",
-  "applyStatisticalReactor"
-];
-const REQUIRED_FIELDS = [
-  "enabled", "unlockedEver", "faction", "standing", "reactor",
-  "decisions", "interventions", "failures", "recoveries",
-  "lastOutcome", "archived"
-];
-
-const missingApi = REQUIRED_API.filter((name) => typeof C[name] !== "function");
-const state = C.defaultState(0);
-const layer = state.layers && state.layers.factions;
-const missingFields = layer
-  ? REQUIRED_FIELDS.filter((field) => !(field in layer))
-  : REQUIRED_FIELDS;
-
-console.log("Kryteria P8 frakcje i reaktory statystyczne:");
-console.log("- frakcja zmienia decyzje, ryzyko albo akcje, nie tylko mnoznik");
-console.log("- zobowiazanie i koszt zmiany, neutralnosc wygrywa czesc seedow");
-console.log("- reaktor pokazuje srednia, mediane i rozrzut przed decyzja");
-console.log("- automatyka i offline nie farmia postepu frakcji");
-console.log("- powrot po porazce bez kasowania buildu");
-console.log("- ablacja P8 zmienia decyzje albo wynik, ale nie kaleczy gry");
-console.log("- strategie w 130% optimum, alarm dominacji ponad 60%");
-console.log("- aktywna droga ponad 3,98 h, bramki nie ponad 442, bez offline");
-
-if (missingApi.length || missingFields.length) {
-  console.log("\nAPI P8 jeszcze niekompletne, persony czekaja na:");
-  if (missingApi.length) console.log(`- funkcje: ${missingApi.join(", ")}`);
-  if (missingFields.length) console.log(`- pola layers.factions: ${missingFields.join(", ")}`);
-} else {
-  const config = C.factionsConfig(state);
-  console.log("\nAPI P8 obecne. Konfiguracja startowa:");
-  console.log(JSON.stringify({
-    unlocked: C.factionsUnlocked(state),
-    enabled: config.enabled,
-    faction: config.faction,
-    standing: config.standing
-  }, null, 2));
-}
+// Kryteria P8 przeciw prawdziwemu API, exit 1 przy FAIL.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+for(const n of ["factionsUnlocked","factionsConfig","previewFaction","applyFaction","previewStatisticalReactor","applyStatisticalReactor"])
+  assert.equal(typeof C[n],"function",n);
+const s=C.defaultState(0);s.contractsDone=40;s.prestiges=5;s.sparks=700;s.stage=5;
+s.layers.contractClauses.precedent=40;s.layers.contractClauses.fulfilled=8;
+s.layers.evolution.biomass=30;s.layers.evolution.generation=6;s.layers.scale.cyclesDone=120;
+for(const f of ["enabled","unlockedEver","faction","standing","reactor","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+  assert.ok(f in s.layers.factions,f);
+assert.equal(C.factionsUnlocked(s),true);
+assert.equal(C.factionsConfig(s).faction,"neutral","neutralność grywalna");
+const pv=C.previewFaction(s,"weavers");assert.equal(pv.ok,true);
+assert.match(pv.detail,/Tabu/);
+assert.equal(C.applyFaction(s,"weavers").ok,true);
+const rp=C.previewStatisticalReactor(s,{size:100,risk:"balanced"});
+assert.equal(rp.ok,true);
+assert.ok(rp.forecast.mean>rp.forecast.median&&rp.forecast.p90>rp.forecast.p10,"średnia/mediana/rozrzut");
+assert.equal(C.applyStatisticalReactor(s,{size:100,risk:"balanced"}).ok,true);
+C.settleBall(s,{coins:5,slotIndex:3,events:[],material:"standard",heatAtSettle:50,automated:true,countsForContract:true});
+assert.equal(s.layers.factions.reactor.progress,0,"automatyka nie rozwiązuje reaktora");
+console.log("KRYTERIA P8 OK (prawdziwe API): frakcja/tabu, reaktor rozkład, neutralność");

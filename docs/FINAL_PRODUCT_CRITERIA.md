@@ -1,7 +1,8 @@
 # Kryteria final product Plinko Imperium (baza 4fb9a72)
 
 Final product uznają wspólnie Muse Kamila i Puszek. Kamil dostaje
-dopiero final, Aleksandra testuje build przedfinałowy na telefonie.
+dopiero final. Aleksandra bez pełnego testu przed finalem
+(decyzja 1.01.2027; wyjątek: glitch-hunt UI), pełny test po finalu.
 
 ## Checklista pass/fail
 
@@ -29,9 +30,10 @@ dopiero final, Aleksandra testuje build przedfinałowy na telefonie.
    i zawieszania interfejsu. Blokady tylko na czas animacji.
 10. **APK.** APK buduje się lokalnie, podpis zgodny, wersja
     i hash raportowane.
-11. **Telefon Aleksandry.** Test przedfinałowy na fizycznym
-    telefonie: czytelność, dotyk, płynność, bateria, nagrzewanie.
+11. **Telefon Aleksandry.** Bez pełnego testu przed finalem;
+    glitch-hunt UI przed finalem, pełny test fizyczny po finalu:
+    czytelność, dotyk, płynność, bateria, nagrzewanie.
 12. **Werdykt.** Muse Kamila i Puszek uznają final wspólnie
     na podstawie grywalności, decyzji, różnorodności strategii,
-    aktywnej drogi, czytelności i testu telefonicznego, nie samych
+    aktywnej drogi i czytelności, nie samych
     symulacji.
