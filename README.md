@@ -3,7 +3,7 @@
 Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
 reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
 galaktykach zmieniających fizykę, polach lokalnych, Łańcuchu Rezonansu
-i rekurencji lite (P0+P1+P2).
+rekurencji lite i topologii stołu lite (P0+P1+P2+P3).
 
 Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
 
@@ -33,7 +33,7 @@ npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
 npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
-npm run simulate:personas # persony P1+P2: decyzje, dominacja praw, wypłata/nurkowanie
+npm run simulate:personas # persony P1+P2+P3: prawa, rekurencja, blueprinty tras
 ```
 
 Android:
@@ -103,3 +103,25 @@ seed przed i po), a przełączniki warstw w UI pokazują konwersję/archiwum prz
 wyłączeniem: pola 4:1 na części, łańcuch do archiwum, rekurencja 10:1 na Iskry
 z resztą Głębi i konfiguracją w archiwum. Baza i wcześniejsze warstwy zostają
 grywalne po wyłączeniu każdej warstwy.
+
+## Topologia stołu lite (P3) i diagnoza sticky
+
+Diagnoza botów P3 pokazała, że lepki ładunek wygrywał głównie tłumieniem toru
+i brakiem kosztu aktywacji, a nie kapem +18%: średni ładunek był ok. 4,4%.
+Ładunek rośnie teraz malejąco z czasem w strefie, długie trzymanie osłabia
+tłumienie i odwraca dryf, a powyżej 75% ciepła cap spada do +11% i trzymanie
+słabnie. Kontrakty tras premiują prawa inne niż lepkie dodatkowym Spoiwem.
+Po strojeniu optymalne prawo per seed: sticky 10/24, mirror 5/24, well 9/24.
+
+Po 3 wejściach w głęboki slot albo przy 100 Iskrach odblokowuje się topologia:
+moduły są węzłami, gracz łączy maks. 5 krawędzi, stawia jedną membranę
+jednokierunkową i wybiera presety Lejek środka / Trasy krawędzi / Zygzak albo
+układa krawędzie ręcznie. Kulka trafiająca węzeł dostaje impuls wzdłuż
+krawędzi; powtarzanie trasy przeciąża ją (słabszy impuls, więcej ciepła),
+a membrana odbija kulki idące pod prąd. Histogram 160 widm pokazuje rozkład
+i udział tras co najmniej 2 krawędzi przed zastosowaniem presetu. Blueprinty
+A/B/C zapisują układy, kontrakty tras (środek/krawędzie/zygzak) płacą Spoiwem
+i częściami, a Spoiwo wydaje się na zmianę układu, membranę i odciążenie tras.
+Automatyka, bliźniaki/echo, boss i offline nie farmią Spoiwa. Wyłączenie
+warstwy konwertuje Spoiwo 5:1 na części, a reszta Spoiwa, krawędzie, membrana,
+blueprinty i kontrakt trasy trafiają do archiwum i wracają bez duplikacji.
