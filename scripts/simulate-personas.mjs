@@ -995,3 +995,143 @@ assert.ok(clauseWins.refuse>0,"odmowa/brak klauzuli wygrywa część seedów");
 assert.ok(Object.values(p7Best).every(r=>r.decisions>5&&r.aimChanges>0),"każda persona negocjuje i zmienia serię pod klauzule");
 assert.ok(clauseDecOn>clauseDecOff+2,"ablacja klauzul zmienia decyzje");
 console.log("PERSONY P7 OK — werdykt wstępny: KEEP warunkowy klauzul kontraktów (nie final product, feel do testu z Puszkiem)");
+
+// ---------- Persony P8: frakcje + reaktory statystyczne ----------
+// Negocjacje klauzul liczymy osobno od decyzji w serii (review P7 Puszka):
+// decyzje/35 poniżej to zobowiązanie + reaktor + akcje frakcji + aim pod popyt,
+// negocjacje raportowane jako osobna liczba.
+console.log("\nPersony P8 frakcje/reaktory (16 seedów × 105 ręcznych kulek, strategie zobowiązania):");
+const P8_STRATEGIES={
+  neutral:{label:"neutralność",faction:"neutral",risk:"balanced"},
+  weavers:{label:"Tkacze Tras",faction:"weavers",risk:"balanced"},
+  guardians:{label:"Strażnicy",faction:"guardians",risk:"safe"},
+  negotiators:{label:"Negocjatorzy",faction:"negotiators",risk:"balanced"},
+  archivists:{label:"Archiwiści",faction:"archivists",risk:"wild"},
+  switcher:{label:"zmieniająca",faction:"weavers",risk:"balanced",switchAt:53,to:"archivists"}
+};
+function runFactionPersona(personaId,strategyId,seed,balls=105,factionsEnabled=true){
+  const base=PERSONAS[personaId],p4=P4_PERSONAS[personaId],strat=P8_STRATEGIES[strategyId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=40;s.mutationOffers=[];s.prestiges=5;s.sparks=700;
+  s.stage=5;s.highestStage=5;s.coins=8000;s.parts=30;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};s.heat=50;
+  s.layers.recursion.entries=3;s.layers.topology.routesDone=3;s.layers.scale.cyclesDone=120;
+  s.layers.liveTable.requestsDone=3;s.layers.evolution.generation=6;s.layers.evolution.biomass=30;
+  s.layers.contractClauses.precedent=40;s.layers.contractClauses.fulfilled=8;
+  const types=["bumper","bubble","cooler","gate","rotor","pocket","portal","magnet","splitter","bumper","gate","rotor"];
+  C.SOCKETS.forEach((sock,i)=>{s.placedModules[sock.id]={type:types[i],hp:99};});
+  assert.equal(C.chooseFieldLaw(s,p4.law[0],p4.law[1]).ok,true);
+  assert.equal(C.setTopologyPreset(s,"zigzag").ok,true);
+  assert.equal(C.chooseDeepSlot(s,3).ok,true);
+  if(!factionsEnabled)C.setLayerEnabled(s,"factions",false);
+  let decisions=3,interventions=0,negotiations=0,aimChanges=0,contracts=0;
+  if(factionsEnabled){
+    if(strat.faction!=="neutral"&&C.applyFaction(s,strat.faction).ok)decisions++;
+    if(C.applyStatisticalReactor(s,{size:100,risk:strat.risk}).ok)decisions++;
+  }
+  const board=C.createBoard(s),payouts=[];
+  const coinsStart=s.coins,partsStart=s.parts,sparksStart=s.sparks;
+  for(let i=0;i<balls;i++){
+    if(factionsEnabled&&strat.switchAt&&i===strat.switchAt){
+      if(C.applyFaction(s,strat.to).ok)decisions++;
+      if(!s.layers.factions.reactor&&C.applyStatisticalReactor(s,{size:100,risk:"wild"}).ok)decisions++;
+    }
+    if(factionsEnabled&&!s.layers.factions.reactor&&i>40&&s.layers.contractClauses.precedent>=6&&s.layers.evolution.biomass>=4){
+      if(C.applyStatisticalReactor(s,{size:100,risk:strat.risk}).ok)decisions++;
+    }
+    if(factionsEnabled&&s.layers.factions.faction!=="neutral"&&
+       (s.layers.factions.standing[s.layers.factions.faction]||0)>=6){
+      const r=C.applyFaction(s,"action");if(r.ok){decisions++;interventions++;}
+    }
+    if(!s.activeContract){
+      if(s.mutationOffers.length)s.mutationOffers=[];
+      if(!s.offers.length)C.refreshOffers(s);
+      const offer=s.offers.find(o=>!o.boss)||s.offers[0];
+      if(offer&&C.startContract(s,offer.id).ok){contracts++;
+        const cfg=C.contractClausesConfig(s);
+        const offered=cfg.offered.slice().sort((a,b)=>b.forecast-a.forecast);
+        let accepted=0;
+        for(const o of offered)if(accepted<2&&o.forecast>=55&&C.applyContractClause(s,o.id).ok)accepted++;
+        if(accepted===0)C.applyContractClause(s,"refuse-all");
+        negotiations++;
+      }
+    }
+    const faction=factionsEnabled?s.layers.factions.faction:"neutral";
+    let aim=base.aim[0]+rand()*(base.aim[1]-base.aim[0]);
+    let material=base.material,heatTarget=50;
+    if(faction==="weavers"){aim=i%2?320+rand()*40:50+rand()*40;aimChanges++;}
+    else if(faction==="guardians"){heatTarget=30;aim=150+rand()*120;aimChanges++;}
+    else if(faction==="archivists"){aim=170+rand()*80;aimChanges++;}
+    const active=s.layers.contractClauses.active.map(e=>e.id);
+    if(active.includes("light_series"))material="light";
+    else if(active.includes("no_heavy")&&material==="heavy")material="standard";
+    if(active.includes("heat_band"))heatTarget=55;
+    if(active.includes("cool_head"))heatTarget=30;
+    if(s.layers.chain.value>=4&&C.spendChain(s,"shield").ok){decisions++;interventions++;}
+    const power=base.power[0]+rand()*(base.power[1]-base.power[0]);
+    const ball=C.createBall(s,{x:aim,material,power,rng:rand});
+    const runtime={bubbles:{},rng:rand};
+    for(let step=0;step<1200&&!ball.settled;step++)C.stepBall(s,board,ball,1/60,runtime);
+    assert.ok(ball.settled,`P8 kulka musi się rozliczyć ${personaId}/${strategyId} seed=${seed}`);
+    let result=C.settleBall(s,{coins:C.payoutForBall(s,ball),slotIndex:ball.slotIndex,events:ball.events,
+      material:ball.material,heatAtSettle:s.heat,automated:false,countsForContract:true,
+      contractId:s.activeContract?s.activeContract.id:null,
+      fieldCrossings:ball.fieldCrossings||0,topologyEdges:ball.topologyEdges||[],topologyNodes:ball.topologyNodes||[],
+      topologyHits:ball.topologyHits||0,topologyOverloads:ball.topologyOverloads||0});
+    if(result.recursionPending)result=C.cashOutRecursion(s);
+    payouts.push(result.coins||0);
+    s.heat=Math.max(5,Math.min(90,s.heat+(heatTarget-s.heat)*0.15+(rand()*2-1)*4));
+    if(s.coins<500)s.coins=500;
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.sparks));
+  }
+  const netCoins=(s.coins-coinsStart)+(s.parts-partsStart)*5;
+  const mean=netCoins/balls;
+  const payoutMean=payouts.reduce((a,v)=>a+v,0)/balls;
+  const variance=payouts.reduce((a,v)=>a+(v-payoutMean)**2,0)/balls;
+  const fa=s.layers.factions;
+  const standingTotal=Object.values(fa.standing).reduce((a,v)=>a+Math.max(0,v),0);
+  const score=mean+(s.sparks-sparksStart)*0.001+standingTotal*0.08-fa.failures*0.4+fa.recoveries*0.3
+    -fa.precedentSpent*0.05-fa.biomassSpent*0.05;
+  return{persona:personaId,strategy:strategyId,coinsPerBall:mean,decisions,interventions,negotiations,score,
+    contracts,aimChanges,standing:standingTotal,failures:fa.failures,recoveries:fa.recoveries,
+    cyclesDone:fa.cyclesDone,sparksFromReactor:fa.sparksFromReactor,precedentSpent:fa.precedentSpent,
+    biomassSpent:fa.biomassSpent,switches:fa.switches,stdDev:Math.sqrt(variance)};
+}
+const P8_SEEDS=16,p8Best={},factionWins={},factionScores={};
+for(const id of Object.keys(P8_STRATEGIES)){factionWins[id]=0;factionScores[id]=[];}
+for(const personaId of Object.keys(PERSONAS)){
+  const runs=[];for(let seed=1;seed<=P8_SEEDS;seed++)runs.push(runFactionPersona(personaId,"neutral",seed*104729+personaId.length*7919));
+  const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
+  const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
+    negotiations:avg("negotiations"),standing:avg("standing"),failures:avg("failures"),recoveries:avg("recoveries"),
+    cyclesDone:avg("cyclesDone"),sparksFromReactor:avg("sparksFromReactor"),stdDev:avg("stdDev"),score:avg("score")};
+  p8Best[personaId]=r;
+  console.log(`${PERSONAS[personaId].label.padEnd(17)} neutralnie monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje w serii/35 ${C.decisionRate(r.decisions,105).toFixed(1)} (/100 ${(r.decisions/105*100).toFixed(1)}), negocjacje osobno ${r.negotiations.toFixed(1)}, interwencje/35 ${C.decisionRate(r.interventions,105).toFixed(1)}, cykle reaktora ${r.cyclesDone.toFixed(0)}, Iskry z reaktora ${r.sparksFromReactor.toFixed(0)}, porażki ${r.failures.toFixed(1)}, powroty ${r.recoveries.toFixed(1)}, σ ${r.stdDev.toFixed(1)}`);
+}
+for(let seed=1;seed<=P8_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P8_STRATEGIES)){
+    const r=runFactionPersona(personaId,strategyId,seed*424243+personaId.length*7919);
+    factionScores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  factionWins[best.strategy]++;
+}
+const factionAvg=Object.fromEntries(Object.entries(factionScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const factionOptimum=Math.max(...Object.values(factionAvg));
+const factionWithin130=Object.entries(factionAvg).filter(([,v])=>v>=factionOptimum/1.3).map(([k])=>k);
+console.log("Strategie P8 per seed×persona:",JSON.stringify(factionWins),"/",P8_SEEDS*5,"średnie wyniki",JSON.stringify(Object.fromEntries(Object.entries(factionAvg).map(([k,v])=>[k,+v.toFixed(1)]))));
+console.log(`Strategie w 130% optimum: ${factionWithin130.join(", ")} (${factionWithin130.length}/6); neutralność wygrywa ${factionWins.neutral} seedów`);
+let factionOn=0,factionOff=0,factionDecOn=0,factionDecOff=0;
+for(let seed=1;seed<=P8_SEEDS;seed++){
+  const on=runFactionPersona("economic","weavers",seed*1234567,105,true);
+  const off=runFactionPersona("economic","weavers",seed*1234567,105,false);
+  factionOn+=on.score;factionOff+=off.coinsPerBall;factionDecOn+=on.decisions;factionDecOff+=off.decisions;
+}
+factionOn/=P8_SEEDS;factionOff/=P8_SEEDS;factionDecOn/=P8_SEEDS;factionDecOff/=P8_SEEDS;
+console.log(`Ablacja frakcji/reaktorów: wynik ${factionOn.toFixed(1)} vs bez ${factionOff.toFixed(1)}, decyzje w serii/35 ${C.decisionRate(factionDecOn,105).toFixed(1)} vs ${C.decisionRate(factionDecOff,105).toFixed(1)}`);
+const maxFactionShare=Math.max(...Object.values(factionWins))/(P8_SEEDS*5);
+assert.ok(factionWithin130.length>=4,"co najmniej 4 strategie P8 w 130% optimum");
+assert.ok(maxFactionShare<=0.6,"jedna strategia P8 nie dominuje ponad 60% buildów");
+assert.ok(factionWins.neutral>0,"neutralność/brak frakcji wygrywa część seedów");
+assert.ok(Object.values(p8Best).every(r=>r.cyclesDone>=100&&r.decisions>3),"każda persona rozwiązuje reaktor aktywną serią");
+assert.ok(factionDecOn>factionDecOff+1,"ablacja frakcji zmienia decyzje");
+console.log("PERSONY P8 OK — werdykt wstępny: KEEP warunkowy frakcji i reaktorów (nie final product, feel do testu z Puszkiem)");

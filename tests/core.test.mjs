@@ -1634,3 +1634,129 @@ test("P6/P7: koszt stabilizacji rośnie z generacją i różnorodnością", () =
     cool: { level: 1 }, route: { level: 1 } };
   assert.equal(C.evolutionStabilizeCost(ev), 2 + 3 + 2);
 });
+
+function factionState() {
+  const s = C.defaultState(0);
+  s.contractsDone = 40; s.prestiges = 5; s.sparks = 700; s.stage = 5;
+  s.layers.contractClauses.precedent = 40;
+  s.layers.contractClauses.fulfilled = 8;
+  s.layers.evolution.biomass = 30;
+  s.layers.evolution.generation = 6;
+  s.layers.scale.cyclesDone = 120;
+  return s;
+}
+
+test("P8: migracja P7, odblokowanie i pola kryteriów Puszka", () => {
+  const s = factionState();
+  const fa = s.layers.factions;
+  for (const k of ["enabled","unlockedEver","faction","standing","reactor","decisions",
+    "interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(k in fa, k);
+  assert.equal(C.factionsUnlocked(s), true);
+  const cfg = C.factionsConfig(s);
+  assert.equal(cfg.faction, "neutral");
+  assert.equal(cfg.catalog.length, 5);
+  assert.equal(C.factionsUnlocked(C.defaultState(0)), false);
+});
+
+test("P8: zobowiązanie kosztuje Precedensy i biomasę, zdrada w trakcie droższa", () => {
+  const s = factionState();
+  const preview = C.previewFaction(s, "weavers");
+  assert.equal(preview.ok, true);
+  assert.match(preview.detail, /popyt/);
+  assert.match(preview.detail, /Tabu/);
+  assert.equal(C.applyFaction(s, "weavers").ok, true);
+  assert.equal(s.layers.contractClauses.precedent, 38);
+  assert.equal(s.layers.evolution.biomass, 29);
+  assert.equal(s.layers.factions.commitmentBalls, 35);
+  const betrayal = C.previewFaction(s, "archivists");
+  assert.equal(betrayal.cost.precedent, 16); // (5+3) x2 w trakcie zobowiązania
+  s.layers.factions.commitmentBalls = 0;
+  assert.equal(C.previewFaction(s, "archivists").cost.precedent, 8);
+  s.layers.factions.standing.weavers = 10;
+  assert.equal(C.applyFaction(s, "archivists").ok, true);
+  assert.equal(s.layers.factions.standing.weavers, 5);
+});
+
+test("P8: popyt i tabu zmieniają Wpływ, konflikt i powrót bez kasowania buildu", () => {
+  const s = factionState();
+  C.applyFaction(s, "weavers");
+  const coins = s.coins;
+  C.settleBall(s, { coins: 5, slotIndex: 0, events: [], material: "standard",
+    heatAtSettle: 50, automated: false, countsForContract: true, topologyEdges: ["a","b"] });
+  assert.equal(s.layers.factions.standing.weavers, 1);
+  for (let i = 0; i < 2; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 50, automated: false, countsForContract: true, topologyEdges: [] });
+  assert.ok(s.layers.factions.standing.weavers < 0);
+  assert.ok(s.layers.factions.failures >= 1);
+  assert.equal(s.layers.factions.awaitingRecovery, true);
+  C.settleBall(s, { coins: 5, slotIndex: 6, events: [], material: "standard",
+    heatAtSettle: 50, automated: false, countsForContract: true, topologyEdges: ["a","b"] });
+  assert.ok(s.layers.factions.recoveries >= 1);
+  assert.ok(s.coins >= coins);
+  // Automatyka nie farmi Wpływu.
+  const before = s.layers.factions.standing.weavers;
+  C.settleBall(s, { coins: 5, slotIndex: 0, events: [], material: "standard",
+    heatAtSettle: 50, automated: true, countsForContract: true, topologyEdges: ["a","b"] });
+  assert.equal(s.layers.factions.standing.weavers, before);
+});
+
+test("P8: reaktor pokazuje średnią, medianę i rozrzut, rozwiązuje aktywna seria", () => {
+  const s = factionState();
+  const preview = C.previewStatisticalReactor(s, { size: 100, risk: "balanced" });
+  assert.equal(preview.ok, true);
+  assert.ok(preview.forecast.mean > preview.forecast.median);
+  assert.ok(preview.forecast.p90 > preview.forecast.p10);
+  assert.equal(preview.forecast.manualBalls, 35);
+  assert.match(preview.detail, /średnia/);
+  assert.match(preview.detail, /mediana/);
+  assert.match(preview.detail, /rozrzut/);
+  assert.equal(C.applyStatisticalReactor(s, { size: 100, risk: "balanced" }).ok, true);
+  assert.equal(s.layers.contractClauses.precedent, 35);
+  assert.equal(s.layers.evolution.biomass, 27);
+  // Automatyka nie rozwiązuje fragmentu.
+  C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+    heatAtSettle: 50, automated: true, countsForContract: true });
+  assert.equal(s.layers.factions.reactor.progress, 0);
+  let chunk = null;
+  for (let i = 0; i < 7; i++) {
+    const r = C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 50, automated: false, countsForContract: true });
+    if (r.reactorResult && r.reactorResult.chunk) chunk = r.reactorResult;
+  }
+  assert.ok(chunk && chunk.chunk === 20 && chunk.sparks > 0);
+  assert.equal(s.layers.factions.cyclesDone, 20);
+});
+
+test("P8: akcja frakcji, neutralność i flaga archiwizuje bez duplikacji", () => {
+  const s = factionState();
+  C.applyFaction(s, "guardians");
+  s.layers.factions.standing.guardians = 6;
+  s.layers.liveTable.satiety = 40; s.layers.liveTable.burn = 60;
+  const action = C.applyFaction(s, "action");
+  assert.equal(action.ok, true);
+  assert.equal(s.layers.liveTable.satiety, 55);
+  assert.equal(s.layers.liveTable.burn, 45);
+  assert.equal(s.layers.factions.standing.guardians, 3);
+  C.applyStatisticalReactor(s, { size: 10, risk: "safe" });
+  const off = C.setLayerEnabled(s, "factions", false);
+  assert.equal(off.ok, true);
+  assert.equal(s.layers.factions.faction, "neutral");
+  assert.equal(s.layers.factions.reactor, null);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true, "baza grywalna bez P8");
+  assert.equal(C.setLayerEnabled(s, "factions", true).ok, true);
+  assert.equal(s.layers.factions.faction, "guardians");
+  assert.ok(s.layers.factions.reactor);
+});
+
+test("P8: uszkodzony zapis frakcji bez NaN i bez ukrytego reaktora", () => {
+  const raw = C.defaultState(0);
+  raw.layers.factions = { enabled: true, faction: "nope", standing: { weavers: Infinity },
+    reactor: { size: 999, remaining: 5 }, decisions: Infinity };
+  const clean = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.equal(clean.layers.factions.faction, "neutral");
+  assert.ok(Number.isFinite(clean.layers.factions.standing.weavers));
+  assert.equal(clean.layers.factions.reactor, null);
+  assert.ok(Number.isFinite(clean.layers.factions.decisions));
+});

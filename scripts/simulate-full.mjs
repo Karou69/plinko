@@ -112,6 +112,31 @@ function spend() {
       decisions++; mark("klauzule: odmowa negocjacji");
     }
   }
+  // P8: frakcje + reaktory — bot zobowiązuje się do Tkaczy (aim pod trasy),
+  // potem zmienia na Archiwistów i rozwiązuje reaktory aktywną serią.
+  // Ujście Precedensów/biomasy capowanych w endgame; negocjacje osobno.
+  if (C.factionsUnlocked(s)) {
+    mark("frakcje i reaktory odblokowane");
+    const fa = s.layers.factions;
+    if (fa.faction === "neutral" && fa.switches === 0 &&
+        s.layers.contractClauses.precedent >= 2 && s.layers.evolution.biomass >= 1) {
+      if (C.applyFaction(s, "weavers").ok) { decisions++; mark("zobowiązanie: Tkacze Tras"); }
+    } else if (fa.faction === "weavers" && fa.commitmentBalls <= 0 && fa.cyclesDone >= 200 &&
+        s.layers.contractClauses.precedent >= 8 && s.layers.evolution.biomass >= 5) {
+      if (C.applyFaction(s, "archivists").ok) { decisions++; mark("zmiana zobowiązania: Archiwiści Cykli"); }
+    }
+    if (!fa.reactor && fa.cyclesDone < 300 && !(s.activeContract && s.activeContract.boss) &&
+        !(s.mutationOffers || []).length &&
+        s.layers.contractClauses.precedent >= 10 && s.layers.evolution.biomass >= 6) {
+      const size = s.layers.contractClauses.precedent >= 25 && s.layers.evolution.biomass >= 12 ? 1000 : 100;
+      if (C.applyStatisticalReactor(s, { size, risk: fa.faction === "archivists" ? "wild" : "balanced" }).ok) {
+        decisions++; mark("reaktor statystyczny " + size);
+      }
+    }
+    if (fa.faction !== "neutral" && (fa.standing[fa.faction] || 0) >= 6) {
+      if (C.applyFaction(s, "action").ok) { decisions++; interventions++; }
+    }
+  }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -199,6 +224,8 @@ function dropOne(automated) {
     else if (target === "edge" || target === "route") aimX = drops % 2 ? 300 + rng() * 60 : 60 + rng() * 60;
     else if (target === "field") aimX = 150 + rng() * 120;
   }
+  if (!automated && s.layers.factions.faction === "weavers" && !s.layers.topology.route)
+    aimX = drops % 2 ? 310 + rng() * 50 : 55 + rng() * 50;
   const clauseIds = !automated ? s.layers.contractClauses.active.map((e) => e.id) : [];
   if (clauseIds.includes("edge_duty")) aimX = drops % 2 ? 320 + rng() * 45 : 55 + rng() * 45;
   else if (clauseIds.includes("center_rival")) aimX = drops % 2 ? 290 + rng() * 65 : 65 + rng() * 65;
@@ -285,6 +312,8 @@ while (activeSec < maxActive) {
   if (s.achievements.length >= 6) mark("wszystkie osiągnięcia");
   if (s.layers.contractClauses.fulfilled >= 6 && s.layers.contractClauses.decisions >= 10 &&
       s.layers.contractClauses.refused >= 2) mark("checklista klauzul P7 ukończona");
+  if (s.layers.factions.decisions >= 3 && s.layers.factions.cyclesDone >= 300 &&
+      s.layers.factions.packsDone >= 2) mark("checklista frakcji/reaktorów P8 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -303,6 +332,8 @@ while (activeSec < maxActive) {
     C.evolutionConfig(s).diversity >= 6 &&
     s.layers.contractClauses.fulfilled >= 6 && s.layers.contractClauses.decisions >= 10 &&
     s.layers.contractClauses.refused >= 2 &&
+    s.layers.factions.decisions >= 3 && s.layers.factions.cyclesDone >= 300 &&
+    s.layers.factions.packsDone >= 2 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -396,6 +427,12 @@ console.log(JSON.stringify({
     refused: s.layers.contractClauses.refused, fulfilled: s.layers.contractClauses.fulfilled,
     broken: s.layers.contractClauses.brokenTotal, recoveries: s.layers.contractClauses.recoveries,
     decisions: s.layers.contractClauses.decisions, interventions: s.layers.contractClauses.interventions },
+  frakcje: { faction: s.layers.factions.faction, standing: s.layers.factions.standing,
+    switches: s.layers.factions.switches, decisions: s.layers.factions.decisions,
+    interventions: s.layers.factions.interventions, failures: s.layers.factions.failures,
+    recoveries: s.layers.factions.recoveries, cyclesDone: s.layers.factions.cyclesDone,
+    packsDone: s.layers.factions.packsDone, sparksFromReactor: s.layers.factions.sparksFromReactor,
+    precedentSpent: s.layers.factions.precedentSpent, biomassSpent: s.layers.factions.biomassSpent },
   decyzjeAktywne: decisions, interwencje: interventions,
   decyzjeNa35: Math.round(C.decisionRate(decisions, Math.max(1, drops - autoDrops)) * 10) / 10,
   interwencjeNa35: Math.round(C.decisionRate(interventions, Math.max(1, drops - autoDrops)) * 10) / 10,

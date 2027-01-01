@@ -211,7 +211,7 @@ Po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po
 4 prestiżach kontrakt staje się umową o regułach. Gracz negocjuje maks.
 3 aktywne klauzule różnych typów z katalogu 13 reguł (zakazy, pasma ciepła,
 trasy, sekwencje, limity, obowiązki, terytorium pola/środka). Każda oferta
-pokazuje warunek, nagrodę, karę, czas, prognozę z jawnego stanu stołu i to,
+pokazuje warunek, nagrodę, karę, czas, prognozę z samplera rozkładu stołu i to,
 jaką decyzję zmienia w serii: aim, materiał, pole, topologię albo
 interwencję. Kombinacja klauzul dzieli premię, kara zostaje pełna, więc
 przyjmowanie wszystkiego nie jest optimum. Odmowa negocjacji bez kary jest
@@ -230,7 +230,37 @@ namespace `layers.contractClauses` z polami active/offered/decisions/
 interventions/failures/recoveries/lastOutcome/archived oraz precedent/
 accepted/refused/fulfilled/brokenTotal.
 
-Kryteria P8 frakcji i reaktorów statystycznych Puszka:
-`docs/FACTIONS_REACTORS_CRITERIA_P8.md`, `npm run simulate:factions`.
+## Frakcje i reaktory statystyczne (P8) oraz kryteria P9/P10
+
+Przy 6 Precedensach, po 6 spełnionych klauzulach, po 5 prestiżach, przy
+600 Iskrach albo 100 cyklach skali kontrakt staje się terytorium. Cztery
+frakcje (Tkacze Tras, Strażnicy Żywego Stołu, Negocjatorzy Klauzul,
+Archiwiści Cykli) mają popyt, tabu i własną akcję za Wpływ; żadna nie jest
+mnożnikiem. Neutralny Wolny Stół nie ma tabu, ma o 20% węższy rozrzut
+reaktora i co trzecia odmowa negocjacji daje mu Precedens. Zobowiązanie
+trwa 35 ręcznych kulek; zmiana kosztuje Precedensy i biomasę (ujście walut
+capowanych w endgame), zdrada w trakcie zobowiązania kosztuje podwójnie,
+Wpływ starej frakcji spada o połowę. Konflikt (Wpływ poniżej zera) nie
+kasuje buildu; powrót popytem frakcji albo neutralnością.
+
+Reaktor statystyczny to paczka 10/100/1000 cykli z prognozą średnia/
+mediana/rozrzut p10–p90 i ryzykiem safe/balanced/wild. Koszt ujścia:
+Precedensy i biomasa. Fragmenty rozwiązuje wyłącznie aktywna seria
+ręcznych kulek, a wydajność serii (sloty, trasy, pasmo ciepła) przesuwa
+wynik; automatyka i offline nie farmią ani reaktora, ani Wpływu. Słaby
+fragment poniżej prognozy p10 to porażka bez kasowania buildu. Wyłączenie
+warstwy konwertuje Wpływ 5:1 na części, frakcja, zobowiązanie i reaktor
+trafiają do archiwum.
+
+Kryteria P8 Puszka: `docs/FACTIONS_REACTORS_CRITERIA_P8.md`,
+`npm run simulate:factions`. API: `factionsUnlocked`, `factionsConfig`,
+`previewFaction`, `applyFaction` (id frakcji / `neutral` / `action`),
+`previewStatisticalReactor`, `applyStatisticalReactor`,
+`setLayerEnabled(state,"factions",enabled)`; namespace `layers.factions`
+z polami faction/standing/reactor/decisions/interventions/failures/
+recoveries/lastOutcome/archived.
+
 Kryteria P9 fabryki stołów Puszka: `docs/FACTORY_CRITERIA_P9.md`,
-`npm run simulate:factory`.
+`npm run simulate:factory`. Kryteria P10 snów i Kompilatora polityk
+Puszka: `docs/DREAMS_POLICY_COMPILER_CRITERIA_P10.md`,
+`npm run simulate:dreams`.

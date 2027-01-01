@@ -408,6 +408,37 @@ click("layer-toggle", "contractClauses");
 check("ponowne włączenie klauzul przywraca aktywną umowę bez duplikacji",
   T.contractClauses().enabled && T.contractClauses().active.length === 1);
 
+// --- P8: frakcje i reaktory statystyczne ---
+T.state.layers.contractClauses.precedent = 40;
+T.state.layers.contractClauses.fulfilled = 8;
+T.state.layers.evolution.biomass = 30;
+T.refresh();
+check("frakcje odblokowane po klauzulach",
+  T.unlocks().find((l) => l.id === "factions").unlocked);
+let factionPanel = T.openPanel("contracts");
+check("panel frakcji pokazuje popyt, tabu, akcję i prognozę reaktora",
+  /Frakcje i reaktory/.test(factionPanel) && /Popyt:/.test(factionPanel) &&
+  /Tabu:/.test(factionPanel) && /Akcja:/.test(factionPanel) &&
+  /średnia/.test(factionPanel) && /mediana/.test(factionPanel) && /rozrzut/.test(factionPanel));
+click("faction-apply", "weavers");
+check("zobowiązanie frakcji z panelu działa", T.factions().faction === "weavers");
+factionPanel = T.openPanel("contracts");
+check("aktywna frakcja i zobowiązanie widoczne",
+  /Tkacze Tras/.test(factionPanel) && /zobowiązanie jeszcze/.test(factionPanel));
+click("reactor-apply", "100:balanced");
+check("reaktor uruchomiony z panelu", !!T.factions().reactor && T.factions().reactor.remaining === 100);
+T.openPanel("contracts");
+click("layer-toggle", "factions");
+check("flaga frakcji pokazuje konwersję Wpływu i archiwum",
+  T.confirmOpen() && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie frakcji archiwizuje zobowiązanie i reaktor",
+  !T.factions().enabled && T.factions().faction === "neutral" && !T.factions().reactor);
+T.openPanel("contracts");
+click("layer-toggle", "factions");
+check("ponowne włączenie frakcji przywraca zobowiązanie i reaktor bez duplikacji",
+  T.factions().enabled && T.factions().faction === "weavers" && !!T.factions().reactor);
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",
