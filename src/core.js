@@ -517,6 +517,24 @@
       desc:"Kruche prawa: części z tempa, ryzyko przegrzania."}
   });
   const UNIVERSE_IDS = Object.freeze(Object.keys(UNIVERSES));
+  // Boss Regulatora po P14: zapowiedz regula/cel/koszt/nagroda, decyzje
+  // w serii (interwencje) zmieniaja wynik, odmowa bez kary, porazka
+  // bez kasowania buildu i z informacja (cel -2 przy powrocie).
+  const REGULATOR_RULES = Object.freeze({
+    narrow_center:{id:"narrow_center",name:"Wąski środek Regulatora",glyph:"◎",target:12,
+      condition:"kulka ląduje w środkowym slocie",
+      desc:"Regulator zwęża świat do środka: sąsiednie sloty nie liczą się i płacą 2 monety podatku."},
+    edge_tax:{id:"edge_tax",name:"Podatek krawędzi Regulatora",glyph:"◐",target:24,
+      condition:"kulka ląduje poza skrajnymi slotami",
+      desc:"Regulator opodatkowuje krawędzie 3 monetami: seria ma trzymać się stołu."},
+    cool_cap:{id:"cool_cap",name:"Limit ciepła Regulatora",glyph:"✚",target:18,
+      condition:"kulka rozlicza się przy cieple poniżej 65%",
+      desc:"Regulator stawia limit ciepła: gorąca kulka płaci 2 monety i nie liczy się."},
+    diversity_audit:{id:"diversity_audit",name:"Audyt różnorodności Regulatora",glyph:"✦",target:6,
+      condition:"różne sloty w serii (cel 6 z 7)",
+      desc:"Regulator audytuje monokulturę: stół ma być odwiedzony cały."}
+  });
+  const REGULATOR_RULE_IDS = Object.freeze(Object.keys(REGULATOR_RULES));
   const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
@@ -626,7 +644,10 @@
         archived:null,completed:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastSlot:null},
       universes:{enabled:true,unlockedEver:false,active:"home",decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Wszechświaty otworzą się z orbitami: prawa świata zmieniają fizykę i ryzyko, obecny wszechświat jest strategią.",
-        archived:null,changes:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastChangeManualBalls:-999}
+        archived:null,changes:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastChangeManualBalls:-999},
+      bossRegulator:{enabled:true,unlockedEver:false,active:null,decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Regulator otworzy się po zmianie wszechświata, ukończonej orbicie, po 13 prestiżach albo przy 5000 Iskrach. Reguła, cel, koszt i nagroda będą jawne przed serią; odmowa bez kary.",
+        archived:null,wins:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,targetRelief:0}
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -668,7 +689,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && id !== "market" && id !== "weather" && id !== "orbits" && id !== "echoes" && id !== "universes" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && id !== "market" && id !== "weather" && id !== "orbits" && id !== "echoes" && id !== "universes" && id !== "bossRegulator" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -1137,14 +1158,31 @@
     out.universes.archived=isObj(un.archived)?{active:own(UNIVERSES,un.archived.active)?un.archived.active:"home",
       lastChangeManualBalls:clamp(int(un.archived.lastChangeManualBalls,-999),-999,1000000000)}:null;
     out.universes.lastOutcome=typeof un.lastOutcome==="string"?un.lastOutcome.slice(0,340):base.universes.lastOutcome;
+    const br=isObj(raw&&raw.bossRegulator)?raw.bossRegulator:{};
+    const cleanBoss=a=>isObj(a)&&own(REGULATOR_RULES,a.id)?{id:a.id,
+      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
+      forecast:clamp(num(a.forecast,50),0,100),target:clamp(int(a.target,10),1,35),
+      vents:clamp(int(a.vents,0),0,3),anchored:!!a.anchored,focus:clamp(int(a.focus,0),0,3)}:null;
+    out.bossRegulator={...base.bossRegulator,...br};
+    out.bossRegulator.enabled=br.enabled!==false;out.bossRegulator.unlockedEver=!!br.unlockedEver;
+    out.bossRegulator.active=out.bossRegulator.enabled?cleanBoss(br.active):null;
+    for(const k of ["decisions","interventions","failures","recoveries","wins","refused","manualBalls"])
+      out.bossRegulator[k]=clamp(int(br[k],0),0,1000000000);
+    out.bossRegulator.targetRelief=clamp(int(br.targetRelief,0),0,4);
+    out.bossRegulator.manualBallsAtRefuse=clamp(int(br.manualBallsAtRefuse,-999),-999,1000000000);
+    out.bossRegulator.awaitingRecovery=!!br.awaitingRecovery;
+    out.bossRegulator.archived=isObj(br.archived)?{active:cleanBoss(br.archived.active),
+      targetRelief:clamp(int(br.archived.targetRelief,0),0,4)}:null;
+    out.bossRegulator.lastOutcome=typeof br.lastOutcome==="string"?br.lastOutcome.slice(0,340):base.bossRegulator.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler || !state.layers.constitution || !state.layers.time || !state.layers.collapse || !state.layers.atlas || !state.layers.market || !state.layers.weather || !state.layers.orbits || !state.layers.echoes || !state.layers.universes) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler || !state.layers.constitution || !state.layers.time || !state.layers.collapse || !state.layers.atlas || !state.layers.market || !state.layers.weather || !state.layers.orbits || !state.layers.echoes || !state.layers.universes || !state.layers.bossRegulator) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163, constitution: 179, time: 191, collapse: 199, atlas: 211, market: 223, weather: 227, orbits: 229, echoes: 233, universes: 239 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163, constitution: 179, time: 191, collapse: 199, atlas: 211, market: 223, weather: 227, orbits: 229, echoes: 233, universes: 239, bossRegulator: 241 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
@@ -1164,6 +1202,7 @@
     if (!Number.isFinite(Number(state.rngStreams.orbits))) state.rngStreams.orbits = 229;
     if (!Number.isFinite(Number(state.rngStreams.echoes))) state.rngStreams.echoes = 233;
     if (!Number.isFinite(Number(state.rngStreams.universes))) state.rngStreams.universes = 239;
+    if (!Number.isFinite(Number(state.rngStreams.bossRegulator))) state.rngStreams.bossRegulator = 241;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -3883,6 +3922,146 @@
   }
 
 
+  // Boss Regulatora: seria 35 recznych kulek pod zapowiedziana regula.
+  // Interwencje w serii: wentylacja, kotwica, skupienie. Offline i
+  // automatyka nie wygrywaja bossa.
+  function bossRegulatorUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.bossRegulator.unlockedEver||layers.universes.changes>=1||
+      layers.orbits.completed>=1||(state.prestiges||0)>=13||(state.sparks||0)>=5000;
+  }
+  function regulatorForecast(state,ruleId){
+    const heat=state.heat||0;
+    const table={narrow_center:38,edge_tax:64,
+      cool_cap:heat<45?72:heat>80?20:50,diversity_audit:56};
+    return clamp(Math.round((table[ruleId]||40)+ensureLayers(state).bossRegulator.targetRelief*4),2,94);
+  }
+  function regulatorCost(){return{parts:8,precedent:4};}
+  function bossRegulatorConfig(state){
+    const br=ensureLayers(state).bossRegulator;
+    if(br.enabled&&bossRegulatorUnlocked(state))br.unlockedEver=true;
+    return{enabled:br.enabled,unlocked:bossRegulatorUnlocked(state),
+      active:br.active?{...br.active,slots:[...br.active.slots],def:REGULATOR_RULES[br.active.id]}:null,
+      decisions:br.decisions,interventions:br.interventions,failures:br.failures,
+      recoveries:br.recoveries,wins:br.wins,refused:br.refused,targetRelief:br.targetRelief,
+      awaitingRecovery:br.awaitingRecovery,lastOutcome:br.lastOutcome,
+      catalog:REGULATOR_RULE_IDS.map(id=>({...REGULATOR_RULES[id],
+        target:Math.max(1,REGULATOR_RULES[id].target-br.targetRelief),
+        active:!!(br.active&&br.active.id===id),
+        forecast:regulatorForecast(state,id),cost:regulatorCost()}))};
+  }
+  function previewBossRegulator(state,choice){
+    const layers=ensureLayers(state),br=layers.bossRegulator;
+    if(!br.enabled)return{ok:false,reason:"Warstwa Regulatora jest wyłączona w prototypie."};
+    if(!bossRegulatorUnlocked(state))return{ok:false,reason:"Regulator otworzy się po zmianie wszechświata, ukończonej orbicie, po 13 prestiżach albo przy 5000 Iskrach."};
+    const id=typeof choice==="string"?choice.replace(/^boss:/,""):choice&&(choice.id||choice.rule);
+    const def=own(REGULATOR_RULES,id)?REGULATOR_RULES[id]:null;
+    if(!def)return{ok:false,reason:"Nieznana reguła Regulatora."};
+    const cost=regulatorCost(),forecast=regulatorForecast(state,id);
+    const target=Math.max(1,def.target-br.targetRelief);
+    return{ok:true,rule:id,def,cost,forecast,target,
+      canAfford:state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent,
+      active:!!(br.active&&br.active.id===id),
+      detail:`${def.glyph} ${def.name}: REGUŁA ${def.condition}, cel ${target} trafień w 35 ręcznych kulkach`+
+        `${br.targetRelief?` (obniżony o ${br.targetRelief} po porażce — informacja zwrotna Regulatora)`:""}. `+
+        `${def.desc} Prognoza ok. ${forecast}%. Koszt przyjęcia: ${cost.parts} części i ${cost.precedent} Precedensów. `+
+        `Nagroda: +8 części, +3 Precedensy, +2 Legitymacji. Interwencje w serii: wentylacja 3 części (-12% ciepła, maks. 3), `+
+        `kotwica 2 Precedensy (+2 trafienia, raz), skupienie 3 części (następne trafienie liczy się podwójnie). `+
+        `Odmowa bez kary i powrót później; porażka bez kasowania buildu, cel spada o 2 przy powrocie. Offline nie wygrywa bossa.`};
+  }
+  function applyBossRegulator(state,choice){
+    const layers=ensureLayers(state),br=layers.bossRegulator;
+    if(!br.enabled)return{ok:false,reason:"Warstwa Regulatora jest wyłączona w prototypie."};
+    if(!bossRegulatorUnlocked(state))return{ok:false,reason:"Regulator otworzy się po zmianie wszechświata, ukończonej orbicie, po 13 prestiżach albo przy 5000 Iskrach."};
+    const raw=typeof choice==="string"?choice:choice&&choice.action?choice.action+(choice.id?":"+choice.id:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(br.active)return{ok:false,reason:"Regulator jest aktywny: dokończ serię albo użyj interwencji. Odmowa dotyczy braku bossa."};
+      if(br.manualBalls-br.manualBallsAtRefuse<35&&br.refused>0)
+        return{ok:false,reason:"Odmowa Regulatora już zapisana na tę serię: powrót później bez spamu decyzji."};
+      br.decisions++;br.refused++;br.unlockedEver=true;br.manualBallsAtRefuse=br.manualBalls;
+      br.lastOutcome="Odmowa Regulatora: boss czeka, bez kary. Wrócisz, gdy build będzie gotowy.";
+      emitEvent(state,"bossRegulator.refused","player",br.lastOutcome);
+      return{ok:true,action:"refuse",detail:br.lastOutcome};
+    }
+    if(raw.startsWith("intervene:")){
+      const kind=raw.split(":")[1];
+      if(!br.active)return{ok:false,reason:"Interwencja Regulatora działa tylko w aktywnej serii bossa."};
+      const a=br.active;
+      if(kind==="vent"){
+        if(a.vents>=3)return{ok:false,reason:"Wentylacja Regulatora wyczerpana w tej serii (maks. 3)."};
+        if(state.parts<3)return{ok:false,reason:`Wentylacja kosztuje 3 części. Masz ${state.parts}.`};
+        state.parts-=3;a.vents++;state.heat=clamp(state.heat-12,0,100);
+        br.decisions++;br.interventions++;
+        br.lastOutcome=`Interwencja Regulatora: wentylacja -12% ciepła (teraz ${Math.round(state.heat)}%), zostało ${3-a.vents}. Seria ${a.progress}/35, trafienia ${a.hits}/${a.target}.`;
+      }else if(kind==="anchor"){
+        if(a.anchored)return{ok:false,reason:"Kotwica Regulatora już użyta w tej serii."};
+        if(layers.contractClauses.precedent<2)return{ok:false,reason:`Kotwica kosztuje 2 Precedensy. Masz ${layers.contractClauses.precedent}.`};
+        layers.contractClauses.precedent-=2;a.anchored=true;a.hits+=2;
+        br.decisions++;br.interventions++;
+        br.lastOutcome=`Interwencja Regulatora: kotwica +2 trafienia (${a.hits}/${a.target}). Seria ${a.progress}/35.`;
+      }else if(kind==="focus"){
+        if(a.focus>=1)return{ok:false,reason:"Skupienie Regulatora już czeka na następne trafienie."};
+        if(state.parts<3)return{ok:false,reason:`Skupienie kosztuje 3 części. Masz ${state.parts}.`};
+        state.parts-=3;a.focus=1;
+        br.decisions++;br.interventions++;
+        br.lastOutcome=`Interwencja Regulatora: skupienie — następne trafienie liczy się podwójnie. Seria ${a.progress}/35, trafienia ${a.hits}/${a.target}.`;
+      }else return{ok:false,reason:"Nieznana interwencja Regulatora: vent, anchor albo focus."};
+      emitEvent(state,"bossRegulator.intervention","player",br.lastOutcome);
+      return{ok:true,action:"intervene",kind,detail:br.lastOutcome};
+    }
+    const preview=previewBossRegulator(state,raw);
+    if(!preview.ok)return preview;
+    if(br.active)return{ok:false,reason:`${REGULATOR_RULES[br.active.id].name} już trwa: ${br.active.progress}/35 ręcznych kulek.`};
+    if(!preview.canAfford)return{ok:false,reason:`Regulator kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedensów. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
+    state.parts-=preview.cost.parts;layers.contractClauses.precedent-=preview.cost.precedent;
+    br.active={id:preview.rule,progress:0,hits:0,slots:[],forecast:preview.forecast,
+      target:preview.target,vents:0,anchored:false,focus:0};
+    br.decisions++;br.unlockedEver=true;
+    br.lastOutcome=`Regulator przyjęty: ${preview.detail}`;
+    emitEvent(state,"bossRegulator.started","player",br.lastOutcome);
+    return{ok:true,action:"boss",rule:preview.rule,cost:preview.cost,forecast:preview.forecast,target:preview.target,detail:br.lastOutcome};
+  }
+  function advanceBossRegulator(state,outcome,ctx){
+    const layers=ensureLayers(state),br=layers.bossRegulator;
+    if(!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    if(!br.enabled||!bossRegulatorUnlocked(state))return null;
+    br.manualBalls++;
+    if(!br.active)return null;
+    const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
+    const a=br.active,def=REGULATOR_RULES[a.id];
+    if(!a.slots.includes(slot))a.slots.push(slot);
+    let hit=false;
+    if(a.id==="narrow_center"){hit=slot===3;
+      if(!hit){state.coins=Math.max(0,state.coins-2);br.interventions++;}}
+    else if(a.id==="edge_tax"){hit=slot!==0&&slot!==6;
+      if(!hit){state.coins=Math.max(0,state.coins-3);br.interventions++;}}
+    else if(a.id==="cool_cap"){hit=heat<65;
+      if(!hit){state.coins=Math.max(0,state.coins-2);br.interventions++;}}
+    if(hit){a.hits+=a.focus?2:1;if(a.focus)a.focus=0;}
+    if(a.id==="diversity_audit")a.hits=a.slots.length+(a.anchored?2:0);
+    a.progress++;
+    if(a.progress<35)return null;
+    br.active=null;
+    if(a.hits>=a.target){
+      br.wins++;state.parts+=8;layers.contractClauses.precedent+=3;
+      if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
+      let recovered=false;
+      if(br.awaitingRecovery){br.recoveries++;br.awaitingRecovery=false;recovered=true;}
+      br.targetRelief=0;
+      br.lastOutcome=`Regulator pokonany (${def.name}): ${a.hits}/${a.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
+        `+8 części, +3 Precedensy, +2 Legitymacji.${recovered?" Powrót po porażce zaliczony.":""}`;
+      emitEvent(state,"bossRegulator.won","bossRegulator",br.lastOutcome);
+    }else{
+      br.failures++;br.awaitingRecovery=true;
+      br.targetRelief=clamp(br.targetRelief+2,0,4);
+      br.lastOutcome=`Regulator wygrał (${def.name}): ${a.hits}/${a.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
+        `Build bez strat; informacja zwrotna: cel kolejnej próby spada o 2 (ulga ${br.targetRelief}), interwencje w serii zmieniają wynik.`;
+      emitEvent(state,"bossRegulator.lost","bossRegulator",br.lastOutcome);
+    }
+    return{ok:true,detail:br.lastOutcome};
+  }
+
+
   // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
   // statystyczne cykle imperium rozwiązują się aktywną serią gracza,
   // a polityka decyduje o progach, bramkach i zachowaniu wcześniejszych warstw.
@@ -4314,7 +4493,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler" && layerId !== "constitution" && layerId !== "time" && layerId !== "collapse" && layerId !== "atlas" && layerId !== "market" && layerId !== "weather" && layerId !== "orbits" && layerId !== "echoes" && layerId !== "universes")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler" && layerId !== "constitution" && layerId !== "time" && layerId !== "collapse" && layerId !== "atlas" && layerId !== "market" && layerId !== "weather" && layerId !== "orbits" && layerId !== "echoes" && layerId !== "universes" && layerId !== "bossRegulator")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -4581,6 +4760,17 @@
       if(layer.archived){layer.active=layer.archived.active||"home";
         layer.lastChangeManualBalls=layer.archived.lastChangeManualBalls;layer.archived=null;}
       emitEvent(state,"layer.enabled","prototype","Wszechświaty włączone; aktywne prawa wróciły z archiwum bez duplikacji.");
+    }
+    else if (!enabled && layerId === "bossRegulator") {
+      layer.archived={active:layer.active?{...layer.active,slots:[...layer.active.slots]}:null,
+        targetRelief:layer.targetRelief};
+      const active=layer.active?layer.active.id:null;layer.active=null;
+      conversion={active,rate:"aktywna seria Regulatora i ulga celu do archiwum, bez konwersji walut"};
+      emitEvent(state,"layer.disabled","prototype",`Regulator wyłączony; seria ${active||"brak"} zarchiwizowana.`);
+    } else if (enabled && layerId === "bossRegulator") {
+      if(layer.archived){layer.active=layer.archived.active||null;
+        layer.targetRelief=layer.archived.targetRelief||0;layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype","Regulator włączony; seria i ulga celu wróciły z archiwum bez duplikacji.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -5467,11 +5657,13 @@
     if(marketResult)messages.push(marketResult.detail);
     const orbitsResult=advanceOrbitsEchoesUniverses(state,outcome,{chainResult});
     if(orbitsResult)messages.push(orbitsResult.detail);
+    const bossResult=advanceBossRegulator(state,outcome,{chainResult});
+    if(bossResult)messages.push(bossResult.detail);
     const evolutionResult=updateEvolution(state,outcome,{coins});
     if(evolutionResult&&(evolutionResult.pendingChoice&&evolutionResult.detail.includes("może się utrwalić")||evolutionResult.bonusCoins>0))
       messages.push(evolutionResult.detail);
     checkAchievements(state);
-    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult, constitutionResult, collapseResult, marketResult, orbitsResult };
+    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult, constitutionResult, collapseResult, marketResult, orbitsResult, bossResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -6858,7 +7050,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","bossRegulator","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -6902,6 +7094,7 @@
       ["orbits", "Orbity", orbitsUnlocked(state), "Odblokują się po transakcji rynku, 2 decyzjach pogody, po 12 prestiżach albo przy 4000 Iskrach. Orbita zmienia ryzyko serii na 35 ręcznych kulek."],
       ["echoes", "Echa", echoesUnlocked(state), "Odblokują się z orbitami. Echo nagradza powtarzalność, różnorodność, łańcuch albo chłód serii; odmowa bez kary."],
       ["universes", "Wszechświaty", universesUnlocked(state), "Odblokują się z orbitami. Prawa wszechświata zmieniają fizykę i ryzyko, nie tylko liczby; obecny wszechświat jest strategią."],
+      ["bossRegulator", "Boss Regulatora", bossRegulatorUnlocked(state), "Odblokuje się po zmianie wszechświata, ukończonej orbicie, po 13 prestiżach albo przy 5000 Iskrach. Reguła, cel, koszt i nagroda jawne przed serią; odmowa bez kary."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -7039,6 +7232,18 @@
         "W Kontraktach zobaczysz orbity, echa i wszechświaty z prawem, kosztem i prognozą na 35 ręcznych kulek. Odmowa i domowy wszechświat są strategią.",
         0,1,"decyzja","contracts","Zobacz orbity i wszechświaty");
     }
+    const bossRegulator=ensureLayers(state).bossRegulator;
+    if(bossRegulatorUnlocked(state)&&bossRegulator.enabled&&bossRegulator.active){
+      const a=bossRegulator.active,def=REGULATOR_RULES[a.id];
+      return goal("Boss Regulatora",def.name,
+        `${def.condition}. Postęp ${a.progress}/35 ręcznych kulek, trafienia ${a.hits}/${a.target}. Interwencje w Kontraktach: wentylacja, kotwica, skupienie.`,
+        a.hits,a.target,"trafień","contracts","Zobacz Regulatora");
+    }
+    if(bossRegulatorUnlocked(state)&&bossRegulator.enabled&&bossRegulator.decisions===0&&!state.activeContract){
+      return goal("Boss Regulatora","Przyjmij regułę Regulatora albo odmów",
+        "W Kontraktach zobaczysz reguły z celem, kosztem, nagrodą i prognozą. Odmowa bez kary, powrót później.",
+        0,1,"decyzja","contracts","Zobacz Regulatora");
+    }
     const evolution=ensureLayers(state).evolution;
     if(evolutionUnlocked(state)&&evolution.enabled&&evolution.pendingChoice){
       const p=evolution.pendingChoice,def=EVOLUTION_TRAITS[p.trait];
@@ -7099,7 +7304,7 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
-    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, COLLAPSE_LAWS, COLLAPSE_LAW_IDS, ATLAS_ENTRIES, ATLAS_ENTRY_IDS, WEATHER_KINDS, WEATHER_KIND_IDS, WEATHER_STANCES, WEATHER_STANCE_IDS, ORBITS, ORBIT_IDS, ECHOES, ECHO_IDS, UNIVERSES, UNIVERSE_IDS, DECISION_DEFINITION, decisionRate,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, COLLAPSE_LAWS, COLLAPSE_LAW_IDS, ATLAS_ENTRIES, ATLAS_ENTRY_IDS, WEATHER_KINDS, WEATHER_KIND_IDS, WEATHER_STANCES, WEATHER_STANCE_IDS, ORBITS, ORBIT_IDS, ECHOES, ECHO_IDS, UNIVERSES, UNIVERSE_IDS, REGULATOR_RULES, REGULATOR_RULE_IDS, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -7138,6 +7343,7 @@
     orbitsUnlocked, orbitsConfig, previewOrbit, applyOrbit,
     echoesUnlocked, echoesConfig, previewEcho, applyEcho,
     universesUnlocked, universesConfig, previewUniverse, applyUniverse, advanceOrbitsEchoesUniverses,
+    bossRegulatorUnlocked, bossRegulatorConfig, previewBossRegulator, applyBossRegulator, advanceBossRegulator,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };

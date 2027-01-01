@@ -643,6 +643,27 @@ check("panele Stół: sekcje zwijane domyślnie zamknięte (SS-P10)",
 check("viewport 360x640: przyciski P14 co najmniej 48px w CSS",
   /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
 
+// --- Boss Regulatora ---
+T.state.layers.universes.changes = 1;
+T.state.parts = 80; T.state.layers.contractClauses.precedent = 30;
+T.refresh();
+check("boss Regulatora odblokowany po wszechświecie",
+  T.unlocks().find((l) => l.id === "bossRegulator").unlocked);
+let bossPanel = T.openPanel("contracts");
+check("panel Regulatora: reguła, cel, koszt, nagroda, prognoza, brak undefined",
+  /Boss Regulatora/.test(bossPanel) && /REGUŁA/.test(bossPanel) &&
+  /Nagroda/.test(bossPanel) && /Prognoza/.test(bossPanel) &&
+  !/undefined|NaN|Infinity/.test(bossPanel));
+click("boss-apply", "cool_cap");
+check("Regulator wymaga potwierdzenia", T.confirmOpen() && /Regulator/.test(T.confirmHtml()));
+T.confirm(true);
+check("Regulator przyjęty z panelu", T.bossRegulator().active && T.bossRegulator().active.id === "cool_cap");
+T.openPanel("contracts");
+click("boss-apply", "intervene:anchor");
+check("interwencja kotwicy z panelu", T.bossRegulator().active.anchored === true);
+check("viewport 360x640: przyciski bossa co najmniej 48px w CSS",
+  /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

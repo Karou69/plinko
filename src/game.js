@@ -896,7 +896,9 @@
       ["echoes", "Echa", layers.echoes.enabled,
         "Wyłączenie: aktywne echo trafia do archiwum bez konwersji walut."],
       ["universes", "Wszechświaty", layers.universes.enabled,
-        "Wyłączenie: aktywny wszechświat trafia do archiwum, prawa wracają do domowych."]
+        "Wyłączenie: aktywny wszechświat trafia do archiwum, prawa wracają do domowych."],
+      ["bossRegulator", "Boss Regulatora", layers.bossRegulator.enabled,
+        "Wyłączenie: aktywna seria Regulatora i ulga celu trafiają do archiwum bez konwersji walut."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
@@ -915,7 +917,8 @@
       (id !== "weather" || unlocked("weather") || layers.weather.archived) &&
       (id !== "orbits" || unlocked("orbits") || layers.orbits.archived) &&
       (id !== "echoes" || unlocked("echoes") || layers.echoes.archived) &&
-      (id !== "universes" || unlocked("universes") || layers.universes.archived));
+      (id !== "universes" || unlocked("universes") || layers.universes.archived) &&
+      (id !== "bossRegulator" || unlocked("bossRegulator") || layers.bossRegulator.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1406,6 +1409,27 @@
       <details class="layer-details"><summary>Wszechświaty: prawa, efekt, koszt, cooldown</summary>${universeRows}</details>
     </div>`;
   }
+
+  function bossHtml() {
+    const cfg=C.bossRegulatorConfig(state);
+    if(!cfg.unlocked)return `<h3>Boss Regulatora</h3>${lockedCard("bossRegulator","Najpierw wszechświat albo orbita: Regulator zapowie regułę, cel, koszt i nagrodę.")}`;
+    if(!cfg.enabled)return `<h3>Boss Regulatora</h3><div class="card"><p>Warstwa jest wyłączona. Seria czeka w archiwum.</p></div>${layerToggleHtml()}`;
+    const layers=C.ensureLayers(state);
+    const active=cfg.active?`<p><strong>${cfg.active.def.glyph} ${esc(cfg.active.def.name)}</strong> · ${cfg.active.progress}/35 ręcznych kulek · trafienia ${cfg.active.hits}/${cfg.active.target} · prognoza ${Math.round(cfg.active.forecast)}%<br>Reguła: ${esc(cfg.active.def.condition)}.</p>
+      <span class="policy-grid">
+      <button type="button" class="policy-btn" data-action="boss-apply" data-id="intervene:vent" ${cfg.active.vents>=3||state.parts<3?"disabled":""}>Wentylacja: -12% ciepła za 3 części (${cfg.active.vents}/3)</button>
+      <button type="button" class="policy-btn" data-action="boss-apply" data-id="intervene:anchor" ${cfg.active.anchored||layers.contractClauses.precedent<2?"disabled":""}>Kotwica: +2 trafienia za 2 Precedensy</button>
+      <button type="button" class="policy-btn" data-action="boss-apply" data-id="intervene:focus" ${cfg.active.focus||state.parts<3?"disabled":""}>Skupienie: następne trafienie ×2 za 3 części</button>
+      </span>`
+      :`<button type="button" class="ghost-btn" data-action="boss-apply" data-id="refuse">Odmów Regulatorowi: powrót później bez kary</button>`;
+    const rows=cfg.catalog.map(d=>{const pv=C.previewBossRegulator(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · trwa":""}</strong> · cel ${d.target} · prognoza ${d.forecast}%<br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="boss-apply" data-id="${d.id}" ${cfg.active||!(pv.ok&&pv.canAfford)?"disabled":""}>Przyjmij Regulatora: ${esc(d.name)}…</button></p>`;}).join("");
+    return `<h3>Boss Regulatora</h3><div class="card">
+      <p><strong>Wygrane ${cfg.wins} · porażki ${cfg.failures} · powroty ${cfg.recoveries}</strong>${cfg.targetRelief?` · ulga celu -${cfg.targetRelief}`:""} · części ${state.parts} · Precedensy ${layers.contractClauses.precedent}</p>
+      <p>${esc(cfg.lastOutcome)}</p>${active}
+      <details class="layer-details"><summary>Reguły Regulatora: cel, koszt, nagroda, prognoza</summary>${rows}</details>
+    </div>`;
+  }
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -1414,7 +1438,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}${wrapSection(masteryHtml())}`;
+        ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(bossHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}${wrapSection(masteryHtml())}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -1424,7 +1448,7 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
-      ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}
+      ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(bossHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${wrapSection(masteryHtml())}`;
   }
@@ -1882,7 +1906,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite", collapse: "Kolaps", atlas: "Atlas", market: "Rynek", weather: "Pogoda", orbits: "Orbity", echoes: "Echa", universes: "Wszechświaty" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite", collapse: "Kolaps", atlas: "Atlas", market: "Rynek", weather: "Pogoda", orbits: "Orbity", echoes: "Echa", universes: "Wszechświaty", bossRegulator: "Boss Regulatora" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1923,7 +1947,8 @@
         weather: "<p>Epoka i postawa pogodowa trafią do archiwum bez konwersji walut.</p>",
         orbits: "<p>Aktywna orbita trafi do archiwum bez konwersji walut.</p>",
         echoes: "<p>Aktywne echo trafi do archiwum bez konwersji walut.</p>",
-        universes: "<p>Aktywny wszechświat trafi do archiwum, prawa wrócą do domowych.</p>"
+        universes: "<p>Aktywny wszechświat trafi do archiwum, prawa wrócą do domowych.</p>",
+        bossRegulator: "<p>Aktywna seria Regulatora i ulga celu trafią do archiwum bez konwersji walut.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -2063,6 +2088,14 @@
     }
     else if (action === "universe-apply") {
       const r=C.applyUniverse(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "boss-apply") {
+      if (id === "refuse" || id.startsWith("intervene:")) {
+        const r=C.applyBossRegulator(state,id); handleResult(r,r.ok?r.detail:null);
+      } else { const pv=C.previewBossRegulator(state,id);
+        if (!pv.ok) toast(pv.reason);
+        else askConfirm("Boss Regulatora: " + pv.def.name + "?", "<p>" + esc(pv.detail) + "</p>",
+          "Przyjmij Regulatora", () => { const r=C.applyBossRegulator(state,id); handleResult(r,r.ok?r.detail:null); }); }
     }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
@@ -2310,6 +2343,7 @@
     orbits: () => C.orbitsConfig(state),
     echoes: () => C.echoesConfig(state),
     universes: () => C.universesConfig(state),
+    bossRegulator: () => C.bossRegulatorConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

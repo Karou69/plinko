@@ -2508,3 +2508,80 @@ test("P14: flaga archiwizuje orbity/echa/wszechświaty bez duplikacji, zły zapi
   assert.equal(m.layers.orbits.active, null);
   assert.equal(m.layers.universes.active, "home");
 });
+
+// ---- Boss Regulatora ----
+function bossState() {
+  const s = orbitsState();
+  s.layers.universes.changes = 1; s.parts = 80; s.layers.contractClauses.precedent = 30;
+  return s;
+}
+test("Boss: migracja P14, odblokowanie i pola warstwy", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.bossRegulatorUnlocked(s), false);
+  const d = bossState();
+  assert.equal(C.bossRegulatorUnlocked(d), true);
+  for (const f of ["enabled","unlockedEver","active","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.bossRegulator, "bossRegulator." + f);
+  const legacy = JSON.parse(JSON.stringify(d));
+  delete legacy.layers.bossRegulator;
+  const m = C.parseSave(JSON.stringify(legacy), null, 1000);
+  assert.ok(m.layers.bossRegulator);
+});
+test("Boss: zapowiedź reguły/celu/kosztu/nagrody, interwencje w serii, wygrana", () => {
+  const s = bossState();
+  const pv = C.previewBossRegulator(s, "cool_cap");
+  assert.equal(pv.ok, true);
+  assert.match(pv.detail, /REGUŁA/); assert.match(pv.detail, /Nagroda/); assert.match(pv.detail, /Interwencje/);
+  assert.equal(C.applyBossRegulator(s, "intervene:vent").ok, false, "interwencja bez serii blokowana");
+  assert.equal(C.applyBossRegulator(s, "cool_cap").ok, true);
+  assert.equal(C.applyBossRegulator(s, "edge_tax").ok, false, "drugi boss w serii blokowany");
+  s.heat = 90;
+  assert.equal(C.applyBossRegulator(s, "intervene:vent").ok, true);
+  assert.ok(s.heat <= 78, "wentylacja chłodzi serię");
+  assert.equal(C.applyBossRegulator(s, "intervene:anchor").ok, true);
+  assert.equal(C.applyBossRegulator(s, "intervene:anchor").ok, false, "kotwica raz w serii");
+  assert.equal(C.applyBossRegulator(s, "intervene:focus").ok, true);
+  for (let i = 0; i < 35; i++) { s.heat = 30; dreamBall(s, 3); }
+  assert.equal(s.layers.bossRegulator.wins, 1);
+  const r = bossState();
+  assert.equal(C.applyBossRegulator(r, "refuse").ok, true);
+  assert.equal(C.applyBossRegulator(r, "refuse").ok, false, "spam odmów Regulatora blokowany");
+});
+test("Boss: porażka bez kasowania buildu, ulga celu i powrót, automatyka nie wygrywa", () => {
+  const s = bossState();
+  C.applyBossRegulator(s, "narrow_center");
+  for (let i = 0; i < 35; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 30, automated: true, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.bossRegulator.active.progress, 0, "automatyka nie posuwa bossa");
+  const coins = s.coins;
+  for (let i = 0; i < 35; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 0, events: [], material: "standard",
+      heatAtSettle: 30, automated: false, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.bossRegulator.failures, 1);
+  assert.equal(s.layers.bossRegulator.targetRelief, 2, "cel spada o 2 po porażce");
+  assert.ok(s.coins >= coins, "porażka bez kary dla buildu");
+  const pv = C.previewBossRegulator(s, "narrow_center");
+  assert.equal(pv.target, 10);
+  C.applyBossRegulator(s, "narrow_center");
+  for (let i = 0; i < 35; i++) { s.heat = 30; dreamBall(s, 3); }
+  assert.equal(s.layers.bossRegulator.wins, 1);
+  assert.ok(s.layers.bossRegulator.recoveries >= 1, "powrót po porażce z Regulatorem");
+  assert.equal(s.layers.bossRegulator.targetRelief, 0);
+});
+test("Boss: flaga archiwizuje serię bez duplikacji, zły zapis bez NaN", () => {
+  const s = bossState();
+  C.applyBossRegulator(s, "edge_tax");
+  const parts = s.parts;
+  assert.equal(C.setLayerEnabled(s, "bossRegulator", false).ok, true);
+  for (let i = 0; i < 20; i++) { C.setLayerEnabled(s, "bossRegulator", true); C.setLayerEnabled(s, "bossRegulator", false); }
+  assert.equal(s.parts, parts, "toggle Regulatora bez farmy części");
+  assert.equal(C.setLayerEnabled(s, "bossRegulator", true).ok, true);
+  assert.equal(s.layers.bossRegulator.active.id, "edge_tax");
+  const bad = JSON.parse(JSON.stringify(s));
+  bad.layers.bossRegulator.active = { id: "nope", progress: 999 };
+  bad.layers.bossRegulator.targetRelief = 99;
+  const m = C.parseSave(JSON.stringify(bad), null, 1000);
+  assert.equal(m.layers.bossRegulator.active, null);
+  assert.ok(m.layers.bossRegulator.targetRelief <= 4);
+});
