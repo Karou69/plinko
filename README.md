@@ -1,0 +1,53 @@
+# Plinko Imperium: Reaktor
+
+Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
+reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
+i galaktykach zmieniających fizykę.
+
+Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
+
+## Struktura
+
+- `src/core.js` — czysta logika: stan, migracja zapisu, kontrakty, ekonomia,
+  idle/offline, drzewa, prestiż, galaktyki i fizyka fallback JS.
+- `src/game.js` — canvas, UI mobilne, wejście dotykowe, dźwięk i zapis.
+- `src/game.css`, `src/index.html` — wygląd i szablon strony.
+- `native/plinko_core.cpp` — natywny rdzeń fizyki C++20 (grawitacja, ściany,
+  kolizje z kołkami), kompilowany do WebAssembly i osadzany w grze.
+  Przy braku WASM gra używa fallbacku JS.
+- `src/native-wasm.js` — wygenerowany rdzeń WASM w base64 (nie edytować ręcznie).
+- `app/` — cienki shell Android WebView bez Compose/Firebase/Room.
+- `tests/`, `scripts/simulate.mjs`, `scripts/benchmark.mjs`,
+  `scripts/headless-check.mjs` — testy, symulacja balansu, benchmark JS/WASM
+  i weryfikacja gry bez przeglądarki.
+
+## Komendy
+
+```bash
+npm run build:native   # C++20 -> WASM (wymaga clang++ z NDK albo systemowego)
+npm run build:web      # src/ -> dist/index.html + app/src/main/assets/index.html
+npm test               # testy czystej logiki i migracji
+npm run simulate       # symulacja fizyki i bota aktywnego gracza
+npm run benchmark      # krok fizyki JS vs WASM przy 200 kulkach
+npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
+```
+
+Android:
+
+```bash
+./gradlew :app:assembleDebug
+# albo bez Gradle (sam aapt2/javac/d8/apksigner z SDK):
+bash scripts/build-apk-manual.sh
+```
+
+APK nie zawiera natywnych bibliotek `.so` — rdzeń C++20 działa jako WASM
+w WebView, więc ten sam APK działa na arm64 i innych architekturach.
+
+## Zapis
+
+Gra zapisuje się lokalnie pod kluczem `plinko_imperium_rebuild_v8`.
+Stary zapis `plinko_imperium_ad_v7` nie jest kasowany: przy pierwszej migracji
+gra kopiuje go do `plinko_imperium_ad_v7_backup` i przenosi część postępu
+(monety w skali logarytmicznej, Iskry, Rdzenie, etap, osiągnięcia na części).
+Migracja zobaczy stary zapis tylko przy tym samym pakiecie aplikacji, podpisie
+i originie `file://` co poprzednia instalacja.

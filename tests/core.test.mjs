@@ -1,0 +1,160 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const C = require("../src/core.js");
+
+test("nowa gra nie zalewa kulkami", () => {
+  const s = C.defaultState(0);
+  assert.equal(s.balls, 6);
+  assert.equal(C.maxBalls(s), 6);
+  assert.equal(C.regenSeconds(s), 10);
+  assert.equal(C.maxActiveBalls(s), 3);
+  assert.equal(s.offers.length, 3);
+  assert.equal(s.automation.unlocked, false);
+});
+
+test("migracja starego zapisu zachowuje postęp w skali", () => {
+  const legacy = JSON.stringify({
+    coins: 5000000, sparks: 21, cores: 2, highestStage: 18,
+    achievements: ["a", "b", "c", "d", "e"]
+  });
+  const s = C.parseSave(null, legacy, 1000);
+  assert.equal(s.migratedFrom, "plinko_imperium_ad_v7");
+  assert.equal(s.sparks, 21);
+  assert.equal(s.cores, 2);
+  assert.ok(s.coins > 42 && s.coins <= 942);
+  assert.ok(s.parts >= 9);
+  assert.ok(s.stage >= 2 && s.stage <= 6);
+  assert.equal(s.offers.length, 3);
+});
+
+test("uszkodzony zapis daje nową grę, nie crash", () => {
+  const s = C.parseSave("{zepsuty", "{też zepsuty", 1000);
+  assert.equal(s.version, C.SAVE_VERSION);
+  assert.equal(s.balls, 6);
+  const weird = C.sanitizeState({ coins: -50, balls: 9999, heat: 500, stage: "x", placedModules: { zzz: { type: "bumper" } } }, 1000);
+  assert.equal(weird.coins, 0);
+  assert.ok(weird.balls <= C.maxBalls(weird));
+  assert.equal(weird.heat, 100);
+  assert.deepEqual(weird.placedModules, {});
+});
+
+test("kontrakt: stawka, sukces i sygnał", () => {
+  const s = C.defaultState(0);
+  s.contractSeed = 42;
+  C.refreshOffers(s);
+  const offer = s.offers.find((o) => o.type === "earn") || s.offers[0];
+  const coinsBefore = s.coins;
+  assert.equal(C.startContract(s, offer.id).ok, true);
+  assert.equal(s.coins, coinsBefore - offer.stake);
+  s.activeContract.type = "earn";
+  s.activeContract.target = 10;
+  const result = C.settleBall(s, { coins: 12, slotIndex: 3, events: ["bumper"], material: "standard", heatAtSettle: 30 });
+  assert.equal(result.contractResult.success, true);
+  assert.equal(s.signals, 1);
+  assert.equal(s.contractsDone, 1);
+  assert.equal(s.offers.length, 3);
+});
+
+test("kontrakt: porażka zabiera stawkę", () => {
+  const s = C.defaultState(0);
+  const offer = s.offers[0];
+  C.startContract(s, offer.id);
+  s.activeContract.ballsLeft = 1;
+  s.activeContract.target = 999999;
+  s.activeContract.rule = null;
+  const coinsBefore = s.coins;
+  const result = C.settleBall(s, { coins: 1, slotIndex: 0, events: [], material: "standard", heatAtSettle: 10 });
+  assert.equal(result.contractResult.success, false);
+  assert.equal(s.coins, coinsBefore + 1);
+  assert.equal(s.contractsFailed, 1);
+});
+
+test("ciepło: zrzut grzeje, upust chłodzi kosztem kulki", () => {
+  const s = C.defaultState(0);
+  const ballsBefore = s.balls;
+  const drop = C.consumeDrop(s, "standard", 1, false);
+  assert.equal(drop.ok, true);
+  assert.ok(s.heat > 12);
+  assert.equal(s.balls, ballsBefore - 1);
+  const vent = C.ventHeat(s);
+  assert.equal(vent.ok, true);
+  assert.equal(s.heat, 0);
+});
+
+test("budowa stołu: postawienie, zdjęcie i rozbiórka modułu", () => {
+  const s = C.defaultState(0);
+  s.ownedModules.rotor = 1;
+  assert.equal(C.placeModule(s, "s0", "rotor").ok, true);
+  assert.equal(C.availableModuleCount(s, "rotor"), 0);
+  assert.equal(C.removeModule(s, "s0", false).ok, true);
+  assert.equal(C.availableModuleCount(s, "rotor"), 1);
+  C.placeModule(s, "s0", "rotor");
+  const partsBefore = s.parts;
+  const scrap = C.removeModule(s, "s0", true);
+  assert.equal(scrap.ok, true);
+  assert.ok(s.parts > partsBefore);
+});
+
+test("drzewa: wymagania wstępne i waluty", () => {
+  const s = C.defaultState(0);
+  s.coins = 10000;
+  assert.equal(C.buyTreeNode(s, "research", "ball_silo").ok, false);
+  assert.equal(C.buyTreeNode(s, "research", "fast_feeder").ok, true);
+  assert.equal(C.buyTreeNode(s, "research", "ball_silo").ok, true);
+  assert.equal(C.maxBalls(s), 8);
+  s.sparks = 3;
+  assert.equal(C.buyTreeNode(s, "sparks", "big_magazine").ok, true);
+  assert.equal(C.maxBalls(s), 12);
+});
+
+test("idle i offline z raportem oraz limitem", () => {
+  const s = C.defaultState(0);
+  s.stage = 3; s.highestStage = 3; s.coins = 10000;
+  assert.equal(C.buyGenerator(s, "feeder").ok, true);
+  const rates = C.idleRates(s);
+  assert.ok(rates.coinsPerSec > 0);
+  s.lastSavedAt = 0;
+  const report = C.applyOffline(s, 3600 * 1000);
+  assert.equal(report.seconds, 3600);
+  assert.ok(report.coins > 0);
+  assert.equal(report.efficiency, 0.35);
+  s.lastSavedAt = 0;
+  const capped = C.applyOffline(s, 100 * 3600 * 1000);
+  assert.equal(capped.capped, true);
+  assert.equal(capped.seconds, 8 * 3600);
+});
+
+test("prestiż wymaga progu i zachowuje drzewa trwałe", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.prestigeGain(s), 0);
+  s.stage = 5; s.highestStage = 5; s.runCoins = 13000; s.sparks = 3;
+  C.buyTreeNode(s, "sparks", "big_magazine");
+  s.coins = 5000;
+  C.buyTreeNode(s, "research", "fast_feeder");
+  const result = C.doPrestige(s, "engineer");
+  assert.equal(result.ok, true);
+  assert.equal(s.stage, 1);
+  assert.equal(s.doctrine, "engineer");
+  assert.equal(C.hasNode(s, "sparks", "big_magazine"), true);
+  assert.equal(C.hasNode(s, "research", "fast_feeder"), false);
+  assert.equal(s.prestiges, 1);
+});
+
+test("fizyka: kulka spada do slotu i buduje wartość", () => {
+  const s = C.defaultState(0);
+  const board = C.createBoard(s);
+  const rng = C.mulberry32(7);
+  const runtime = { bubbles: {}, rng };
+  const ball = C.createBall(s, { x: 210, material: "standard", power: 0.35, rng });
+  let steps = 0;
+  while (!ball.settled && steps < 3000) {
+    C.stepBall(s, board, ball, 1 / 120, runtime);
+    steps++;
+  }
+  assert.equal(ball.settled, true);
+  assert.ok(ball.slotIndex >= 0 && ball.slotIndex <= 6);
+  assert.ok(C.payoutForBall(s, ball) >= 0);
+});

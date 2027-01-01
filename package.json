@@ -1,10 +1,15 @@
 {
   "name": "plinko-imperium",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Plinko Imperium - progressive plinko-pachinko game",
+  "description": "Plinko Imperium: Reaktor - rozbudowana gra incremental/idle z kontraktami, budową stołu i natywnym rdzeniem C++20/WASM",
   "scripts": {
-    "build:web": "node scripts/build-web.mjs"
+    "build:native": "node scripts/build-native.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "test": "node --test tests/core.test.mjs",
+    "simulate": "node scripts/simulate.mjs",
+    "benchmark": "node scripts/benchmark.mjs",
+    "headless": "node scripts/headless-check.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

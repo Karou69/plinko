@@ -109,7 +109,7 @@ Liczby startowe są punktem wyjścia do symulacji, nie obietnicą balansu:
 | Pierwszy wykluczający wybór | ok. 8–12 min |
 | Etap 2 | ok. 15–25 min aktywnej gry |
 | Pierwszy boss z realną regułą | ok. 25–40 min |
-| Pierwszy prestiż | ok. 2,5–4 h aktywnej gry |
+| Pierwszy prestiż | ok. 45–75 min aktywnej gry; kolejne warstwy (galaktyki/Rdzenie) na godziny |
 | Automatyzacja | dopiero po prestiżu/galaktyce, nie w pierwszej godzinie |
 
 Zasady ekonomii:

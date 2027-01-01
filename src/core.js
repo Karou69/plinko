@@ -1,0 +1,1282 @@
+"use strict";
+/*
+ * Plinko Imperium: Reaktor — czysta logika gry.
+ * Ten plik działa w przeglądarce (globalThis.PlinkoCore) i w Node (testy/symulacja).
+ * Nie używa DOM, localStorage ani canvas.
+ */
+(function attachPlinkoCore(global) {
+  const SAVE_VERSION = 8;
+  const SAVE_KEY = "plinko_imperium_rebuild_v8";
+  const LEGACY_KEYS = [
+    "plinko_imperium_ad_v7",
+    "plinko_imperium_ad_v6",
+    "plinko_imperium_prestige_v3"
+  ];
+
+  const BOARD = Object.freeze({
+    width: 420,
+    height: 640,
+    emitterY: 54,
+    slotTop: 586,
+    settleY: 612,
+    slotMultipliers: Object.freeze([0.15, 0.55, 1.15, 2.45, 1.15, 0.55, 0.15])
+  });
+
+  const SOCKETS = Object.freeze([
+    { id: "s0", x: 82, y: 168 }, { id: "s1", x: 210, y: 150 }, { id: "s2", x: 338, y: 168 },
+    { id: "s3", x: 62, y: 282 }, { id: "s4", x: 168, y: 268 }, { id: "s5", x: 252, y: 268 }, { id: "s6", x: 358, y: 282 },
+    { id: "s7", x: 92, y: 402 }, { id: "s8", x: 210, y: 390 }, { id: "s9", x: 328, y: 402 },
+    { id: "s10", x: 140, y: 512 }, { id: "s11", x: 280, y: 512 }
+  ]);
+
+  const MATERIALS = Object.freeze({
+    standard: {
+      id: "standard", name: "Standardowa", icon: "⚪", color: "#e2e8f0", radius: 9,
+      gravity: 1, restitution: 0.72, value: 1, craftParts: 0,
+      desc: "Przewidywalna. Dobra do kontraktów precyzyjnych."
+    },
+    heavy: {
+      id: "heavy", name: "Ciężka", icon: "⚫", color: "#94a3b8", radius: 11,
+      gravity: 1.28, restitution: 0.48, value: 0.92, craftParts: 1,
+      desc: "Trzyma linię i mniej odbija na boki, ale słabiej zbiera premie."
+    },
+    light: {
+      id: "light", name: "Lekka", icon: "🫧", color: "#7dd3fc", radius: 8,
+      gravity: 0.78, restitution: 0.88, value: 1.18, craftParts: 1,
+      desc: "Długo lata i zbiera premie, ale łatwo ląduje na krawędzi."
+    },
+    copper: {
+      id: "copper", name: "Miedziana", icon: "🟠", color: "#f59e0b", radius: 9,
+      gravity: 1.05, restitution: 0.66, value: 1.35, craftParts: 2,
+      desc: "Stabilizuje tor po zderzaku i wzmacnia sekwencje."
+    }
+  });
+
+  const MODULES = Object.freeze({
+    bumper: { id: "bumper", name: "Zderzak", icon: "🔴", color: "#fb7185", radius: 17, costParts: 3, hp: 18, unlockStage: 1, desc: "Mocno odbija i podnosi wartość kulki. Ryzyko wyrzutu na bok." },
+    bubble: { id: "bubble", name: "Bąbelek", icon: "🫧", color: "#38bdf8", radius: 16, costParts: 3, hp: 12, unlockStage: 1, desc: "Pęka za monety i chłodzi reaktor, potem potrzebuje czasu." },
+    cooler: { id: "cooler", name: "Chłodnica", icon: "❄️", color: "#67e8f9", radius: 18, costParts: 4, hp: 16, unlockStage: 1, desc: "Kulka w pobliżu oddaje ciepło. Bezpieczeństwo zamiast premii." },
+    gate: { id: "gate", name: "Bramka", icon: "⛩️", color: "#facc15", radius: 17, costParts: 4, hp: 16, unlockStage: 2, desc: "Przepuszcza kulkę lecącą pionowo, boczną odrzuca." },
+    rotor: { id: "rotor", name: "Wirnik", icon: "🌀", color: "#a78bfa", radius: 19, costParts: 5, hp: 15, unlockStage: 2, desc: "Zakręca tor i mnoży wartość przy muśnięciu." },
+    pocket: { id: "pocket", name: "Kieszeń", icon: "📥", color: "#34d399", radius: 19, costParts: 5, hp: 14, unlockStage: 3, desc: "Zatrzymuje kulkę i wyrzuca ją bliżej środka z premią." },
+    portal: { id: "portal", name: "Portal", icon: "🌀", color: "#c084fc", radius: 18, costParts: 7, hp: 12, unlockStage: 3, desc: "Przenosi kulkę do drugiego portalu albo wyżej. Chaotyczny." },
+    magnet: { id: "magnet", name: "Magnes", icon: "🧲", color: "#f472b6", radius: 18, costParts: 7, hp: 14, unlockStage: 4, desc: "Przyciąga kulki. Pomaga albo więzi tor w złym miejscu." },
+    splitter: { id: "splitter", name: "Rozdzielacz", icon: "🌿", color: "#4ade80", radius: 18, costParts: 9, hp: 10, unlockStage: 5, desc: "Raz dzieli kulkę na dwie słabsze. Duży potencjał, duże ciepło." }
+  });
+
+  const DOCTRINES = Object.freeze({
+    controller: { id: "controller", name: "Kontroler", icon: "🎯", desc: "Rozrzut -55%, kontrakty precyzyjne płacą +25%. Premia za ciepło słabsza." },
+    gambler: { id: "gambler", name: "Hazardzista", icon: "🔥", desc: "Premia za ciepło prawie podwójna, ale rozrzut i uszkodzenia rosną." },
+    engineer: { id: "engineer", name: "Inżynier", icon: "🛠️", desc: "Moduły trwalsze o 60%, naprawy i budowa tańsze." },
+    alchemist: { id: "alchemist", name: "Alchemik", icon: "🧪", desc: "Kulki specjalne mocniejsze i tańsze, standardowe słabsze." }
+  });
+
+  const GALAXIES = Object.freeze({
+    none: { id: "none", name: "Domowa orbita", icon: "🏠", gravity: 1, restitution: 1, desc: "Normalna fizyka. Cel: poznaj reaktor." },
+    glass: { id: "glass", name: "Szklana", icon: "🔮", gravity: 0.94, restitution: 1.22, desc: "Mocniejsze odbicia, moduły zużywają się szybciej. Cel: boss etapu 5." },
+    magnetic: { id: "magnetic", name: "Magnetyczna", icon: "🧲", gravity: 1.02, restitution: 1, desc: "Stały dryf boczny zmienia się co etap. Cel: boss etapu 5." },
+    heavy: { id: "heavy", name: "Ciężka", icon: "🕳️", gravity: 1.38, restitution: 0.9, desc: "Silna grawitacja. Ciężkie kulki zyskują, lekkie cierpią. Cel: boss etapu 5." },
+    twin: { id: "twin", name: "Bliźniacza", icon: "♊", gravity: 1, restitution: 1.04, desc: "Co trzecia kulka dostaje lustrzanego bliźniaka, ale ciepło rośnie szybciej. Cel: boss etapu 5." }
+  });
+
+  const UPGRADE_PAIRS = Object.freeze([
+    {
+      id: "supply", title: "Zaopatrzenie", options: [
+        { id: "magazine", name: "Większy magazyn", icon: "📦", cost: 120, desc: "+3 do magazynu kulek." },
+        { id: "regen", name: "Szybki podajnik", icon: "⏳", cost: 120, desc: "Regeneracja kulki 10 s → 7 s." }
+      ]
+    },
+    {
+      id: "heat", title: "Reaktor", options: [
+        { id: "cooling", name: "Wydajne chłodzenie", icon: "❄️", cost: 185, desc: "Chłodzenie +70%, przegrzanie mniej boli." },
+        { id: "radiator", name: "Radiator premii", icon: "🌡️", cost: 185, desc: "Premia za ciepło +60%, chłodzenie wolniejsze." }
+      ]
+    },
+    {
+      id: "aim", title: "Emiter", options: [
+        { id: "sight", name: "Celownik", icon: "🎯", cost: 245, desc: "Rozrzut -50%, łatwiejsze sekwencje." },
+        { id: "power", name: "Mocny wyrzut", icon: "💨", cost: 245, desc: "Moc daje większą wartość, ale więcej ciepła." }
+      ]
+    },
+    {
+      id: "workshop", title: "Warsztat", options: [
+        { id: "durability", name: "Wzmocnione moduły", icon: "🧱", cost: 330, desc: "Moduły mają +70% wytrzymałości." },
+        { id: "recycling", name: "Recykling", icon: "♻️", cost: 330, desc: "Rozbiórka zwraca więcej części, naprawy tańsze." }
+      ]
+    },
+    {
+      id: "contract", title: "Kontrakty", options: [
+        { id: "negotiator", name: "Negocjator", icon: "🤝", cost: 460, desc: "Nagrody kontraktów +25%, stawki bez zmian." },
+        { id: "insurance", name: "Ubezpieczenie", icon: "🛡️", cost: 460, desc: "Porażka zwraca połowę stawki i nie uszkadza modułów." }
+      ]
+    }
+  ]);
+
+  const BOSS_RULES = Object.freeze([
+    { id: "narrow_center", name: "Wąski środek", desc: "Środek płaci więcej, sąsiednie sloty mniej." },
+    { id: "edge_tax", name: "Podatek od krawędzi", desc: "Krawędź zabiera monety i postęp kontraktu." },
+    { id: "heavy_air", name: "Ciężkie powietrze", desc: "Grawitacja +30% przez cały boss-kontrakt." },
+    { id: "hot_start", name: "Gorący start", desc: "Boss zaczyna przy 55% ciepła." },
+    { id: "no_cooler", name: "Awaria chłodzenia", desc: "Chłodnice nie działają w tym kontrakcie." },
+    { id: "sequence", name: "Próba sekwencji", desc: "Wymagana sekwencja przeszkód i środek." }
+  ]);
+
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+  function round1(v) { return Math.round(v * 10) / 10; }
+  function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+  function num(v, fallback) { return Number.isFinite(Number(v)) ? Number(v) : fallback; }
+  function int(v, fallback) { return Math.floor(num(v, fallback)); }
+
+  function mulberry32(seed) {
+    let a = (seed >>> 0) || 1;
+    return function rng() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function defaultState(now) {
+    const state = {
+      version: SAVE_VERSION,
+      coins: 42,
+      parts: 4,
+      balls: 6,
+      regenTimer: 0,
+      heat: 0,
+      overheatLock: 0,
+      stage: 1,
+      signals: 0,
+      highestStage: 1,
+      runCoins: 0,
+      lifetimeCoins: 0,
+      contractsDone: 0,
+      contractsFailed: 0,
+      bossesDone: 0,
+      drops: 0,
+      centerHits: 0,
+      overheats: 0,
+      materials: { heavy: 2, light: 2, copper: 0 },
+      ownedModules: { bumper: 1, bubble: 1, cooler: 1 },
+      placedModules: {
+        s1: { type: "bumper", hp: MODULES.bumper.hp },
+        s4: { type: "bubble", hp: MODULES.bubble.hp },
+        s9: { type: "cooler", hp: MODULES.cooler.hp }
+      },
+      upgrades: {},
+      doctrine: null,
+      sparks: 0,
+      cores: 0,
+      prestiges: 0,
+      galaxy: "none",
+      galaxiesDone: [],
+      automation: { unlocked: false, on: false, heatCap: 45, reserve: 2 },
+      contractSeed: 1000 + Math.floor(Math.random() * 100000),
+      offers: [],
+      activeContract: null,
+      achievements: [],
+      generators: {},
+      idleCoinAcc: 0,
+      idlePartAcc: 0,
+      trees: { research: [], sparks: [], cores: [], challenges: [] },
+      challengeTokens: 0,
+      mastery: { modules: {}, materials: {} },
+      doctrineRuns: {},
+      migratedFrom: null,
+      lastSavedAt: now || Date.now(),
+      createdAt: now || Date.now()
+    };
+    state.offers = generateOffers(state);
+    return state;
+  }
+
+  function sanitizeState(raw, now) {
+    const base = defaultState(now);
+    if (!isObj(raw)) return base;
+    const s = { ...base, ...raw };
+    s.version = SAVE_VERSION;
+    s.coins = Math.max(0, int(s.coins, base.coins));
+    s.parts = Math.max(0, int(s.parts, base.parts));
+    s.balls = clamp(int(s.balls, base.balls), 0, maxBalls(s));
+    s.regenTimer = clamp(num(s.regenTimer, 0), 0, 30);
+    s.heat = clamp(num(s.heat, 0), 0, 100);
+    s.overheatLock = clamp(num(s.overheatLock, 0), 0, 30);
+    s.stage = clamp(int(s.stage, 1), 1, 99);
+    s.signals = clamp(int(s.signals, 0), 0, 3);
+    s.highestStage = Math.max(s.stage, int(s.highestStage, s.stage));
+    s.runCoins = Math.max(0, int(s.runCoins, 0));
+    s.lifetimeCoins = Math.max(0, int(s.lifetimeCoins, 0));
+    s.contractsDone = Math.max(0, int(s.contractsDone, 0));
+    s.contractsFailed = Math.max(0, int(s.contractsFailed, 0));
+    s.bossesDone = Math.max(0, int(s.bossesDone, 0));
+    s.drops = Math.max(0, int(s.drops, 0));
+    s.centerHits = Math.max(0, int(s.centerHits, 0));
+    s.overheats = Math.max(0, int(s.overheats, 0));
+    s.materials = { heavy: 0, light: 0, copper: 0, ...(isObj(s.materials) ? s.materials : {}) };
+    for (const k of Object.keys(s.materials)) s.materials[k] = clamp(int(s.materials[k], 0), 0, 999);
+    s.ownedModules = isObj(s.ownedModules) ? { ...s.ownedModules } : {};
+    for (const k of Object.keys(s.ownedModules)) {
+      if (!MODULES[k]) delete s.ownedModules[k];
+      else s.ownedModules[k] = clamp(int(s.ownedModules[k], 0), 0, 99);
+    }
+    s.placedModules = isObj(s.placedModules) ? { ...s.placedModules } : {};
+    for (const [socketId, placed] of Object.entries(s.placedModules)) {
+      if (!SOCKETS.some((x) => x.id === socketId) || !isObj(placed) || !MODULES[placed.type]) {
+        delete s.placedModules[socketId];
+      } else {
+        placed.hp = clamp(num(placed.hp, MODULES[placed.type].hp), 0, moduleMaxHp(s, placed.type));
+      }
+    }
+    s.upgrades = isObj(s.upgrades) ? { ...s.upgrades } : {};
+    for (const pair of UPGRADE_PAIRS) {
+      if (!pair.options.some((o) => o.id === s.upgrades[pair.id])) delete s.upgrades[pair.id];
+    }
+    if (!DOCTRINES[s.doctrine]) s.doctrine = null;
+    s.sparks = Math.max(0, int(s.sparks, 0));
+    s.cores = Math.max(0, int(s.cores, 0));
+    s.prestiges = Math.max(0, int(s.prestiges, 0));
+    if (!GALAXIES[s.galaxy]) s.galaxy = "none";
+    s.galaxiesDone = Array.isArray(s.galaxiesDone) ? s.galaxiesDone.filter((g) => GALAXIES[g]) : [];
+    s.automation = { ...base.automation, ...(isObj(s.automation) ? s.automation : {}) };
+    s.automation.heatCap = clamp(int(s.automation.heatCap, 45), 10, 90);
+    s.automation.reserve = clamp(int(s.automation.reserve, 2), 0, 20);
+    s.contractSeed = int(s.contractSeed, base.contractSeed);
+    s.offers = Array.isArray(s.offers) ? s.offers.filter(isObj) : [];
+    s.activeContract = isObj(s.activeContract) ? s.activeContract : null;
+    s.achievements = Array.isArray(s.achievements) ? s.achievements.filter((x) => typeof x === "string") : [];
+    s.generators = isObj(s.generators) ? { ...s.generators } : {};
+    for (const k of Object.keys(s.generators)) {
+      if (!GENERATORS[k]) delete s.generators[k];
+      else s.generators[k] = clamp(int(s.generators[k], 0), 0, 999);
+    }
+    s.idleCoinAcc = clamp(num(s.idleCoinAcc, 0), 0, 1e9);
+    s.idlePartAcc = clamp(num(s.idlePartAcc, 0), 0, 1e6);
+    s.trees = isObj(s.trees) ? s.trees : {};
+    for (const treeId of Object.keys(TREES)) {
+      const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
+      s.trees[treeId] = owned.filter((id) => TREES[treeId].nodes.some((n) => n.id === id));
+    }
+    s.challengeTokens = Math.max(0, int(s.challengeTokens, 0));
+    s.mastery = isObj(s.mastery) ? s.mastery : {};
+    s.mastery.modules = isObj(s.mastery.modules) ? { ...s.mastery.modules } : {};
+    s.mastery.materials = isObj(s.mastery.materials) ? { ...s.mastery.materials } : {};
+    for (const k of Object.keys(s.mastery.modules)) s.mastery.modules[k] = clamp(int(s.mastery.modules[k], 0), 0, 1000000);
+    for (const k of Object.keys(s.mastery.materials)) s.mastery.materials[k] = clamp(int(s.mastery.materials[k], 0), 0, 1000000);
+    s.doctrineRuns = isObj(s.doctrineRuns) ? { ...s.doctrineRuns } : {};
+    for (const k of Object.keys(s.doctrineRuns)) s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999);
+    s.lastSavedAt = int(s.lastSavedAt, now || Date.now());
+    if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
+    return s;
+  }
+
+  function migrateLegacy(raw, now) {
+    if (!isObj(raw)) return defaultState(now);
+    const s = defaultState(now);
+    const oldCoins = Math.max(0, num(raw.coins, 0));
+    const oldSparks = Math.max(0, int(raw.sparks, 0));
+    const oldCores = Math.max(0, int(raw.cores, 0));
+    const oldStage = Math.max(1, int(raw.highestStage || raw.stage, 1));
+    const achievements = Array.isArray(raw.achievements) ? raw.achievements.length : 0;
+    s.coins = 42 + Math.min(900, Math.floor(Math.log10(oldCoins + 10) * 90));
+    s.parts = 4 + Math.min(30, achievements);
+    s.sparks = oldSparks;
+    s.cores = oldCores;
+    s.stage = clamp(1 + Math.floor(Math.log2(oldStage)), 1, 6);
+    s.highestStage = s.stage;
+    s.balls = maxBalls(s);
+    s.materials.heavy += Math.min(6, Math.floor(oldStage / 3));
+    s.materials.light += Math.min(6, Math.floor(oldStage / 3));
+    s.materials.copper += oldSparks >= 14 ? 3 : 0;
+    s.migratedFrom = "plinko_imperium_ad_v7";
+    s.offers = generateOffers(s);
+    return sanitizeState(s, now);
+  }
+
+  function parseSave(rawText, legacyText, now) {
+    if (rawText) {
+      try { return sanitizeState(JSON.parse(rawText), now); } catch (_) { /* nowa gra poniżej */ }
+    }
+    if (legacyText) {
+      try { return migrateLegacy(JSON.parse(legacyText), now); } catch (_) { /* nowa gra poniżej */ }
+    }
+    return defaultState(now);
+  }
+
+  function maxBalls(state) {
+    return 6 + (state.upgrades && state.upgrades.supply === "magazine" ? 3 : 0) +
+      Math.min(4, Math.floor((state.prestiges || 0) / 2)) +
+      (hasNode(state, "sparks", "big_magazine") ? 4 : 0) +
+      (hasNode(state, "research", "ball_silo") ? 2 : 0);
+  }
+  function regenSeconds(state) {
+    let sec = state.upgrades && state.upgrades.supply === "regen" ? 7 : 10;
+    if (hasNode(state, "research", "fast_feeder")) sec *= 0.8;
+    if (hasNode(state, "sparks", "eternal_feeder")) sec *= 0.85;
+    return Math.max(3.5, sec);
+  }
+  function maxActiveBalls(state) {
+    return 3 + Math.min(3, Math.floor((state.stage || 1) / 3)) + (state.automation && state.automation.unlocked ? 1 : 0);
+  }
+  function coolingRate(state) {
+    let rate = 2.4;
+    if (state.upgrades && state.upgrades.heat === "cooling") rate *= 1.7;
+    if (state.upgrades && state.upgrades.heat === "radiator") rate *= 0.72;
+    if (state.doctrine === "gambler") rate *= 0.85;
+    if (state.doctrine === "controller") rate *= 1.15;
+    if (hasNode(state, "research", "heat_pipes")) rate *= 1.35;
+    if (masteryLevel(state, "modules", "cooler") >= 2) rate *= 1.15;
+    return rate;
+  }
+  function heatPayoutMultiplier(state, heat) {
+    let per = 0.0085;
+    if (state.upgrades && state.upgrades.heat === "radiator") per *= 1.6;
+    if (state.doctrine === "gambler") per *= 1.9;
+    if (state.doctrine === "controller") per *= 0.55;
+    if (hasNode(state, "challenges", "hot_blood")) per *= 1.25;
+    return 1 + clamp(heat, 0, 100) * per;
+  }
+  function spreadMultiplier(state) {
+    let m = 1;
+    if (state.upgrades && state.upgrades.aim === "sight") m *= 0.5;
+    if (state.doctrine === "controller") m *= 0.45;
+    if (state.doctrine === "gambler") m *= 1.35;
+    if (hasNode(state, "research", "gyro")) m *= 0.75;
+    return m * (1 + clamp(state.heat || 0, 0, 100) / 130);
+  }
+  function moduleMaxHp(state, type) {
+    let hp = MODULES[type].hp;
+    if (state.upgrades && state.upgrades.workshop === "durability") hp *= 1.7;
+    if (state.doctrine === "engineer") hp *= 1.6;
+    if (hasNode(state, "research", "alloys")) hp *= 1.4;
+    return Math.round(hp);
+  }
+  function moduleCostParts(state, type) {
+    let cost = MODULES[type].costParts;
+    if (state.doctrine === "engineer") cost = Math.max(1, Math.ceil(cost * 0.75));
+    return cost;
+  }
+  function materialCraftCost(state, material) {
+    let cost = MATERIALS[material].craftParts;
+    if (state.doctrine === "alchemist" && cost > 0) cost = Math.max(1, cost - 1);
+    return cost;
+  }
+  function unlockedModuleTypes(state) {
+    return Object.values(MODULES).filter((m) => state.stage >= m.unlockStage || state.highestStage >= m.unlockStage);
+  }
+  function placedCount(state, type) {
+    return Object.values(state.placedModules || {}).filter((p) => p.type === type).length;
+  }
+  function availableModuleCount(state, type) {
+    return Math.max(0, (state.ownedModules[type] || 0) - placedCount(state, type));
+  }
+
+  function contractReward(state, baseCoins, baseParts) {
+    let coins = baseCoins;
+    let parts = baseParts;
+    if (state.upgrades && state.upgrades.contract === "negotiator") coins = Math.round(coins * 1.25);
+    if (state.doctrine === "controller") coins = Math.round(coins * 1.1);
+    if (hasNode(state, "sparks", "gold_contracts")) coins = Math.round(coins * 1.2);
+    if (hasNode(state, "challenges", "boss_hunter")) parts += 1;
+    return { coins, parts };
+  }
+
+  function sequenceForState(state, rng) {
+    const placed = [...new Set(Object.values(state.placedModules || {}).map((p) => p.type))];
+    const pool = placed.filter((t) => ["bumper", "gate", "rotor", "pocket", "portal", "bubble"].includes(t));
+    const first = pool.length ? pool[Math.floor(rng() * pool.length)] : "bumper";
+    const secondPool = pool.filter((t) => t !== first);
+    const second = secondPool.length ? secondPool[Math.floor(rng() * secondPool.length)] : null;
+    return second ? [first, second, "center"] : [first, "center"];
+  }
+
+  function makeContract(state, rng, index, boss, forcedType) {
+    const stage = state.stage || 1;
+    const types = ["earn", "precision", "sequence", "heat", "material"];
+    const type = forcedType || (boss && stage % 6 === 0 ? "sequence" : types[(index + Math.floor(rng() * types.length)) % types.length]);
+    const stake = Math.round((boss ? 24 : 8) + stage * (boss ? 8 : 3) + rng() * 5);
+    const balls = boss ? 9 : 7;
+    const reward = contractReward(
+      state,
+      Math.round(stake * (boss ? 2.4 : 1.9) + stage * 8),
+      boss ? 5 + Math.floor(stage / 2) : 2 + Math.floor(rng() * 2)
+    );
+    const anomaly = !boss && rng() < 0.28
+      ? ["edge_tax", "hot_start", "narrow_center"][Math.floor(rng() * 3)]
+      : null;
+    if (anomaly) { reward.coins = Math.round(reward.coins * 1.45); reward.parts += 1; }
+    const c = {
+      id: "c" + state.contractSeed + "_" + index + "_" + Math.floor(rng() * 1e9),
+      type, boss: !!boss, stage, stake, ballsLeft: balls, totalBalls: balls,
+      progress: 0, edges: 0, edgeLimit: boss ? 2 : 3,
+      target: 0, sequence: [], seqIndex: 0, material: "standard",
+      heatLimit: 85, rewardCoins: reward.coins, rewardParts: reward.parts,
+      anomaly, rule: boss ? BOSS_RULES[(stage - 1) % BOSS_RULES.length].id : anomaly,
+      title: "", desc: ""
+    };
+    if (type === "earn") {
+      c.target = Math.round((boss ? 58 : 34) * Math.pow(1.3, stage - 1));
+      c.title = boss ? "Boss: kasa albo nic" : "Zarabiaj pod presją";
+      c.desc = `Zdobądź ${c.target} monet w ${balls} kulkach.`;
+    } else if (type === "precision") {
+      c.target = boss ? 6 : 4;
+      c.title = boss ? "Boss: snajper środka" : "Środek albo wstyd";
+      c.desc = `Zdobądź ${c.target} pkt precyzji: środek 2 pkt, sąsiedni slot 1 pkt. Maks. ${c.edgeLimit} krawędzie.`;
+    } else if (type === "sequence") {
+      c.sequence = sequenceForState(state, rng);
+      c.target = c.sequence.length;
+      c.title = boss ? "Boss: próba sekwencji" : "Sekwencja toru";
+      c.desc = "W trakcie kontraktu, w kolejności: " + c.sequence.map((x) => x === "center" ? "środek" : MODULES[x].name.toLowerCase()).join(" → ") + ".";
+    } else if (type === "heat") {
+      c.target = boss ? 40 : 24;
+      c.title = boss ? "Boss: gorący reaktor" : "Gra na granicy";
+      c.desc = `Zdobądź ${c.target} monet, kończąc kulki przy cieple co najmniej 30%. Przegrzanie kończy kontrakt.`;
+    } else {
+      c.material = rng() < 0.5 ? "heavy" : "light";
+      c.target = Math.round((boss ? 42 : 24) * Math.pow(1.3, stage - 1));
+      c.title = boss ? "Boss: materiał" : "Test materiału";
+      c.desc = `Zdobądź ${c.target} monet kulkami: ${MATERIALS[c.material].name.toLowerCase()}. Inne kulki nie liczą się do celu.`;
+    }
+    if (c.rule) {
+      const rule = BOSS_RULES.find((r) => r.id === c.rule);
+      if (rule) c.desc += " Reguła: " + rule.name + " — " + rule.desc;
+    }
+    return c;
+  }
+
+  function generateOffers(state) {
+    const rng = mulberry32((state.contractSeed || 1) + (state.stage || 1) * 7919 + (state.contractsDone || 0) * 104729);
+    const pool = ["precision", "sequence", "heat", "material"];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const offers = [makeContract(state, rng, 0, false, "earn"),
+      makeContract(state, rng, 1, false, pool[0]),
+      makeContract(state, rng, 2, false, pool[1])];
+    if ((state.signals || 0) >= 3) offers[0] = makeContract(state, rng, 0, true);
+    return offers;
+  }
+
+  function refreshOffers(state) {
+    state.contractSeed = (state.contractSeed || 1) + 1;
+    state.offers = generateOffers(state);
+    return state.offers;
+  }
+
+  function startContract(state, contractId) {
+    if (state.activeContract) return { ok: false, reason: "Masz już aktywny kontrakt." };
+    const c = (state.offers || []).find((x) => x.id === contractId);
+    if (!c) return { ok: false, reason: "Ten kontrakt już zniknął." };
+    if (state.coins < c.stake) return { ok: false, reason: "Brakuje monet na stawkę." };
+    state.coins -= c.stake;
+    state.activeContract = JSON.parse(JSON.stringify(c));
+    state.offers = [];
+    if (c.rule === "hot_start") state.heat = Math.max(state.heat, 55);
+    return { ok: true, contract: state.activeContract };
+  }
+
+  function abandonContract(state) {
+    if (!state.activeContract) return { ok: false, reason: "Brak aktywnego kontraktu." };
+    const lost = state.activeContract.stake;
+    state.activeContract = null;
+    state.contractsFailed += 1;
+    refreshOffers(state);
+    return { ok: true, lost };
+  }
+
+  function finishContract(state, success, reason) {
+    const c = state.activeContract;
+    if (!c) return null;
+    state.activeContract = null;
+    let message = "";
+    let stageAdvanced = false;
+    let coreEarned = false;
+    if (success) {
+      state.coins += c.rewardCoins;
+      state.parts += c.rewardParts;
+      state.contractsDone += 1;
+      if (c.boss) {
+        state.bossesDone += 1;
+        state.challengeTokens = (state.challengeTokens || 0) + 1;
+        state.stage += 1;
+        state.highestStage = Math.max(state.highestStage, state.stage);
+        state.signals = 0;
+        stageAdvanced = true;
+        if (state.galaxy !== "none" && c.stage >= 5 && !state.galaxiesDone.includes(state.galaxy)) {
+          state.galaxiesDone.push(state.galaxy);
+          state.cores += 1;
+          coreEarned = true;
+        }
+        message = `Boss pokonany. Etap ${state.stage} odblokowany. +${c.rewardCoins} monet, +${c.rewardParts} części.`;
+      } else {
+        state.signals = clamp(state.signals + 1, 0, 3);
+        message = `Kontrakt ukończony. +${c.rewardCoins} monet, +${c.rewardParts} części. Sygnały: ${state.signals}/3.`;
+      }
+    } else {
+      state.contractsFailed += 1;
+      let refund = 0;
+      if (state.upgrades && state.upgrades.contract === "insurance") {
+        refund = Math.floor(c.stake / 2);
+        state.coins += refund;
+      }
+      let consolation = "";
+      if (c.target > 0 && c.progress >= c.target * 0.7 && reason !== "przegrzanie") {
+        const back = Math.floor(c.stake / 2);
+        state.coins += back;
+        state.parts += 1;
+        consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;
+      }
+      message = `Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}.${consolation}`;
+    }
+    refreshOffers(state);
+    checkAchievements(state);
+    return { success, message, stageAdvanced, coreEarned, contract: c };
+  }
+
+  function settleBall(state, outcome) {
+    const messages = [];
+    const coins = Math.max(0, Math.round(outcome.coins || 0));
+    state.coins += coins;
+    state.runCoins += coins;
+    state.lifetimeCoins += coins;
+    if (outcome.slotIndex === 3) state.centerHits += 1;
+    if (!state.mastery) state.mastery = { modules: {}, materials: {} };
+    for (const ev of outcome.events || []) {
+      if (MODULES[ev]) state.mastery.modules[ev] = (state.mastery.modules[ev] || 0) + 1;
+    }
+    if (outcome.material) state.mastery.materials[outcome.material] = (state.mastery.materials[outcome.material] || 0) + 1;
+    const c = state.activeContract;
+    let contractResult = null;
+    if (c) {
+      c.ballsLeft -= 1;
+      const isEdge = outcome.slotIndex === 0 || outcome.slotIndex === 6;
+      if (isEdge) c.edges += 1;
+      if (c.type === "earn") c.progress += coins;
+      if (c.type === "precision") c.progress += outcome.slotIndex === 3 ? 2 : (outcome.slotIndex === 2 || outcome.slotIndex === 4) ? 1 : 0;
+      if (c.type === "heat" && (outcome.heatAtSettle || 0) >= 30) c.progress += coins;
+      if (c.type === "material" && outcome.material === c.material) c.progress += coins;
+      if (c.type === "sequence") {
+        const seq = [...(outcome.events || [])];
+        if (outcome.slotIndex === 3) seq.push("center");
+        let idx = c.seqIndex || 0;
+        for (const ev of seq) if (ev === c.sequence[idx]) idx += 1;
+        c.seqIndex = idx;
+        c.progress = c.seqIndex;
+      }
+      if (c.rule === "edge_tax" && isEdge) {
+        const tax = Math.min(state.coins, 8 + c.stage * 2);
+        state.coins -= tax;
+        if (c.type === "earn" || c.type === "heat" || c.type === "material") c.progress = Math.max(0, c.progress - tax);
+        messages.push(`Podatek od krawędzi: -${tax} monet.`);
+      }
+      const targetMet = c.progress >= c.target;
+      if (outcome.overheated) contractResult = finishContract(state, false, "przegrzanie");
+      else if (targetMet) contractResult = finishContract(state, true);
+      else if (c.edges > c.edgeLimit && c.type === "precision") contractResult = finishContract(state, false, "za dużo krawędzi");
+      else if (c.ballsLeft <= 0) contractResult = finishContract(state, false, "skończyły się kulki kontraktu");
+    }
+    checkAchievements(state);
+    return { coins, messages, contractResult };
+  }
+
+  function checkAchievements(state) {
+    const defs = [
+      ["first_contract", state.contractsDone >= 1, "Pierwszy kontrakt"],
+      ["first_boss", state.bossesDone >= 1, "Pierwszy boss"],
+      ["stage3", state.highestStage >= 3, "Etap 3"],
+      ["center10", state.centerHits >= 10, "10 trafień w środek"],
+      ["hot", state.overheats >= 1, "Pierwsze przegrzanie"],
+      ["prestige", state.prestiges >= 1, "Pierwszy prestiż"]
+    ];
+    const gained = [];
+    for (const [id, cond, name] of defs) {
+      if (cond && !state.achievements.includes(id)) {
+        state.achievements.push(id);
+        state.parts += 1;
+        gained.push(name + " (+1 część)");
+      }
+    }
+    return gained;
+  }
+
+  function tick(state, dt, options) {
+    const events = [];
+    if (!options || options.idle !== false) {
+      const rates = idleRates(state);
+      if (rates.coinsPerSec > 0) {
+        state.idleCoinAcc = (state.idleCoinAcc || 0) + rates.coinsPerSec * dt;
+        const whole = Math.floor(state.idleCoinAcc);
+        if (whole > 0) {
+          state.idleCoinAcc -= whole;
+          state.coins += whole;
+          state.runCoins += whole;
+          state.lifetimeCoins += whole;
+        }
+      }
+      if (rates.partsPerMin > 0) {
+        state.idlePartAcc = (state.idlePartAcc || 0) + (rates.partsPerMin / 60) * dt;
+        const wholeParts = Math.floor(state.idlePartAcc);
+        if (wholeParts > 0) {
+          state.idlePartAcc -= wholeParts;
+          state.parts += wholeParts;
+        }
+      }
+    }
+    if (state.overheatLock > 0) state.overheatLock = Math.max(0, state.overheatLock - dt);
+    if (state.heat > 0) state.heat = Math.max(0, state.heat - coolingRate(state) * dt);
+    if (state.balls < maxBalls(state)) {
+      state.regenTimer += dt;
+      const need = regenSeconds(state);
+      while (state.regenTimer >= need && state.balls < maxBalls(state)) {
+        state.regenTimer -= need;
+        state.balls += 1;
+        events.push("ball_regen");
+      }
+      if (state.balls >= maxBalls(state)) state.regenTimer = 0;
+    } else state.regenTimer = 0;
+    return events;
+  }
+
+  function offlineCapSeconds(state) {
+    let cap = 8 * 3600;
+    if (hasNode(state, "sparks", "long_offline")) cap = 16 * 3600;
+    if (hasNode(state, "cores", "deep_offline")) cap = 24 * 3600;
+    return cap;
+  }
+  function offlineEfficiency(state) {
+    let eff = 0.35;
+    if (hasNode(state, "research", "offline_lab")) eff = 0.55;
+    if (hasNode(state, "sparks", "offline_crew")) eff = 0.75;
+    if (hasNode(state, "cores", "deep_offline")) eff = 1;
+    return eff;
+  }
+  function applyOffline(state, now) {
+    const last = Number.isFinite(state.lastSavedAt) ? state.lastSavedAt : (now || Date.now());
+    const rawElapsed = Math.max(0, ((now || Date.now()) - last) / 1000);
+    const elapsed = clamp(rawElapsed, 0, offlineCapSeconds(state));
+    const ballsBefore = state.balls;
+    const heatBefore = state.heat;
+    let coins = 0, parts = 0;
+    if (elapsed > 5) {
+      const rates = idleRates(state);
+      const eff = offlineEfficiency(state);
+      coins = Math.floor(rates.coinsPerSec * elapsed * eff);
+      parts = Math.floor((rates.partsPerMin / 60) * elapsed * eff);
+      state.coins += coins;
+      state.runCoins += coins;
+      state.lifetimeCoins += coins;
+      state.parts += parts;
+      tick(state, elapsed, { idle: false });
+    }
+    state.lastSavedAt = now || Date.now();
+    return {
+      seconds: Math.floor(elapsed), capped: rawElapsed > elapsed,
+      coins, parts, balls: Math.max(0, state.balls - ballsBefore),
+      heatCooled: Math.max(0, Math.round(heatBefore - state.heat)),
+      efficiency: offlineEfficiency(state)
+    };
+  }
+
+  function canDrop(state, material) {
+    if (state.overheatLock > 0) return { ok: false, reason: "Reaktor jest zablokowany po przegrzaniu." };
+    if (state.balls <= 0) return { ok: false, reason: "Brak kulek. Poczekaj na regenerację." };
+    if (material !== "standard" && (state.materials[material] || 0) <= 0) {
+      return { ok: false, reason: "Brak kulek: " + MATERIALS[material].name + ". Wytwórz je za części." };
+    }
+    return { ok: true };
+  }
+
+  function consumeDrop(state, material, power, automated) {
+    const check = canDrop(state, material);
+    if (!check.ok) return check;
+    state.balls -= 1;
+    if (material !== "standard") state.materials[material] -= 1;
+    state.drops += 1;
+    let heatGain = 5 + clamp(power, 0, 1) * 11;
+    if (state.upgrades && state.upgrades.aim === "power") heatGain *= 1.25;
+    if (state.galaxy === "twin") heatGain *= 1.25;
+    if (automated) heatGain *= 0.8;
+    state.heat = clamp(state.heat + heatGain, 0, 100);
+    return { ok: true, heatGain, overheated: state.heat >= 100 };
+  }
+
+  function triggerOverheat(state) {
+    state.overheats += 1;
+    state.heat = 72;
+    state.overheatLock = state.upgrades && state.upgrades.heat === "cooling" ? 5 : 8;
+    const damaged = [];
+    if (!(state.upgrades && state.upgrades.contract === "insurance")) {
+      for (const [socketId, placed] of Object.entries(state.placedModules)) {
+        const dmg = state.doctrine === "gambler" ? 4 : 3;
+        placed.hp = Math.max(0, placed.hp - dmg);
+        damaged.push(socketId);
+      }
+    }
+    return { damaged, lock: state.overheatLock };
+  }
+
+  function ventHeat(state) {
+    if (state.balls <= 0) return { ok: false, reason: "Upust kosztuje 1 kulkę, a magazyn jest pusty." };
+    if (state.heat < 12) return { ok: false, reason: "Reaktor jest już chłodny." };
+    state.balls -= 1;
+    const before = state.heat;
+    state.heat = Math.max(0, state.heat - 38);
+    return { ok: true, cooled: Math.round(before - state.heat) };
+  }
+
+  function craftMaterial(state, material) {
+    if (!MATERIALS[material] || material === "standard") return { ok: false, reason: "Tej kulki nie trzeba wytwarzać." };
+    if (material === "copper" && state.highestStage < 2) return { ok: false, reason: "Miedziana kulka odblokowuje się na etapie 2." };
+    const cost = materialCraftCost(state, material);
+    if (state.parts < cost) return { ok: false, reason: "Brakuje części." };
+    state.parts -= cost;
+    state.materials[material] += 2;
+    return { ok: true, amount: 2, cost };
+  }
+
+  function buyModule(state, type) {
+    const def = MODULES[type];
+    if (!def) return { ok: false, reason: "Nieznany moduł." };
+    if (state.highestStage < def.unlockStage) return { ok: false, reason: `Moduł odblokowuje się na etapie ${def.unlockStage}.` };
+    const cost = moduleCostParts(state, type);
+    if (state.parts < cost) return { ok: false, reason: "Brakuje części." };
+    state.parts -= cost;
+    state.ownedModules[type] = (state.ownedModules[type] || 0) + 1;
+    return { ok: true, cost };
+  }
+
+  function placeModule(state, socketId, type) {
+    if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół jest zablokowany." };
+    if (!SOCKETS.some((s) => s.id === socketId)) return { ok: false, reason: "Nieznane gniazdo." };
+    if (state.placedModules[socketId]) return { ok: false, reason: "Gniazdo jest zajęte. Najpierw zdejmij moduł." };
+    if (availableModuleCount(state, type) <= 0) return { ok: false, reason: "Nie masz wolnego modułu: " + MODULES[type].name + "." };
+    state.placedModules[socketId] = { type, hp: moduleMaxHp(state, type) };
+    return { ok: true };
+  }
+
+  function removeModule(state, socketId, scrap) {
+    if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół jest zablokowany." };
+    const placed = state.placedModules[socketId];
+    if (!placed) return { ok: false, reason: "Gniazdo jest puste." };
+    delete state.placedModules[socketId];
+    let refund = 0;
+    if (scrap) {
+      state.ownedModules[placed.type] = Math.max(0, (state.ownedModules[placed.type] || 1) - 1);
+      const ratio = state.upgrades && state.upgrades.workshop === "recycling" ? 0.75 : 0.45;
+      refund = Math.max(1, Math.floor(moduleCostParts(state, placed.type) * ratio));
+      state.parts += refund;
+    }
+    return { ok: true, refund, type: placed.type };
+  }
+
+  function repairModule(state, socketId) {
+    const placed = state.placedModules[socketId];
+    if (!placed) return { ok: false, reason: "Gniazdo jest puste." };
+    const maxHp = moduleMaxHp(state, placed.type);
+    if (placed.hp >= maxHp) return { ok: false, reason: "Moduł jest sprawny." };
+    let cost = Math.max(2, Math.ceil((maxHp - placed.hp) * 1.4));
+    if (state.doctrine === "engineer") cost = Math.ceil(cost * 0.6);
+    if (state.upgrades && state.upgrades.workshop === "recycling") cost = Math.ceil(cost * 0.7);
+    if (state.coins < cost) return { ok: false, reason: "Brakuje monet na naprawę." };
+    state.coins -= cost;
+    placed.hp = maxHp;
+    return { ok: true, cost };
+  }
+
+  function chooseUpgrade(state, pairId, optionId) {
+    const pair = UPGRADE_PAIRS.find((p) => p.id === pairId);
+    if (!pair) return { ok: false, reason: "Nieznana grupa ulepszeń." };
+    const option = pair.options.find((o) => o.id === optionId);
+    if (!option) return { ok: false, reason: "Nieznane ulepszenie." };
+    const current = state.upgrades[pairId];
+    if (current === optionId) return { ok: false, reason: "To ulepszenie jest już wybrane." };
+    const cost = current ? Math.ceil(option.cost * 0.45) : option.cost;
+    const partsCost = current ? 2 : 0;
+    if (state.coins < cost) return { ok: false, reason: "Brakuje monet." };
+    if (state.parts < partsCost) return { ok: false, reason: "Zmiana buildu kosztuje też 2 części." };
+    state.coins -= cost;
+    state.parts -= partsCost;
+    state.upgrades[pairId] = optionId;
+    state.balls = Math.min(state.balls, maxBalls(state));
+    return { ok: true, cost, partsCost, switched: !!current };
+  }
+
+  function prestigeGain(state) {
+    if (state.stage < 5 && state.runCoins < 20000) return 0;
+    let gain = Math.max(1, Math.floor((state.stage - 2) * 2 + state.contractsDone / 4 + state.runCoins / 1800));
+    if (hasNode(state, "sparks", "spark_magnet")) gain = Math.ceil(gain * 1.3);
+    return gain;
+  }
+
+  function doPrestige(state, doctrineId) {
+    const gain = prestigeGain(state);
+    if (gain <= 0) return { ok: false, reason: "Prestiż wymaga etapu 5 albo 20000 monet w biegu." };
+    if (!DOCTRINES[doctrineId]) return { ok: false, reason: "Wybierz doktrynę na następny bieg." };
+    const keep = {
+      sparks: state.sparks + gain,
+      cores: state.cores,
+      prestiges: state.prestiges + 1,
+      highestStage: state.highestStage,
+      galaxiesDone: state.galaxiesDone,
+      achievements: state.achievements,
+      lifetimeCoins: state.lifetimeCoins,
+      ownedModules: state.ownedModules,
+      automation: state.automation,
+      trees: { research: [], sparks: (state.trees && state.trees.sparks) || [], cores: (state.trees && state.trees.cores) || [], challenges: (state.trees && state.trees.challenges) || [] },
+      challengeTokens: state.challengeTokens || 0,
+      mastery: state.mastery || { modules: {}, materials: {} },
+      doctrineRuns: { ...(state.doctrineRuns || {}), [doctrineId]: ((state.doctrineRuns || {})[doctrineId] || 0) + 1 },
+      migratedFrom: state.migratedFrom
+    };
+    const fresh = defaultState(Date.now());
+    Object.assign(state, fresh, keep, {
+      doctrine: doctrineId,
+      coins: 55,
+      parts: 6,
+      materials: { heavy: 3, light: 3, copper: state.highestStage >= 2 ? 2 : 0 },
+      placedModules: fresh.placedModules,
+      contractSeed: state.contractSeed + 999
+    });
+    state.balls = maxBalls(state);
+    refreshOffers(state);
+    checkAchievements(state);
+    return { ok: true, gain, doctrine: DOCTRINES[doctrineId] };
+  }
+
+  function selectGalaxy(state, galaxyId) {
+    if (!GALAXIES[galaxyId]) return { ok: false, reason: "Nieznana galaktyka." };
+    if (galaxyId !== "none" && state.prestiges < 1) return { ok: false, reason: "Galaktyki odblokowują się po pierwszym prestiżu." };
+    if (state.stage !== 1 || state.signals !== 0 || state.activeContract) {
+      return { ok: false, reason: "Galaktykę wybierasz na początku biegu, przed kontraktami." };
+    }
+    state.galaxy = galaxyId;
+    refreshOffers(state);
+    return { ok: true };
+  }
+
+  function unlockAutomation(state) {
+    if (state.automation.unlocked) return { ok: false, reason: "Automatyzacja jest już odblokowana." };
+    if (state.cores < 1) return { ok: false, reason: "Automatyzacja wymaga 1 Rdzenia z galaktyki." };
+    state.cores -= 1;
+    state.automation.unlocked = true;
+    return { ok: true };
+  }
+
+  function createPegs(state) {
+    const pegs = [];
+    const rows = [118, 218, 326, 448, 548];
+    rows.forEach((y, row) => {
+      const offset = row % 2 ? 28 : 0;
+      for (let x = 48 + offset; x <= 372; x += 56) {
+        if (SOCKETS.some((s) => Math.hypot(s.x - x, s.y - y) < 42)) continue;
+        pegs.push({ x, y, r: 5 });
+      }
+    });
+    if ((state.stage || 1) >= 4) {
+      pegs.push({ x: 126, y: 548, r: 6 }, { x: 294, y: 548, r: 6 });
+    }
+    return pegs;
+  }
+
+  function createBoard(state) {
+    return {
+      pegs: createPegs(state),
+      sockets: SOCKETS,
+      modules: Object.entries(state.placedModules || {}).map(([socketId, placed]) => {
+        const socket = SOCKETS.find((s) => s.id === socketId);
+        return { socketId, type: placed.type, hp: placed.hp, x: socket.x, y: socket.y, r: MODULES[placed.type].radius };
+      })
+    };
+  }
+
+  function createBall(state, options) {
+    const material = MATERIALS[options.material] || MATERIALS.standard;
+    const rng = options.rng || Math.random;
+    const power = clamp(options.power || 0, 0, 1);
+    const spread = (options.automated ? 18 : 7) * spreadMultiplier(state) * (0.55 + power);
+    const angle = (rng() * 2 - 1) * 0.16 * spreadMultiplier(state) * (0.6 + power);
+    return {
+      x: clamp(options.x || BOARD.width / 2, 24, BOARD.width - 24) + (rng() * 2 - 1) * spread,
+      y: BOARD.emitterY,
+      vx: Math.sin(angle) * (70 + power * 150),
+      vy: 45 + power * 150,
+      r: material.radius,
+      material: material.id,
+      power,
+      valueMult: material.value,
+      bonusCoins: 0,
+      events: [],
+      hitCooldowns: {},
+      age: 0,
+      captured: 0,
+      captureX: 0,
+      splitDone: false,
+      spawnChild: false,
+      heatAtDrop: state.heat,
+      automated: !!options.automated,
+      settled: false,
+      slotIndex: null
+    };
+  }
+
+  function damageModule(state, socketId, amount) {
+    const placed = state.placedModules[socketId];
+    if (!placed) return;
+    let dmg = amount;
+    if (state.galaxy === "glass") dmg *= 1.45;
+    placed.hp = Math.max(0, placed.hp - dmg);
+  }
+
+  function reflect(ball, nx, ny, restitution) {
+    const dot = ball.vx * nx + ball.vy * ny;
+    if (dot < 0) {
+      ball.vx -= (1 + restitution) * dot * nx;
+      ball.vy -= (1 + restitution) * dot * ny;
+    }
+  }
+
+  function stepBall(state, board, ball, dt, runtime, options) {
+    const events = [];
+    if (ball.settled) return events;
+    ball.age += dt;
+    if (ball.captured > 0) {
+      ball.captured -= dt;
+      ball.x += (ball.captureX - ball.x) * Math.min(1, dt * 8);
+      if (ball.captured <= 0) {
+        ball.vx = (BOARD.width / 2 - ball.x) * 0.55;
+        ball.vy = 90;
+        events.push("pocket_eject");
+      }
+      return events;
+    }
+    const material = MATERIALS[ball.material];
+    const galaxy = GALAXIES[state.galaxy] || GALAXIES.none;
+    if (options && options.externalIntegrate) {
+      // Natywny rdzeń WASM już policzył grawitację, ściany i kołki.
+      if (options.pegHits) ball.valueMult += options.pegHits * (ball.material === "light" ? 0.018 : 0.011);
+    } else {
+    let gravity = 620 * material.gravity * galaxy.gravity;
+    if (state.activeContract && state.activeContract.rule === "heavy_air") gravity *= 1.3;
+    ball.vy += gravity * dt;
+    if (state.galaxy === "magnetic") ball.vx += ((state.stage % 2) ? 34 : -34) * dt;
+    if (ball.material === "light") ball.vx += Math.sin(ball.age * 5.1) * 18 * dt;
+    ball.vx *= Math.pow(0.999, dt * 60);
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    if (ball.x < ball.r + 8) { ball.x = ball.r + 8; ball.vx = Math.abs(ball.vx) * 0.72; }
+    if (ball.x > BOARD.width - ball.r - 8) { ball.x = BOARD.width - ball.r - 8; ball.vx = -Math.abs(ball.vx) * 0.72; }
+    if (ball.y < ball.r + 34) { ball.y = ball.r + 34; ball.vy = Math.abs(ball.vy) * 0.5; }
+
+    for (const peg of board.pegs) {
+      const dx = ball.x - peg.x, dy = ball.y - peg.y;
+      const min = ball.r + peg.r;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 0 && d2 < min * min) {
+        const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+        ball.x = peg.x + nx * min;
+        ball.y = peg.y + ny * min;
+        reflect(ball, nx, ny, material.restitution * galaxy.restitution);
+        ball.valueMult += ball.material === "light" ? 0.018 : 0.011;
+        events.push("peg");
+      }
+    }
+
+    }
+    for (const mod of board.modules) {
+      const placed = state.placedModules[mod.socketId];
+      if (!placed || placed.hp <= 0) continue;
+      const dx = ball.x - mod.x, dy = ball.y - mod.y;
+      const dist = Math.hypot(dx, dy);
+      const cooldown = ball.hitCooldowns[mod.socketId] || 0;
+      if (cooldown > ball.age) continue;
+
+      if (mod.type === "cooler" && dist < 72 && !(state.activeContract && state.activeContract.rule === "no_cooler")) {
+        state.heat = Math.max(0, state.heat - 7.5 * dt);
+        if (dist < mod.r + ball.r + 8) {
+          ball.hitCooldowns[mod.socketId] = ball.age + 0.8;
+          ball.events.push("cooler");
+          events.push("cooler");
+          damageModule(state, mod.socketId, 0.25);
+        }
+        continue;
+      }
+      if (mod.type === "magnet" && dist < 92 && dist > 4) {
+        const pull = (ball.material === "copper" ? 210 : 145) * dt;
+        ball.vx += (-dx / dist) * pull;
+        ball.vy += (-dy / dist) * pull * 0.55;
+        if (dist < mod.r + ball.r + 4) {
+          ball.hitCooldowns[mod.socketId] = ball.age + 0.7;
+          ball.events.push("magnet");
+          events.push("magnet");
+          ball.valueMult += 0.08;
+          damageModule(state, mod.socketId, 0.35);
+        }
+        continue;
+      }
+      if (dist >= mod.r + ball.r || dist === 0) continue;
+      const nx = dx / dist, ny = dy / dist;
+      ball.hitCooldowns[mod.socketId] = ball.age + 0.55;
+      ball.events.push(mod.type);
+      events.push(mod.type);
+
+      if (mod.type === "bumper") {
+        ball.x = mod.x + nx * (mod.r + ball.r + 1);
+        ball.y = mod.y + ny * (mod.r + ball.r + 1);
+        reflect(ball, nx, ny, 0.92 * galaxy.restitution);
+        ball.vx += nx * 105;
+        ball.vy += ny * 105 - 28;
+        ball.valueMult += ball.material === "heavy" ? 0.18 : 0.34;
+        if (ball.material === "copper") ball.vx *= 0.62;
+        state.heat = clamp(state.heat + 0.7, 0, 100);
+        damageModule(state, mod.socketId, 1);
+      } else if (mod.type === "bubble") {
+        const rt = runtime.bubbles[mod.socketId] || 0;
+        if (rt <= 0) {
+          runtime.bubbles[mod.socketId] = 7;
+          ball.bonusCoins += 4 + state.stage;
+          ball.valueMult += 0.12;
+          state.heat = Math.max(0, state.heat - 4);
+          damageModule(state, mod.socketId, 1);
+        }
+        reflect(ball, nx, ny, 0.62);
+      } else if (mod.type === "gate") {
+        if (Math.abs(ball.vx) < 85) {
+          ball.valueMult += 0.28;
+          ball.vx *= 0.35;
+          ball.vy = Math.max(ball.vy, 150);
+        } else {
+          reflect(ball, nx, ny, 0.78);
+          ball.vx += Math.sign(ball.vx || nx) * 55;
+          ball.valueMult += 0.08;
+        }
+        damageModule(state, mod.socketId, 0.7);
+      } else if (mod.type === "rotor") {
+        const tx = -ny, ty = nx;
+        ball.vx += tx * 150;
+        ball.vy += ty * 70 - 35;
+        ball.valueMult += ball.material === "heavy" ? 0.1 : 0.3;
+        reflect(ball, nx, ny, 0.7);
+        damageModule(state, mod.socketId, 0.8);
+      } else if (mod.type === "pocket") {
+        ball.captured = 0.85;
+        ball.captureX = mod.x + (BOARD.width / 2 - mod.x) * 0.28;
+        ball.vx = 0; ball.vy = 0;
+        ball.valueMult += 0.38;
+        damageModule(state, mod.socketId, 1);
+      } else if (mod.type === "portal") {
+        const portals = board.modules.filter((m) => m.type === "portal" && m.socketId !== mod.socketId && state.placedModules[m.socketId] && state.placedModules[m.socketId].hp > 0);
+        if (portals.length) {
+          const target = portals[0];
+          ball.x = target.x;
+          ball.y = target.y + target.r + ball.r + 3;
+          ball.hitCooldowns[target.socketId] = ball.age + 0.8;
+        } else {
+          ball.y = Math.max(82, ball.y - 190);
+          ball.x = clamp(ball.x + (runtime.rng() * 2 - 1) * 70, 35, BOARD.width - 35);
+        }
+        ball.vy = Math.max(80, Math.abs(ball.vy) * 0.45);
+        ball.valueMult += 0.3;
+        state.heat = clamp(state.heat + 1.2, 0, 100);
+        damageModule(state, mod.socketId, 1);
+      } else if (mod.type === "splitter") {
+        reflect(ball, nx, ny, 0.8);
+        if (!ball.splitDone) {
+          ball.splitDone = true;
+          ball.spawnChild = true;
+          ball.valueMult *= 0.72;
+          state.heat = clamp(state.heat + 2.5, 0, 100);
+        }
+        damageModule(state, mod.socketId, 1.2);
+      } else {
+        reflect(ball, nx, ny, material.restitution);
+      }
+    }
+
+    if (ball.y >= BOARD.settleY) {
+      ball.settled = true;
+      ball.slotIndex = clamp(Math.floor((ball.x / BOARD.width) * 7), 0, 6);
+      events.push("slot");
+    }
+    if (ball.age > 18) {
+      ball.settled = true;
+      ball.slotIndex = clamp(Math.floor((ball.x / BOARD.width) * 7), 0, 6);
+      events.push("timeout_slot");
+    }
+    return events;
+  }
+
+  function payoutForBall(state, ball) {
+    let slotMult = BOARD.slotMultipliers[ball.slotIndex];
+    const rule = state.activeContract && state.activeContract.rule;
+    if (rule === "narrow_center") {
+      if (ball.slotIndex === 3) slotMult *= 1.45;
+      else if (ball.slotIndex === 2 || ball.slotIndex === 4) slotMult *= 0.62;
+    }
+    let value = ball.valueMult;
+    if (state.doctrine === "alchemist") value *= ball.material === "standard" ? 0.82 : 1.28;
+    if (state.galaxy === "heavy" && ball.material === "heavy") value *= 1.35;
+    if (state.galaxy === "heavy" && ball.material === "light") value *= 0.78;
+    if (state.upgrades && state.upgrades.aim === "power") value *= 1 + ball.power * 0.28;
+    const heatMult = heatPayoutMultiplier(state, Math.max(ball.heatAtDrop, state.heat * 0.65));
+    const automationMult = ball.automated ? 0.72 : 1;
+    const stageMult = 1 + (state.stage - 1) * 0.16;
+    const coins = Math.round(5.2 * slotMult * value * heatMult * automationMult * stageMult + ball.bonusCoins);
+    return Math.max(ball.slotIndex === 0 || ball.slotIndex === 6 ? 0 : 1, coins);
+  }
+
+  function expectedPayout(state, material, power) {
+    const mat = MATERIALS[material] || MATERIALS.standard;
+    const centerBias = material === "heavy" ? 0.24 : material === "light" ? 0.13 : 0.18;
+    const slotAvg = 0.62 + centerBias * 1.15;
+    return 5.2 * slotAvg * mat.value * (1.08 + clamp(power || 0, 0, 1) * 0.12) *
+      heatPayoutMultiplier(state, state.heat || 0) * (1 + (state.stage - 1) * 0.16);
+  }
+
+  const GENERATORS = Object.freeze({
+    feeder: { id: "feeder", name: "Podajnik", icon: "🎛️", baseCost: 180, growth: 1.22, coinsPerSec: 0.16, partsPerMin: 0, unlockStage: 2, desc: "Powoli zarabia monety bez zużywania kulek." },
+    sorter: { id: "sorter", name: "Sortownia", icon: "🧲", baseCost: 950, growth: 1.23, coinsPerSec: 0.62, partsPerMin: 0, unlockStage: 2, desc: "Sortuje kulki i sprzedaje nadwyżki." },
+    refinery: { id: "refinery", name: "Rafineria", icon: "🏭", baseCost: 4800, growth: 1.24, coinsPerSec: 2.3, partsPerMin: 0.12, unlockStage: 3, desc: "Monety i rzadkie części z odpadów reaktora." },
+    laboratory: { id: "laboratory", name: "Laboratorium", icon: "🔬", baseCost: 22000, growth: 1.25, coinsPerSec: 7.8, partsPerMin: 0.35, unlockStage: 4, desc: "Bada tor kulki i monetyzuje wyniki." },
+    factory: { id: "factory", name: "Fabryka części", icon: "⚙️", baseCost: 100000, growth: 1.26, coinsPerSec: 26, partsPerMin: 1.1, unlockStage: 5, desc: "Stały dopływ części do budowy stołu." },
+    aux_reactor: { id: "aux_reactor", name: "Reaktor pomocniczy", icon: "☢️", baseCost: 480000, growth: 1.27, coinsPerSec: 95, partsPerMin: 2.6, unlockStage: 6, desc: "Idle na poziomie imperium. Nadal nie robi bossów." }
+  });
+
+  const TREES = Object.freeze({
+    research: {
+      id: "research", name: "Badania", currency: "coins", currencyLabel: "monet", reset: "Reset przy prestiżu",
+      nodes: [
+        { id: "fast_feeder", branch: "Ekonomia", name: "Szybki podajnik", icon: "⏳", cost: 180, req: [], desc: "Regeneracja kulek o 20% szybciej." },
+        { id: "ball_silo", branch: "Ekonomia", name: "Silos kulek", icon: "📦", cost: 650, req: ["fast_feeder"], desc: "+2 do magazynu kulek." },
+        { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 2400, req: ["ball_silo"], desc: "Generatory +60% produkcji." },
+        { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 5200, req: ["idle_synergy"], desc: "Offline rośnie z 35% do 55% wydajności." },
+        { id: "gyro", branch: "Fizyka", name: "Żyroskop emitera", icon: "🧭", cost: 320, req: [], desc: "Rozrzut -25%." },
+        { id: "alloys", branch: "Fizyka", name: "Stopy modułów", icon: "🧱", cost: 900, req: ["gyro"], desc: "Moduły +40% wytrzymałości." },
+        { id: "auto_dropper", branch: "Fizyka", name: "Auto-zrzut", icon: "🤖", cost: 4200, req: ["alloys"], desc: "Odblokowuje wolny auto-zrzut z limitem ciepła. Wypłata -28%." },
+        { id: "heat_pipes", branch: "Reaktor", name: "Rury cieplne", icon: "♨️", cost: 460, req: [], desc: "Chłodzenie +35%." },
+        { id: "heat_battery", branch: "Reaktor", name: "Bateria cieplna", icon: "🔋", cost: 1850, req: ["heat_pipes"], desc: "Generatory zarabiają więcej przy gorącym reaktorze." },
+        { id: "overclock", branch: "Reaktor", name: "Podkręcenie", icon: "🚀", cost: 6500, req: ["heat_battery"], desc: "Idle +80%, ale ciepło spada wolniej w tle." }
+      ]
+    },
+    sparks: {
+      id: "sparks", name: "Drzewo Iskier", currency: "sparks", currencyLabel: "iskier", reset: "Trwałe",
+      nodes: [
+        { id: "big_magazine", branch: "Start", name: "Wielki magazyn", icon: "📦", cost: 3, req: [], desc: "+4 do magazynu kulek na stałe." },
+        { id: "eternal_feeder", branch: "Start", name: "Wieczny podajnik", icon: "♾️", cost: 5, req: ["big_magazine"], desc: "Regeneracja o 15% szybciej na stałe." },
+        { id: "gold_contracts", branch: "Kontrakty", name: "Złote kontrakty", icon: "📜", cost: 4, req: [], desc: "Nagrody monet z kontraktów +20%." },
+        { id: "spark_magnet", branch: "Kontrakty", name: "Magnes iskier", icon: "🧲", cost: 8, req: ["gold_contracts"], desc: "Prestiż daje +30% Iskier." },
+        { id: "offline_crew", branch: "Idle", name: "Nocna zmiana", icon: "🌙", cost: 6, req: [], desc: "Offline 75% wydajności." },
+        { id: "long_offline", branch: "Idle", name: "Długa nieobecność", icon: "🗓️", cost: 9, req: ["offline_crew"], desc: "Limit offline rośnie do 16 h." },
+        { id: "doctrine_mastery", branch: "Doktryny", name: "Mistrzostwo doktryn", icon: "🧭", cost: 10, req: ["spark_magnet"], desc: "Doktryny szybciej rosną w siłę z kolejnymi biegami." }
+      ]
+    },
+    cores: {
+      id: "cores", name: "Drzewo Rdzeni", currency: "cores", currencyLabel: "rdzeni", reset: "Trwałe, za galaktyki",
+      nodes: [
+        { id: "auto_core", branch: "Automatyzacja", name: "Rdzeń automatyzacji", icon: "🤖", cost: 1, req: [], desc: "Odblokowuje automatyzację bez badań." },
+        { id: "smart_auto", branch: "Automatyzacja", name: "Mądra polityka", icon: "🧠", cost: 2, req: ["auto_core"], desc: "Auto-zrzut celuje w strefę i respektuje rezerwę kulek." },
+        { id: "deep_offline", branch: "Idle", name: "Głęboki offline", icon: "🌌", cost: 2, req: [], desc: "Offline 100% wydajności, limit 24 h." },
+        { id: "twin_core", branch: "Fizyka", name: "Bliźniaczy rdzeń", icon: "♊", cost: 3, req: ["smart_auto"], desc: "Co czwarta kulka ma bliźniaka poza galaktyką Bliźniaczą." },
+        { id: "gravity_lens", branch: "Fizyka", name: "Soczewka grawitacji", icon: "🕳️", cost: 3, req: [], desc: "Środek przyciąga słabo kulki w dolnej strefie." }
+      ]
+    },
+    challenges: {
+      id: "challenges", name: "Drzewo wyzwań", currency: "challengeTokens", currencyLabel: "żetonów bossów", reset: "Trwałe",
+      nodes: [
+        { id: "boss_hunter", branch: "Bossowie", name: "Łowca bossów", icon: "🏆", cost: 1, req: [], desc: "Kontrakty dają +1 część." },
+        { id: "hot_blood", branch: "Ryzyko", name: "Gorąca krew", icon: "🔥", cost: 2, req: ["boss_hunter"], desc: "Premia za ciepło +25%." },
+        { id: "edge_insurance", branch: "Ryzyko", name: "Ubezpieczenie krawędzi", icon: "🛡️", cost: 3, req: ["hot_blood"], desc: "Krawędź w kontrakcie nie boli tak mocno." },
+        { id: "contract_chain", branch: "Bossowie", name: "Łańcuch kontraktów", icon: "⛓️", cost: 4, req: ["boss_hunter"], desc: "Po kontrakcie częściej pojawiają się anomalie z nagrodą." }
+      ]
+    }
+  });
+
+  function hasNode(state, treeId, nodeId) {
+    return !!(state.trees && Array.isArray(state.trees[treeId]) && state.trees[treeId].includes(nodeId));
+  }
+  function masteryLevel(state, kind, id) {
+    const xp = state.mastery && state.mastery[kind] ? (state.mastery[kind][id] || 0) : 0;
+    if (xp >= 220) return 5;
+    if (xp >= 120) return 4;
+    if (xp >= 60) return 3;
+    if (xp >= 25) return 2;
+    if (xp >= 8) return 1;
+    return 0;
+  }
+  function generatorCost(state, id) {
+    const def = GENERATORS[id];
+    const owned = state.generators[id] || 0;
+    return Math.ceil(def.baseCost * Math.pow(def.growth, owned));
+  }
+  function generatorMilestoneMult(owned) {
+    let m = 1;
+    for (const threshold of [10, 25, 50, 100]) if (owned >= threshold) m *= 2;
+    return m;
+  }
+  function idleRates(state) {
+    let coins = 0, parts = 0;
+    for (const def of Object.values(GENERATORS)) {
+      const owned = state.generators[def.id] || 0;
+      if (!owned) continue;
+      const mult = generatorMilestoneMult(owned);
+      coins += owned * def.coinsPerSec * mult;
+      parts += owned * def.partsPerMin * mult;
+    }
+    let mult = 1 + (state.stage - 1) * 0.08;
+    if (hasNode(state, "research", "idle_synergy")) mult *= 1.6;
+    if (hasNode(state, "research", "overclock")) mult *= 1.8;
+    if (hasNode(state, "research", "heat_battery")) mult *= 1 + clamp(state.heat || 0, 0, 100) / 160;
+    if (state.doctrine === "engineer") mult *= 1.2;
+    return { coinsPerSec: coins * mult, partsPerMin: parts * mult };
+  }
+  function buyGenerator(state, id) {
+    const def = GENERATORS[id];
+    if (!def) return { ok: false, reason: "Nieznany generator." };
+    if (state.highestStage < def.unlockStage) return { ok: false, reason: `Generator odblokowuje się na etapie ${def.unlockStage}.` };
+    const cost = generatorCost(state, id);
+    if (state.coins < cost) return { ok: false, reason: "Brakuje monet." };
+    state.coins -= cost;
+    state.generators[id] = (state.generators[id] || 0) + 1;
+    return { ok: true, cost, owned: state.generators[id] };
+  }
+  function buyTreeNode(state, treeId, nodeId) {
+    const tree = TREES[treeId];
+    if (!tree) return { ok: false, reason: "Nieznane drzewo." };
+    const node = tree.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, reason: "Nieznany węzeł." };
+    if (!state.trees) state.trees = { research: [], sparks: [], cores: [], challenges: [] };
+    if (!Array.isArray(state.trees[treeId])) state.trees[treeId] = [];
+    if (hasNode(state, treeId, nodeId)) return { ok: false, reason: "Ten węzeł jest już kupiony." };
+    for (const req of node.req) {
+      if (!hasNode(state, treeId, req)) {
+        const reqNode = tree.nodes.find((n) => n.id === req);
+        return { ok: false, reason: "Najpierw kup: " + (reqNode ? reqNode.name : req) + "." };
+      }
+    }
+    const currency = tree.currency;
+    if ((state[currency] || 0) < node.cost) return { ok: false, reason: `Brakuje waluty: ${tree.currencyLabel}.` };
+    state[currency] -= node.cost;
+    state.trees[treeId].push(nodeId);
+    if (nodeId === "auto_dropper" || nodeId === "auto_core") state.automation.unlocked = true;
+    return { ok: true, node };
+  }
+
+
+  const api = {
+    SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
+    DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES,
+    clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
+    maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
+    spreadMultiplier, moduleMaxHp, moduleCostParts, materialCraftCost,
+    unlockedModuleTypes, placedCount, availableModuleCount,
+    generateOffers, refreshOffers, startContract, abandonContract, finishContract,
+    settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
+    triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
+    removeModule, repairModule, chooseUpgrade, prestigeGain, doPrestige,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, createPegs, createBoard, createBall,
+    stepBall, payoutForBall, expectedPayout
+  };
+  global.PlinkoCore = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
