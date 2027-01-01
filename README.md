@@ -3,7 +3,7 @@
 Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
 reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
 galaktykach zmieniających fizykę, polach lokalnych, Łańcuchu Rezonansu
-rekurencji lite i topologii stołu lite (P0+P1+P2+P3).
+rekurencji lite, topologii stołu lite i skali prestiżu z politykami prostymi (P0+P1+P2+P3+P4).
 
 Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
 
@@ -33,7 +33,8 @@ npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
 npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
-npm run simulate:personas # persony P1+P2+P3: prawa, rekurencja, blueprinty tras
+npm run simulate:personas # persony P1+P2+P3+P4: prawa, rekurencja, blueprinty, polityki
+npm run simulate:edges    # diagnoza presetów topologii (Puszek), warunki kontrolowane/dopasowane
 ```
 
 Android:
@@ -125,3 +126,27 @@ i częściami, a Spoiwo wydaje się na zmianę układu, membranę i odciążenie
 Automatyka, bliźniaki/echo, boss i offline nie farmią Spoiwa. Wyłączenie
 warstwy konwertuje Spoiwo 5:1 na części, a reszta Spoiwa, krawędzie, membrana,
 blueprinty i kontrakt trasy trafiają do archiwum i wracają bez duplikacji.
+
+## Skala prestiżu i polityki proste (P4) oraz diagnoza edges
+
+Edges dostał własną tożsamość bez nerfa funnel/zigzag: zewnętrzna krawędź
+(szyna brzegowa) ładuje kulkę i odbija ją do środka, membrana brzegowa działa
+jak zawór do środka, kontrakt trasy krawędzi daje +1 Spoiwo i -4% ciepła,
+a skrajny slot po co najmniej 2 szynach ma podłogę wypłaty z capem serii.
+Przeciążenie kasuje odbicie. Funnel = monety/środek, zigzag = łańcuch/wariancja,
+edges = Spoiwo/części/chłodzenie. Diagnoza Puszka: `docs/EDGES_DIAGNOSIS_P3.md`,
+`npm run simulate:edges`.
+
+Po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras odblokowuje się
+skala prestiżu: paczki 1/10/100/1000 statystycznych cykli imperium rozwiązują
+się aktywną serią ręcznych kulek (nie offline, nie automatyką), a cztery polityki
+proste (Strażnik bramek, Sprinter paczek, Kartograf tras, Archiwista cykli)
+zmieniają progi 8/16/28, bramki boss/mutacja/galaktyka/trasa/rekurencja,
+politykę rekurencji i limity automatyki. Bramka zatrzymuje paczkę z widoczną
+przyczyną; raport imperium zastępuje animacje resetów. Wyłączenie warstwy
+konwertuje Cykle 5:1 na Iskry, a reszta Cykli, polityka, próg i aktywna paczka
+trafiają do archiwum i wracają bez duplikacji.
+
+Jedna definicja decyzji w symulacjach: świadomy wybór zmieniający konfigurację,
+ryzyko albo następną kulkę; sam rzut, losowy aim, automatyka i fizyka nie liczą
+się. Raportujemy decyzje/35 ręcznych kulek i osobno interwencje/35.
