@@ -30,7 +30,7 @@ Robocza nazwa przebudowy: **Plinko Imperium: Reaktor**.
 
 ### Minuta: jedna kulka ma znaczenie
 
-- Start: magazyn **6 kulek**, regeneracja **1 co 8 s**, maksymalnie **3 aktywne**,
+- Start: magazyn **6 kulek**, regeneracja **1 co 10 s**, maksymalnie **3 aktywne**,
   ręczny zrzut z krótką blokadą po rzucie. Nie ma strumienia na starcie.
 - Gracz ustawia pozycję emitera przeciąganiem po planszy albo suwakiem.
 - Przytrzymanie przycisku zrzutu ładuje moc. Większa moc daje szybszy, bardziej
@@ -100,7 +100,7 @@ Liczby startowe są punktem wyjścia do symulacji, nie obietnicą balansu:
 | Element | Start / cel |
 |---|---:|
 | Magazyn kulek | 6 |
-| Regeneracja | 1 / 8 s |
+| Regeneracja | 1 / 10 s |
 | Aktywne kulki | maks. 3 na starcie |
 | Ręczny zrzut | blokada ok. 1,2 s |
 | Średnia wypłata zwykłej kulki na starcie | ok. 6–10 monet przy dobrym celowaniu |
@@ -180,3 +180,40 @@ zamienione na części i kulki. Uszkodzony zapis ma dać nową grę, nie crash.
 5. Telefon: czy plansza, przyciski i panele działają w pionie bez ściany tekstu.
 6. Długi cel: czy po etapie 2 widać kolejny boss, doktrynę i galaktykę jako cele,
    a nie tylko większą liczbę monet.
+
+## Doprecyzowanie: incremental/idle i natywny rdzeń
+
+Kamil doprecyzował: gra ma pozostać wyraźnie **incremental/idle**, bardzo
+rozbudowana, z wieloma różnymi drzewami, oraz miejscami przepisana na C++20/Rust
+dla szybkości. To zmienia nacisk, ale nie kasuje kontraktów i ryzyka: aktywna gra
+ma dawać przewagę przez decyzje, a idle ma budować długi łuk progresji.
+
+### Warstwy idle i drzewa
+
+- **Generatory idle** od etapu 2: podajniki, sortownie, rafinerie, laboratoria
+  i fabryki części. Koszt rośnie wykładniczo, kamienie milowe podwajają produkcję,
+  a ciepło reaktora i doktryna zmieniają wydajność. Idle zarabia głównie monety
+  i powoli części; nie wykonuje kontraktów ani bossów.
+- **Drzewo badań** za monety, resetowane przy prestiżu: gałęzie fizyki, ekonomii
+  i reaktora, z wymaganiami wstępnymi. Odblokowuje m.in. auto-zrzut z polityką.
+- **Drzewo Iskier** za prestiż, trwałe: magazyn, offline, kontrakty, doktryny.
+- **Drzewo Rdzeni** za galaktyki: automatyzacja, dłuższy offline, bliźniacze kulki,
+  reguły zmieniające fizykę.
+- **Doktryny** mają własne poziomy doświadczenia z kolejnych biegów.
+- **Mistrzostwo modułów i materiałów**: używanie zderzaka, chłodnicy, ciężkiej
+  kulki itd. daje XP i poziomy z odrębnymi efektami, więc build rośnie z gry,
+  a nie tylko z zakupów.
+- **Nagrody wyzwań/bossów** dają żetony do osobnego drzewa wyzwań.
+- **Offline**: do 8 h bazowo, dłużej z drzewami; wydajność rośnie z badaniami,
+  Iskrami i Rdzeniami. Po powrocie gra pokazuje raport: czas, monety, części,
+  kulki i schłodzenie. Aktywna gra nadal wygrywa kontraktami, ciepłem i materiałami.
+
+### Natywny rdzeń C++20
+
+UI zostaje w HTML/JS. Gorąca ścieżka fizyki — grawitacja, ściany i kolizje
+z kołkami dla wielu kulek — jest napisana w C++20 (`native/plinko_core.cpp`),
+kompilowana lokalnym NDK clang do WebAssembly i osadzana w grze. JS obsługuje
+moduły, kontrakty i ekonomię, a przy braku WASM używa identycznego fallbacku JS.
+Ten sam kod C++ ma testy hostowe i benchmark; skrypt porównuje krok fizyki JS
+i WASM przy dużej liczbie kulek. Dzięki temu APK arm64 dostaje szybki rdzeń bez
+przepisywania UI i bez pobierania toolchainu.
