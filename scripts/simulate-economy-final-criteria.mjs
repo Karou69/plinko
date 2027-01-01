@@ -18,3 +18,15 @@ console.log("Kryteria ekonomii finalnej:");
 for (const [index, item] of CHECKLIST.entries()) {
   console.log(`${index + 1}. ${item}`);
 }
+
+// --- dopisek debug: automatyczne checki API ekonomii ---
+{
+  const {createRequire}=await import("node:module");
+  const C=createRequire(import.meta.url)("../src/core.js");
+  const assert=(await import("node:assert/strict")).default;
+  const s=C.defaultState(0);
+  assert.ok(C.layerUnlocks(s).length>=20,"odblokowania warstw");
+  assert.equal(typeof C.applyOffline,"function");
+  assert.ok(C.currentGoal(s),"cel biezacy");
+  console.log("EKONOMIA FINAL AUTOMATED OK");
+}
