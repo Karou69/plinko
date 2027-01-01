@@ -204,3 +204,30 @@ test("kontrakt zakładu na rozkład liczy strefę slotów", () => {
   C.settleBall(state, { coins: 5, slotIndex: 0, material: "standard", heatAtSettle: 10, events: [] });
   assert.equal(state.activeContract.progress, 1);
 });
+
+test("kulka z innego kontraktu i bliźniak nie zjadają limitu", () => {
+  const s = C.defaultState(0);
+  C.startContract(s, s.offers[0].id);
+  const left = s.activeContract.ballsLeft;
+  C.settleBall(s, { coins: 50, slotIndex: 3, material: "standard", events: [], contractId: "inny", countsForContract: true });
+  assert.equal(s.activeContract.ballsLeft, left);
+  assert.equal(s.activeContract.progress, 0);
+  C.settleBall(s, { coins: 50, slotIndex: 3, material: "standard", events: [], contractId: s.activeContract.id, countsForContract: false });
+  assert.equal(s.activeContract.ballsLeft, left);
+});
+
+test("uszkodzony kontrakt w zapisie nie daje NaN", () => {
+  const s = C.sanitizeState({ coins: 100, offers: [{ id: "x" }], activeContract: { type: "earn" } }, 1000);
+  assert.equal(s.offers.length, 0);
+  assert.ok(Number.isFinite(s.activeContract.ballsLeft));
+  assert.ok(Number.isFinite(s.activeContract.target));
+});
+
+test("Rdzenie są powtarzalne, prestiż blokuje aktywny kontrakt", () => {
+  const s = C.defaultState(0);
+  s.stage = 5; s.galaxy = "glass"; s.prestiges = 1;
+  s.activeContract = { id: "boss1", type: "earn", boss: true, stage: 5, stake: 0, ballsLeft: 1, totalBalls: 9, progress: 999, target: 10, edges: 0, edgeLimit: 2, rewardCoins: 10, rewardParts: 1, sequence: [], seqIndex: 0, material: "standard", title: "Boss", desc: "" };
+  assert.equal(C.doPrestige(s, "controller").ok, false);
+  C.finishContract(s, true);
+  assert.equal(s.cores, 1);
+});

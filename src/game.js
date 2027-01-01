@@ -144,7 +144,6 @@
       ball.vx = view.getFloat32(off + 8, true);
       ball.vy = view.getFloat32(off + 12, true);
       ball._pegHits = view.getInt32(off + 32, true);
-      ball.age += dt;
       if (ball.material === "light") ball.vx += Math.sin(ball.age * 5.1) * 18 * dt;
     }
   }
@@ -179,11 +178,17 @@
     const twin = state.galaxy === "twin" ? dropCounter % 3 === 0
       : C.hasNode(state, "cores", "twin_core") && dropCounter % 4 === 0;
     if (twin && balls.length < C.maxActiveBalls(state) + 1) {
-      const child = C.createBall(state, { x: C.BOARD.width - ball.x, material, power: usePower, automated, rng: Math.random });
+      const child = C.createBall(state, { x: C.BOARD.width - ball.x, material, power: usePower, automated, rng: Math.random, countsForContract: false });
       child.valueMult *= 0.65;
       child.overheated = ball.overheated;
       balls.push(child);
       toast("Bliźniacza kulka!");
+    }
+    if (state.activeMutation === "splitter_echo" && dropCounter % 5 === 0) {
+      const echo = C.createBall(state, { x: ball.x + 24, material: "standard", power: usePower * 0.8, automated, rng: Math.random, countsForContract: false });
+      echo.valueMult *= 0.55;
+      balls.push(echo);
+      state.heat = Math.min(100, state.heat + 3);
     }
     if (result.overheated) {
       const over = C.triggerOverheat(state);
@@ -213,7 +218,8 @@
     const coins = C.payoutForBall(state, ball);
     const result = C.settleBall(state, {
       coins, slotIndex: ball.slotIndex, events: ball.events,
-      material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated
+      material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
+      contractId: ball.contractId, countsForContract: ball.countsForContract !== false
     });
     const slotX = (ball.slotIndex + 0.5) * (C.BOARD.width / 7);
     floats.push({ x: slotX, y: 600, text: "+" + result.coins, life: 1.1, color: ball.slotIndex === 3 ? "#f5b841" : "#e2e8f0" });
@@ -246,13 +252,17 @@
       }
       if (ball.spawnChild) {
         ball.spawnChild = false;
-        const child = { ...ball, x: ball.x + 14, vx: -ball.vx * 0.7 + 60, vy: Math.abs(ball.vy) * 0.5, valueMult: ball.valueMult, events: [...ball.events], hitCooldowns: {}, splitDone: true, settled: false };
+        const child = { ...ball, x: ball.x + 14, vx: -ball.vx * 0.7 + 60, vy: Math.abs(ball.vy) * 0.5, valueMult: ball.valueMult, bonusCoins: 0, countsForContract: false, events: [...ball.events], hitCooldowns: {}, splitDone: true, settled: false };
         spawned.push(child);
       }
       if (ball.settled) settleBall(ball);
     }
     balls.push(...spawned);
     balls = balls.filter((b) => !b.settled);
+    if (state.heat >= 100 && state.overheatLock <= 0) {
+      const over = C.triggerOverheat(state);
+      toast(`PRZEGRZANIE! Reaktor zablokowany na ${over.lock} s, moduły uszkodzone.`, 4600);
+    }
   }
 
   // ---------- Render planszy ----------
@@ -277,7 +287,7 @@
     ctx.setLineDash([]);
     ctx.fillStyle = "#16283f";
     ctx.strokeStyle = "#38bdf8";
-    ctx.beginPath(); ctx.roundRect(aimX - 24, 34, 48, 24, 9); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(aimX - 24, 34, 48, 24, 9); else ctx.rect(aimX - 24, 34, 48, 24); ctx.fill(); ctx.stroke();
     ctx.fillStyle = C.MATERIALS[selectedMaterial].color;
     ctx.beginPath(); ctx.arc(aimX, 46, 8 + power * 3, 0, Math.PI * 2); ctx.fill();
     if (charging) {
@@ -467,7 +477,7 @@
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? "Brakuje monet na stawkę" : "Przyjmij kontrakt"}</button></div>`).join("")}
-      <button class="ghost-btn" data-action="reroll" ${state.coins < 6 ? "disabled" : ""}>Losuj inne kontrakty (6 monet)</button>
+      <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty (${6 + state.stage * 4} monet)</button>
       ${masteryHtml()}`;
   }
 
@@ -652,8 +662,9 @@
     else if (action === "start-contract") handleResult(C.startContract(state, id), "Kontrakt przyjęty. Powodzenia.");
     else if (action === "abandon") handleResult(C.abandonContract(state), "Kontrakt porzucony.");
     else if (action === "reroll") {
-      if (state.coins < 6) toast("Brakuje monet.");
-      else { state.coins -= 6; C.refreshOffers(state); save(true); refreshUI(); }
+      const cost = 6 + state.stage * 4;
+      if (state.coins < cost) toast("Brakuje monet.");
+      else { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); }
     }
     else if (action === "buy-generator") handleResult(C.buyGenerator(state, id), "Generator kupiony. Idle pracuje w tle.");
     else if (action === "toggle-auto") { state.automation.on = !state.automation.on; save(true); refreshUI(); }
@@ -766,7 +777,17 @@
     toast("Nowa gra. Pierwszy kontrakt czeka.");
   });
 
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(true); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") save(true);
+    else {
+      const report = C.applyOffline(state, Date.now());
+      if (report.seconds > 120) {
+        toast(`Dyżur ${Math.round(report.seconds / 60)} min: +${fmt(report.coins)} monet, +${report.parts} części, +${report.researchData || 0} danych.`, 9000);
+        rebuildBoard();
+      }
+      save(true); refreshUI();
+    }
+  });
   window.addEventListener("pagehide", () => save(true));
 
   // ---------- Pętla ----------
@@ -786,7 +807,7 @@
       autoTimer -= dt;
       if (autoTimer <= 0) {
         autoTimer = 4.5;
-        if (state.heat < state.automation.heatCap && state.balls > state.automation.reserve) dropBall(true);
+        if (!state.activeContract && state.heat < state.automation.heatCap && state.balls > state.automation.reserve) dropBall(true);
       }
     }
     accumulator += dt;

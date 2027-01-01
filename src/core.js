@@ -155,6 +155,7 @@
       contractsFailed: 0,
       bossesDone: 0,
       drops: 0,
+      runDrops: 0,
       centerHits: 0,
       overheats: 0,
       materials: { heavy: 2, light: 2, copper: 0 },
@@ -210,7 +211,7 @@
     s.overheatLock = clamp(num(s.overheatLock, 0), 0, 30);
     s.stage = clamp(int(s.stage, 1), 1, 99);
     s.signals = clamp(int(s.signals, 0), 0, 3);
-    s.highestStage = Math.max(s.stage, int(s.highestStage, s.stage));
+    s.highestStage = clamp(Math.max(s.stage, int(s.highestStage, s.stage)), 1, 999);
     s.runCoins = Math.max(0, int(s.runCoins, 0));
     s.lifetimeCoins = Math.max(0, int(s.lifetimeCoins, 0));
     s.contractsDone = Math.max(0, int(s.contractsDone, 0));
@@ -248,8 +249,32 @@
     s.automation.heatCap = clamp(int(s.automation.heatCap, 45), 10, 90);
     s.automation.reserve = clamp(int(s.automation.reserve, 2), 0, 20);
     s.contractSeed = int(s.contractSeed, base.contractSeed);
-    s.offers = Array.isArray(s.offers) ? s.offers.filter(isObj) : [];
-    s.activeContract = isObj(s.activeContract) ? s.activeContract : null;
+    const validContract = (c) => {
+      if (!isObj(c) || !["earn","precision","sequence","heat","material","bet"].includes(c.type)) return null;
+      const out = { ...c };
+      out.id = typeof c.id === "string" && c.id ? c.id : "c_restored";
+      out.boss = !!c.boss;
+      out.stage = clamp(int(c.stage, 1), 1, 999);
+      out.stake = clamp(int(c.stake, 0), 0, 1e9);
+      out.totalBalls = clamp(int(c.totalBalls, 7), 1, 99);
+      out.ballsLeft = clamp(int(c.ballsLeft, out.totalBalls), 0, 99);
+      out.progress = clamp(num(c.progress, 0), 0, 1e12);
+      out.target = clamp(num(c.target, 1), 1, 1e12);
+      out.edges = clamp(int(c.edges, 0), 0, 999);
+      out.edgeLimit = clamp(int(c.edgeLimit, 3), 0, 999);
+      out.rewardCoins = clamp(int(c.rewardCoins, 0), 0, 1e12);
+      out.rewardParts = clamp(int(c.rewardParts, 0), 0, 1e6);
+      out.sequence = Array.isArray(c.sequence) ? c.sequence.filter((x) => x === "center" || MODULES[x]) : [];
+      out.seqIndex = clamp(int(c.seqIndex, 0), 0, 99);
+      out.material = MATERIALS[c.material] ? c.material : "standard";
+      out.zone = ["left","center","right"].includes(c.zone) ? c.zone : null;
+      out.title = typeof c.title === "string" ? c.title : "Kontrakt";
+      out.desc = typeof c.desc === "string" ? c.desc : "";
+      out.rule = typeof c.rule === "string" ? c.rule : null;
+      return out;
+    };
+    s.offers = Array.isArray(s.offers) ? s.offers.map(validContract).filter(Boolean) : [];
+    s.activeContract = validContract(s.activeContract);
     s.achievements = Array.isArray(s.achievements) ? s.achievements.filter((x) => typeof x === "string") : [];
     s.generators = isObj(s.generators) ? { ...s.generators } : {};
     for (const k of Object.keys(s.generators)) {
@@ -432,7 +457,7 @@
       title: "", desc: ""
     };
     if (type === "earn") {
-      c.target = Math.round((boss ? 58 : 34) * Math.pow(1.3, stage - 1));
+      c.target = Math.round((boss ? 58 : 34) * Math.pow(1.16, stage - 1));
       c.title = boss ? "Boss: kasa albo nic" : "Zarabiaj pod presją";
       c.desc = `Zdobądź ${c.target} monet w ${balls} kulkach.`;
     } else if (type === "precision") {
@@ -445,7 +470,7 @@
       c.title = boss ? "Boss: próba sekwencji" : "Sekwencja toru";
       c.desc = "W trakcie kontraktu, w kolejności: " + c.sequence.map((x) => x === "center" ? "środek" : MODULES[x].name.toLowerCase()).join(" → ") + ".";
     } else if (type === "heat") {
-      c.target = boss ? 40 : 24;
+      c.target = Math.round((boss ? 40 : 24) * Math.pow(1.16, stage - 1));
       c.title = boss ? "Boss: gorący reaktor" : "Gra na granicy";
       c.desc = `Zdobądź ${c.target} monet, kończąc kulki przy cieple co najmniej 30%. Przegrzanie kończy kontrakt.`;
     } else if (type === "bet") {
@@ -455,7 +480,7 @@
       c.desc = `Przewidujesz strefę: ${c.zone === "left" ? "lewa" : c.zone === "right" ? "prawa" : "środek"}. Traf ją ${c.target} razy w limicie kulek.`;
     } else {
       c.material = rng() < 0.5 ? "heavy" : "light";
-      c.target = Math.round((boss ? 42 : 24) * Math.pow(1.3, stage - 1));
+      c.target = Math.round((boss ? 42 : 24) * Math.pow(1.16, stage - 1));
       c.title = boss ? "Boss: materiał" : "Test materiału";
       c.desc = `Zdobądź ${c.target} monet kulkami: ${MATERIALS[c.material].name.toLowerCase()}. Inne kulki nie liczą się do celu.`;
     }
@@ -525,8 +550,8 @@
         state.highestStage = Math.max(state.highestStage, state.stage);
         state.signals = 0;
         stageAdvanced = true;
-        if (state.galaxy !== "none" && c.stage >= 5 && !state.galaxiesDone.includes(state.galaxy)) {
-          state.galaxiesDone.push(state.galaxy);
+        if (state.galaxy !== "none" && c.stage >= 5) {
+          if (!state.galaxiesDone.includes(state.galaxy)) state.galaxiesDone.push(state.galaxy);
           state.cores += 1;
           coreEarned = true;
         }
@@ -583,7 +608,9 @@
     if (outcome.material) state.mastery.materials[outcome.material] = (state.mastery.materials[outcome.material] || 0) + 1;
     const c = state.activeContract;
     let contractResult = null;
-    if (c) {
+    const countsForContract = c && outcome.countsForContract !== false &&
+      (!outcome.contractId || outcome.contractId === c.id);
+    if (c && countsForContract) {
       c.ballsLeft -= 1;
       const isEdge = outcome.slotIndex === 0 || outcome.slotIndex === 6;
       if (isEdge) c.edges += 1;
@@ -769,6 +796,7 @@
     state.balls -= 1;
     if (material !== "standard") state.materials[material] -= 1;
     state.drops += 1;
+    state.runDrops = (state.runDrops || 0) + 1;
     let heatGain = 5 + clamp(power, 0, 1) * 11;
     if (state.upgrades && state.upgrades.aim === "power") heatGain *= 1.25;
     if (state.galaxy === "twin") heatGain *= 1.25;
@@ -802,8 +830,9 @@
   }
 
   function craftMaterial(state, material) {
+    if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     if (!MATERIALS[material] || material === "standard") return { ok: false, reason: "Tej kulki nie trzeba wytwarzać." };
-    if (material === "copper" && state.highestStage < 2) return { ok: false, reason: "Miedziana kulka odblokowuje się na etapie 2." };
+    if (material === "copper" && state.stage < 2) return { ok: false, reason: "Miedziana kulka odblokowuje się na etapie 2." };
     const cost = materialCraftCost(state, material);
     if (state.parts < cost) return { ok: false, reason: "Brakuje części." };
     state.parts -= cost;
@@ -814,7 +843,7 @@
   function buyModule(state, type) {
     const def = MODULES[type];
     if (!def) return { ok: false, reason: "Nieznany moduł." };
-    if (state.highestStage < def.unlockStage) return { ok: false, reason: `Moduł odblokowuje się na etapie ${def.unlockStage}.` };
+    if (state.stage < def.unlockStage) return { ok: false, reason: `Moduł odblokowuje się na etapie ${def.unlockStage}.` };
     const cost = moduleCostParts(state, type);
     if (state.parts < cost) return { ok: false, reason: "Brakuje części." };
     state.parts -= cost;
@@ -847,6 +876,7 @@
   }
 
   function repairModule(state, socketId) {
+    if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const placed = state.placedModules[socketId];
     if (!placed) return { ok: false, reason: "Gniazdo jest puste." };
     const maxHp = moduleMaxHp(state, placed.type);
@@ -861,6 +891,7 @@
   }
 
   function chooseUpgrade(state, pairId, optionId) {
+    if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const pair = UPGRADE_PAIRS.find((p) => p.id === pairId);
     if (!pair) return { ok: false, reason: "Nieznana grupa ulepszeń." };
     const option = pair.options.find((o) => o.id === optionId);
@@ -880,7 +911,7 @@
 
   function prestigeGain(state) {
     if (state.stage < 5 && state.runCoins < 20000) return 0;
-    let gain = Math.max(1, Math.floor((state.stage - 2) * 2 + state.contractsDone / 4 + state.runCoins / 1800));
+    let gain = Math.max(1, Math.min(40, Math.floor((state.stage - 2) * 2 + state.contractsDone / 4 + Math.sqrt(state.runCoins) / 6)));
     if (hasNode(state, "sparks", "spark_magnet")) gain = Math.ceil(gain * 1.3);
     return gain;
   }
@@ -889,6 +920,7 @@
     const gain = prestigeGain(state);
     if (gain <= 0) return { ok: false, reason: "Prestiż wymaga etapu 5 albo 20000 monet w biegu." };
     if (!DOCTRINES[doctrineId]) return { ok: false, reason: "Wybierz doktrynę na następny bieg." };
+    if (state.activeContract) return { ok: false, reason: "Najpierw ukończ albo porzuć aktywny kontrakt." };
     const keep = {
       sparks: state.sparks + gain,
       cores: state.cores,
@@ -898,7 +930,7 @@
       achievements: state.achievements,
       lifetimeCoins: state.lifetimeCoins,
       ownedModules: state.ownedModules,
-      automation: state.automation,
+      automation: { ...state.automation, on: false },
       trees: { research: [], sparks: (state.trees && state.trees.sparks) || [], cores: (state.trees && state.trees.cores) || [], challenges: (state.trees && state.trees.challenges) || [] },
       challengeTokens: state.challengeTokens || 0,
       mastery: state.mastery || { modules: {}, materials: {} },
@@ -916,7 +948,7 @@
       coins: 55,
       parts: 6,
       materials: { heavy: 3, light: 3, copper: state.highestStage >= 2 ? 2 : 0 },
-      placedModules: fresh.placedModules,
+      placedModules: Object.fromEntries(Object.entries(fresh.placedModules).filter(([, placed]) => (state.ownedModules[placed.type] || 0) > 0)),
       contractSeed: state.contractSeed + 999
     });
     state.balls = maxBalls(state);
@@ -928,7 +960,7 @@
   function selectGalaxy(state, galaxyId) {
     if (!GALAXIES[galaxyId]) return { ok: false, reason: "Nieznana galaktyka." };
     if (galaxyId !== "none" && state.prestiges < 1) return { ok: false, reason: "Galaktyki odblokowują się po pierwszym prestiżu." };
-    if (state.stage !== 1 || state.signals !== 0 || state.activeContract) {
+    if (state.stage !== 1 || state.signals !== 0 || state.activeContract || (state.runDrops || 0) > 0) {
       return { ok: false, reason: "Galaktykę wybierasz na początku biegu, przed kontraktami." };
     }
     state.galaxy = galaxyId;
@@ -996,6 +1028,8 @@
       spawnChild: false,
       heatAtDrop: state.heat,
       automated: !!options.automated,
+      contractId: state.activeContract ? state.activeContract.id : null,
+      countsForContract: options.countsForContract !== false,
       settled: false,
       slotIndex: null
     };
@@ -1383,9 +1417,10 @@
     return { coinsPerSec: coins * mult, partsPerMin: parts * mult };
   }
   function buyGenerator(state, id) {
+    if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const def = GENERATORS[id];
     if (!def) return { ok: false, reason: "Nieznany generator." };
-    if (state.highestStage < def.unlockStage) return { ok: false, reason: `Generator odblokowuje się na etapie ${def.unlockStage}.` };
+    if (state.stage < def.unlockStage) return { ok: false, reason: `Generator odblokowuje się na etapie ${def.unlockStage}.` };
     const cost = generatorCost(state, id);
     if (state.coins < cost) return { ok: false, reason: "Brakuje monet." };
     state.coins -= cost;
@@ -1393,6 +1428,7 @@
     return { ok: true, cost, owned: state.generators[id] };
   }
   function buyTreeNode(state, treeId, nodeId) {
+    if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const tree = TREES[treeId];
     if (!tree) return { ok: false, reason: "Nieznane drzewo." };
     const node = tree.nodes.find((n) => n.id === nodeId);
