@@ -2585,3 +2585,24 @@ test("Boss: flaga archiwizuje serię bez duplikacji, zły zapis bez NaN", () => 
   assert.equal(m.layers.bossRegulator.active, null);
   assert.ok(m.layers.bossRegulator.targetRelief <= 4);
 });
+test("Debug3: prototype-ID odrzucane przez API katalogów, eksport/import z checksumą", () => {
+  for (const id of ["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf"]) {
+    const s = C.defaultState(0); s.sparks = 99999; s.parts = 999;
+    for (const r of [C.chooseMutation(s, id), C.buyModule(s, id), C.selectGalaxy(s, id),
+      C.chooseFieldLaw(s, id, "center"), C.toggleTopologyEdge(s, id), C.chooseLivingStance(s, id),
+      C.applyTimeChange(s, id), C.applyCollapse(s, id), C.applyOrbit(s, id), C.applyEcho(s, id),
+      C.applyUniverse(s, id), C.applyBossRegulator(s, id), C.setLayerEnabled(s, id, false),
+      C.buyGenerator(s, id), C.craftMaterial(s, id), C.setDutyMode(s, id)])
+      assert.equal(r.ok, false, id + " nie przechodzi");
+    assert.equal(s.parts, 999);
+  }
+  const s = C.defaultState(0); s.parts = 7;
+  const exp = C.exportSave(s, 1000);
+  assert.equal(C.importSave(exp, 2000).state.parts, 7);
+  assert.equal(C.importSave(exp.replace("7", "9"), 2000).ok, false, "checksuma łapie podmianę");
+  assert.equal(C.importSave("x".repeat(2000001), 2000).ok, false, "oversize odrzucony");
+  const imp = C.importSave(JSON.stringify({ activeMutation: "toString", doctrine: "constructor",
+    galaxy: "__proto__", ownedModules: { toString: 9 } }), 0);
+  assert.equal(imp.state.activeMutation, null); assert.equal(imp.state.doctrine, null);
+  assert.equal(imp.state.galaxy, "none"); assert.deepEqual(imp.state.ownedModules, {});
+});

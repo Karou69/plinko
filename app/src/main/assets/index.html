@@ -260,6 +260,31 @@ button[data-cooldown] { opacity: .6; }
 .panel-section > summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; overflow-wrap: anywhere; }
 .panel-section .card { max-width: 100%; overflow-wrap: anywhere; }
 .panel button { max-width: 100%; overflow-wrap: anywhere; }
+
+/* SS debug3: zwiniety banner nie tnie linii w polowie. */
+.contract-banner.ui-banner-collapsed .banner-inner p {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contract-banner.ui-banner-collapsed .progress,
+.contract-banner.ui-banner-collapsed .next-unlock,
+.contract-banner.ui-banner-collapsed .goal-progress,
+.contract-banner.ui-banner-collapsed .goal-btn { display: none; }
+@media (max-height: 700px) {
+  .contract-banner { height: 4.4rem; flex-basis: 4.4rem; }
+  .contract-banner .banner-inner { max-height: 4.4rem; }
+}
+/* SS debug3: 360x640 plansza byla 133px szeroka; chrome kompaktowo na niskich. */
+@media (max-height: 700px) {
+  #app { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: calc(4px + env(safe-area-inset-bottom)); gap: 4px; }
+  .resources > div { padding: 2px; }
+  .resources strong { font-size: 14px; }
+  .heat-head { font-size: 11px; }
+  .heat-track { margin-top: 2px; }
+  .contract-banner { height: 4.1rem; flex-basis: 4.1rem; }
+  .contract-banner .banner-inner { max-height: 4.1rem; }
+  .material-btn { min-height: 44px; }
+  .secondary-btn, .drop-btn { min-height: 48px; }
+  .tabs button { min-height: 48px; }
+}
 </style>
   </head>
 <body>
@@ -802,9 +827,9 @@ button[data-cooldown] { opacity: .6; }
   const WEATHER_KIND_IDS = Object.freeze(Object.keys(WEATHER_KINDS));
   const WEATHER_STANCES = Object.freeze({
     none:{id:"none",name:"Bez postawy",glyph:"○",cost:{parts:0},effect:"pogoda działa bez osłony i bez premii"},
-    shelter:{id:"shelter",name:"Schronienie",glyph:"⌂",cost:{parts:4},effect:"-2% ciepła / kulkę i +1 część co 10 kulek bezpiecznej pracy"},
-    ride:{id:"ride",name:"Jazda na pogodzie",glyph:"»",cost:{parts:0},effect:"+4% ciepła / kulkę; w burzy/fali +1 część co 18 kulek"},
-    anchor:{id:"anchor",name:"Kotwica",glyph:"⚓",cost:{parts:3},effect:"-1% ciepła / kulkę i +1 Odłamek Prawa co 10 kulek"}
+    shelter:{id:"shelter",name:"Schronienie",glyph:"⌂",cost:{parts:3},effect:"-2% ciepła / kulkę i +1 część co 10 kulek bezpiecznej pracy"},
+    ride:{id:"ride",name:"Jazda na pogodzie",glyph:"»",cost:{parts:0},effect:"+5% ciepła / kulkę; w burzy/fali +1 część co 24 kulki, przegrzanie od 90%"},
+    anchor:{id:"anchor",name:"Kotwica",glyph:"⚓",cost:{parts:2},effect:"-1% ciepła / kulkę i +1 Odłamek Prawa co 10 kulek"}
   });
   const WEATHER_STANCE_IDS = Object.freeze(Object.keys(WEATHER_STANCES));
   // P14 orbity/echa/wszechswiaty: prawa zmieniaja fizyke, ryzyko albo
@@ -1032,7 +1057,7 @@ button[data-cooldown] { opacity: .6; }
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && id !== "market" && id !== "weather" && id !== "orbits" && id !== "echoes" && id !== "universes" && id !== "bossRegulator" && isObj(value)) {
+        if (id !== "__proto__" && id !== "constructor" && id !== "prototype" && id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && id !== "market" && id !== "weather" && id !== "orbits" && id !== "echoes" && id !== "universes" && id !== "bossRegulator" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -1040,15 +1065,15 @@ button[data-cooldown] { opacity: .6; }
     const f = isObj(raw && raw.fields) ? raw.fields : {};
     out.fields = { ...base.fields, ...f };
     out.fields.enabled = f.enabled !== false;
-    out.fields.law = FIELD_LAWS[f.law] ? f.law : null;
-    out.fields.zone = FIELD_ZONES[f.zone] ? f.zone : "center";
+    out.fields.law = (own(FIELD_LAWS,f.law)?FIELD_LAWS[f.law]:undefined) ? f.law : null;
+    out.fields.zone = (own(FIELD_ZONES,f.zone)?FIELD_ZONES[f.zone]:undefined) ? f.zone : "center";
     out.fields.direction = f.direction === -1 ? -1 : 1;
     out.fields.shards = clamp(int(f.shards, 0), 0, 999);
     out.fields.crossings = clamp(int(f.crossings, 0), 0, 1000000000);
     out.fields.interventions = clamp(int(f.interventions, 0), 0, 1000000000);
     out.fields.archived = isObj(f.archived) ? {
-      law: FIELD_LAWS[f.archived.law] ? f.archived.law : null,
-      zone: FIELD_ZONES[f.archived.zone] ? f.archived.zone : "center",
+      law: (own(FIELD_LAWS,f.archived.law)?FIELD_LAWS[f.archived.law]:undefined) ? f.archived.law : null,
+      zone: (own(FIELD_ZONES,f.archived.zone)?FIELD_ZONES[f.archived.zone]:undefined) ? f.archived.zone : "center",
       direction: f.archived.direction === -1 ? -1 : 1
     } : null;
     const c = isObj(raw && raw.chain) ? raw.chain : {};
@@ -1056,7 +1081,7 @@ button[data-cooldown] { opacity: .6; }
     out.chain.enabled = c.enabled !== false;
     out.chain.value = clamp(int(c.value, 0), 0, 12);
     out.chain.peak = clamp(Math.max(out.chain.value, int(c.peak, 0)), 0, 12);
-    out.chain.condition = CHAIN_CONDITIONS[c.condition] ? c.condition : "opposite";
+    out.chain.condition = (own(CHAIN_CONDITIONS,c.condition)?CHAIN_CONDITIONS[c.condition]:undefined) ? c.condition : "opposite";
     out.chain.series = clamp(int(c.series, 0), 0, 1000000000);
     out.chain.seriesBalls = clamp(int(c.seriesBalls, 0), 0, 6);
     out.chain.lastSlot = Number.isFinite(Number(c.lastSlot)) && c.lastSlot !== null
@@ -1076,7 +1101,7 @@ button[data-cooldown] { opacity: .6; }
     out.recursion.slotChosen = !!r.slotChosen;
     out.recursion.depth = clamp(int(r.depth, 0), 0, 999);
     out.recursion.archivedDepth = clamp(int(r.archivedDepth, 0), 0, 9);
-    out.recursion.policy = RECURSION_POLICIES[r.policy] ? r.policy : "ask";
+    out.recursion.policy = (own(RECURSION_POLICIES,r.policy)?RECURSION_POLICIES[r.policy]:undefined) ? r.policy : "ask";
     out.recursion.pending = out.recursion.enabled ? sanitizeRecursionPending(r.pending) : null;
     out.recursion.seal = clamp(int(r.seal, 0), 0, 9);
     out.recursion.echo = clamp(int(r.echo, 0), 0, 3);
@@ -1090,14 +1115,14 @@ button[data-cooldown] { opacity: .6; }
     out.recursion.archived = isObj(r.archived) ? {
       deepSlot: clamp(int(r.archived.deepSlot, out.recursion.deepSlot), 0, 6),
       slotChosen: !!r.archived.slotChosen,
-      policy: RECURSION_POLICIES[r.archived.policy] ? r.archived.policy : "ask",
+      policy: (own(RECURSION_POLICIES,r.archived.policy)?RECURSION_POLICIES[r.archived.policy]:undefined) ? r.archived.policy : "ask",
       seal: clamp(int(r.archived.seal, 0), 0, 9),
       echo: clamp(int(r.archived.echo, 0), 0, 3)
     } : null;
     const t = isObj(raw && raw.topology) ? raw.topology : {};
-    const cleanEdges = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter((id) => TOPOLOGY_EDGE_BY_ID[id]))].slice(0, 5);
+    const cleanEdges = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter((id) => (own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined)))].slice(0, 5);
     const cleanBlueprint = (bp) => isObj(bp) ? { edges: cleanEdges(bp.edges),
-      membrane: TOPOLOGY_EDGE_BY_ID[bp.membrane] && cleanEdges(bp.edges).includes(bp.membrane) ? bp.membrane : null,
+      membrane: (own(TOPOLOGY_EDGE_BY_ID,bp.membrane)?TOPOLOGY_EDGE_BY_ID[bp.membrane]:undefined) && cleanEdges(bp.edges).includes(bp.membrane) ? bp.membrane : null,
       membraneDir: bp.membraneDir === -1 ? -1 : 1 } : null;
     out.topology = { ...base.topology, ...t };
     out.topology.enabled = t.enabled !== false;
@@ -1105,21 +1130,21 @@ button[data-cooldown] { opacity: .6; }
     out.topology.binder = clamp(int(t.binder, 0), 0, 999);
     out.topology.archivedBinder = clamp(int(t.archivedBinder, 0), 0, 9);
     out.topology.edges = cleanEdges(t.edges);
-    out.topology.membrane = TOPOLOGY_EDGE_BY_ID[t.membrane] && out.topology.edges.includes(t.membrane) ? t.membrane : null;
+    out.topology.membrane = (own(TOPOLOGY_EDGE_BY_ID,t.membrane)?TOPOLOGY_EDGE_BY_ID[t.membrane]:undefined) && out.topology.edges.includes(t.membrane) ? t.membrane : null;
     out.topology.membraneDir = t.membraneDir === -1 ? -1 : 1;
     out.topology.loads = {};
     if (isObj(t.loads)) for (const id of out.topology.edges) out.topology.loads[id] = clamp(num(t.loads[id], 0), 0, 20);
     out.topology.blueprints = [0,1,2].map((i) => cleanBlueprint(Array.isArray(t.blueprints) ? t.blueprints[i] : null));
-    out.topology.route = isObj(t.route) && TOPOLOGY_ROUTES[t.route.id] ? {
-      id: t.route.id, progress: clamp(int(t.route.progress, 0), 0, TOPOLOGY_ROUTES[t.route.id].target),
-      ballsLeft: clamp(int(t.route.ballsLeft, TOPOLOGY_ROUTES[t.route.id].balls), 0, TOPOLOGY_ROUTES[t.route.id].balls)
+    out.topology.route = isObj(t.route) && (own(TOPOLOGY_ROUTES,t.route.id)?TOPOLOGY_ROUTES[t.route.id]:undefined) ? {
+      id: t.route.id, progress: clamp(int(t.route.progress, 0), 0, (own(TOPOLOGY_ROUTES,t.route.id)?TOPOLOGY_ROUTES[t.route.id]:undefined).target),
+      ballsLeft: clamp(int(t.route.ballsLeft, (own(TOPOLOGY_ROUTES,t.route.id)?TOPOLOGY_ROUTES[t.route.id]:undefined).balls), 0, (own(TOPOLOGY_ROUTES,t.route.id)?TOPOLOGY_ROUTES[t.route.id]:undefined).balls)
     } : null;
     if (out.topology.route && out.topology.route.ballsLeft <= 0) out.topology.route = null;
     out.topology.archived = isObj(t.archived) ? { edges: cleanEdges(t.archived.edges),
-      membrane: TOPOLOGY_EDGE_BY_ID[t.archived.membrane] && cleanEdges(t.archived.edges).includes(t.archived.membrane) ? t.archived.membrane : null,
+      membrane: (own(TOPOLOGY_EDGE_BY_ID,t.archived.membrane)?TOPOLOGY_EDGE_BY_ID[t.archived.membrane]:undefined) && cleanEdges(t.archived.edges).includes(t.archived.membrane) ? t.archived.membrane : null,
       membraneDir: t.archived.membraneDir === -1 ? -1 : 1,
       blueprints: [0,1,2].map((i) => cleanBlueprint(Array.isArray(t.archived.blueprints) ? t.archived.blueprints[i] : null)),
-      route: isObj(t.archived.route) && TOPOLOGY_ROUTES[t.archived.route.id] ? {
+      route: isObj(t.archived.route) && (own(TOPOLOGY_ROUTES,t.archived.route.id)?TOPOLOGY_ROUTES[t.archived.route.id]:undefined) ? {
         id: t.archived.route.id, progress: clamp(int(t.archived.route.progress, 0), 0, 9),
         ballsLeft: clamp(int(t.archived.route.ballsLeft, 0), 0, 9) } : null } : null;
     for (const k of ["traversals","overloads","routesDone","routesFailed","decisions","edgeFloorStreak"])
@@ -1131,8 +1156,8 @@ button[data-cooldown] { opacity: .6; }
     out.scale.unlockedEver = !!sc.unlockedEver;
     out.scale.cycles = clamp(int(sc.cycles,0),0,1000000000);
     out.scale.archivedCycles = clamp(int(sc.archivedCycles,0),0,4);
-    out.scale.policy = SCALE_POLICIES[sc.policy] ? sc.policy : "guardian";
-    out.scale.threshold = SCALE_THRESHOLDS.includes(int(sc.threshold,16)) ? int(sc.threshold,16) : SCALE_POLICIES[out.scale.policy].threshold;
+    out.scale.policy = (own(SCALE_POLICIES,sc.policy)?SCALE_POLICIES[sc.policy]:undefined) ? sc.policy : "guardian";
+    out.scale.threshold = SCALE_THRESHOLDS.includes(int(sc.threshold,16)) ? int(sc.threshold,16) : (own(SCALE_POLICIES,out.scale.policy)?SCALE_POLICIES[out.scale.policy]:undefined).threshold;
     out.scale.packSize = SCALE_PACKS.includes(int(sc.packSize,10)) ? int(sc.packSize,10) : 10;
     out.scale.queueRemaining = clamp(int(sc.queueRemaining,0),0,1000);
     out.scale.queueTotal = clamp(Math.max(out.scale.queueRemaining,int(sc.queueTotal,0)),0,1000);
@@ -1148,11 +1173,11 @@ button[data-cooldown] { opacity: .6; }
       meanSparks:clamp(num(sc.lastReport.meanSparks,0),0,1000),
       medianSparks:clamp(num(sc.lastReport.medianSparks,0),0,1000),
       gateStops:clamp(int(sc.lastReport.gateStops,0),0,1000000),
-      policy:SCALE_POLICIES[sc.lastReport.policy]?sc.lastReport.policy:out.scale.policy,
+      policy:(own(SCALE_POLICIES,sc.lastReport.policy)?SCALE_POLICIES[sc.lastReport.policy]:undefined)?sc.lastReport.policy:out.scale.policy,
       threshold:clamp(int(sc.lastReport.threshold,out.scale.threshold),0,100)
     } : null;
     out.scale.archived = isObj(sc.archived) ? {
-      policy:SCALE_POLICIES[sc.archived.policy]?sc.archived.policy:"guardian",
+      policy:(own(SCALE_POLICIES,sc.archived.policy)?SCALE_POLICIES[sc.archived.policy]:undefined)?sc.archived.policy:"guardian",
       threshold:SCALE_THRESHOLDS.includes(int(sc.archived.threshold,16))?int(sc.archived.threshold,16):16,
       packSize:SCALE_PACKS.includes(int(sc.archived.packSize,10))?int(sc.archived.packSize,10):10,
       queueRemaining:clamp(int(sc.archived.queueRemaining,0),0,1000),
@@ -1164,7 +1189,7 @@ button[data-cooldown] { opacity: .6; }
     const cleanDream=d=>isObj(d)&&SOCKETS.some(x=>x.id===d.from)&&SOCKETS.some(x=>x.id===d.to)&&d.from!==d.to?{
       from:d.from,to:d.to,moduleType:own(MODULES,d.moduleType)?d.moduleType:null,allowed:!!d.allowed,
       reason:typeof d.reason==="string"?d.reason.slice(0,180):"Zapowiedziane przestawienie po śnie."}:null;
-    const cleanRequest=r=>isObj(r)&&LIVING_STANCES[r.stance]?{stance:r.stance,
+    const cleanRequest=r=>isObj(r)&&(own(LIVING_STANCES,r.stance)?LIVING_STANCES[r.stance]:undefined)?{stance:r.stance,
       target:clamp(int(r.target,3),1,9),progress:clamp(int(r.progress,0),0,9),
       ballsLeft:clamp(int(r.ballsLeft,7),0,20)}:null;
     out.liveTable={...base.liveTable,...lv};
@@ -1175,7 +1200,7 @@ button[data-cooldown] { opacity: .6; }
     out.liveTable.imprintCount=clamp(int(lv.imprintCount,0),0,99);
     out.liveTable.lastSlot=Number.isFinite(Number(lv.lastSlot))&&lv.lastSlot!==null?clamp(int(lv.lastSlot,0),0,6):null;
     out.liveTable.lastMaterial=own(MATERIALS,lv.lastMaterial)?lv.lastMaterial:null;
-    out.liveTable.stance=LIVING_STANCES[lv.stance]?lv.stance:"feed";
+    out.liveTable.stance=(own(LIVING_STANCES,lv.stance)?LIVING_STANCES[lv.stance]:undefined)?lv.stance:"feed";
     out.liveTable.request=out.liveTable.enabled?cleanRequest(lv.request):null;
     if(out.liveTable.request&&out.liveTable.request.ballsLeft<=0)out.liveTable.request=null;
     out.liveTable.restBalls=clamp(int(lv.restBalls,0),0,30);
@@ -1185,15 +1210,15 @@ button[data-cooldown] { opacity: .6; }
     for(const k of ["manualBalls","decisions","interventions","requestsDone","requestsFailed","recoveries","sleepReports","dreamShifts"])
       out.liveTable[k]=clamp(int(lv[k],0),0,1000000000);
     out.liveTable.awaitingRecovery=!!lv.awaitingRecovery;
-    out.liveTable.lastMood=LIVING_MOODS[lv.lastMood]?lv.lastMood:"calm";
+    out.liveTable.lastMood=(own(LIVING_MOODS,lv.lastMood)?LIVING_MOODS[lv.lastMood]:undefined)?lv.lastMood:"calm";
     out.liveTable.lastCauses=Array.isArray(lv.lastCauses)?lv.lastCauses.slice(0,3).map(x=>String(x).slice(0,80)):[];
-    out.liveTable.archived=isObj(lv.archived)?{stance:LIVING_STANCES[lv.archived.stance]?lv.archived.stance:"feed",
+    out.liveTable.archived=isObj(lv.archived)?{stance:(own(LIVING_STANCES,lv.archived.stance)?LIVING_STANCES[lv.archived.stance]:undefined)?lv.archived.stance:"feed",
       satiety:clamp(num(lv.archived.satiety,50),0,100),burn:clamp(num(lv.archived.burn,0),0,100),
       imprintSlot:Number.isFinite(Number(lv.archived.imprintSlot))&&lv.archived.imprintSlot!==null?clamp(int(lv.archived.imprintSlot,0),0,6):null,
       imprintCount:clamp(int(lv.archived.imprintCount,0),0,99),request:cleanRequest(lv.archived.request),
       dreamPlan:cleanDream(lv.archived.dreamPlan)}:null;
     out.liveTable.lastOutcome=typeof lv.lastOutcome==="string"?lv.lastOutcome.slice(0,240):base.liveTable.lastOutcome;
-    out.liveTable.mode=LIVING_STANCES[lv.mode]?lv.mode:out.liveTable.stance;
+    out.liveTable.mode=(own(LIVING_STANCES,lv.mode)?LIVING_STANCES[lv.mode]:undefined)?lv.mode:out.liveTable.stance;
     out.liveTable.pendingChange=isObj(lv.pendingChange)?JSON.parse(JSON.stringify(lv.pendingChange)):null;
     out.liveTable.announcedAt=clamp(int(lv.announcedAt,0),0,1000000000);
     out.liveTable.failures=clamp(int(lv.failures,out.liveTable.requestsFailed),0,1000000000);
@@ -1201,13 +1226,13 @@ button[data-cooldown] { opacity: .6; }
     const cleanTraits=src=>{const o={};if(isObj(src))for(const id of EVOLUTION_TRAIT_IDS){
       const t=isObj(src[id])?src[id]:null;if(t&&int(t.level,0)>0)o[id]={level:clamp(int(t.level,0),0,3),
         parent:typeof t.parent==="string"?t.parent.slice(0,120):"dzika linia stołu",
-        cause:typeof t.cause==="string"?t.cause.slice(0,160):EVOLUTION_TRAITS[id].cause,
+        cause:typeof t.cause==="string"?t.cause.slice(0,160):(own(EVOLUTION_TRAITS,id)?EVOLUTION_TRAITS[id]:undefined).cause,
         chance:clamp(num(t.chance,0),0,100),generation:clamp(int(t.generation,0),0,1000000000)};}return o;};
     const cleanCounts=(src,max)=>{const o={};if(isObj(src))for(const id of EVOLUTION_TRAIT_IDS)
       if(int(src[id],0)>0)o[id]=clamp(int(src[id],0),0,max);return o;};
-    const cleanPending=p=>isObj(p)&&EVOLUTION_TRAITS[p.trait]?{trait:p.trait,
+    const cleanPending=p=>isObj(p)&&(own(EVOLUTION_TRAITS,p.trait)?EVOLUTION_TRAITS[p.trait]:undefined)?{trait:p.trait,
       parent:typeof p.parent==="string"?p.parent.slice(0,120):"dzika linia stołu",
-      cause:typeof p.cause==="string"?p.cause.slice(0,200):EVOLUTION_TRAITS[p.trait].cause,
+      cause:typeof p.cause==="string"?p.cause.slice(0,200):(own(EVOLUTION_TRAITS,p.trait)?EVOLUTION_TRAITS[p.trait]:undefined).cause,
       chance:clamp(num(p.chance,60),5,100),evidence:clamp(int(p.evidence,3),0,99),
       generation:clamp(int(p.generation,1),0,1000000000),announcedAt:clamp(int(p.announcedAt,0),0,1000000000)}:null;
     out.evolution={...base.evolution,...ev};
@@ -1215,7 +1240,7 @@ button[data-cooldown] { opacity: .6; }
     out.evolution.generation=clamp(int(ev.generation,0),0,1000000000);
     out.evolution.traits=cleanTraits(ev.traits);
     out.evolution.parents=Array.isArray(ev.parents)?ev.parents.slice(-12).filter(isObj).map(p=>({
-      generation:clamp(int(p.generation,0),0,1000000000),trait:EVOLUTION_TRAITS[p.trait]?p.trait:null,
+      generation:clamp(int(p.generation,0),0,1000000000),trait:(own(EVOLUTION_TRAITS,p.trait)?EVOLUTION_TRAITS[p.trait]:undefined)?p.trait:null,
       action:typeof p.action==="string"?p.action.slice(0,24):"breed",
       parent:typeof p.parent==="string"?p.parent.slice(0,120):"",cause:typeof p.cause==="string"?p.cause.slice(0,200):"",
       chance:clamp(num(p.chance,0),0,100),result:typeof p.result==="string"?p.result.slice(0,120):""})):[];
@@ -1234,19 +1259,19 @@ button[data-cooldown] { opacity: .6; }
       suppressed:cleanCounts(ev.archived.suppressed,1000000000)}:null;
     out.evolution.lastOutcome=typeof ev.lastOutcome==="string"?ev.lastOutcome.slice(0,260):base.evolution.lastOutcome;
     const cc=isObj(raw&&raw.contractClauses)?raw.contractClauses:{};
-    const cleanClauseEntry=e=>isObj(e)&&CONTRACT_CLAUSES[e.id]?{id:e.id,
+    const cleanClauseEntry=e=>isObj(e)&&(own(CONTRACT_CLAUSES,e.id)?CONTRACT_CLAUSES[e.id]:undefined)?{id:e.id,
       progress:clamp(int(e.progress,0),0,99),broken:!!e.broken,repaired:!!e.repaired,
       ballsSeen:clamp(int(e.ballsSeen,0),0,99),
       slots:Array.isArray(e.slots)?[...new Set(e.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
       modules:Array.isArray(e.modules)?[...new Set(e.modules.filter(x=>own(MODULES,x)))].slice(0,12):[]}:null;
     const cleanClauseList=(list,max)=>{const seen=new Set(),types=new Set(),o=[];
       if(Array.isArray(list))for(const e of list){const c=cleanClauseEntry(e);
-        if(c&&!seen.has(c.id)&&!types.has(CONTRACT_CLAUSES[c.id].type)){seen.add(c.id);types.add(CONTRACT_CLAUSES[c.id].type);o.push(c);if(o.length>=max)break;}}return o;};
+        if(c&&!seen.has(c.id)&&!types.has((own(CONTRACT_CLAUSES,c.id)?CONTRACT_CLAUSES[c.id]:undefined).type)){seen.add(c.id);types.add((own(CONTRACT_CLAUSES,c.id)?CONTRACT_CLAUSES[c.id]:undefined).type);o.push(c);if(o.length>=max)break;}}return o;};
     out.contractClauses={...base.contractClauses,...cc};
     out.contractClauses.enabled=cc.enabled!==false;
     out.contractClauses.unlockedEver=!!cc.unlockedEver;
     out.contractClauses.active=out.contractClauses.enabled?cleanClauseList(cc.active,3):[];
-    out.contractClauses.offered=Array.isArray(cc.offered)?[...new Set(cc.offered.filter(id=>CONTRACT_CLAUSES[id]))].slice(0,3):[];
+    out.contractClauses.offered=Array.isArray(cc.offered)?[...new Set(cc.offered.filter(id=>(own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined)))].slice(0,3):[];
     for(const k of ["decisions","interventions","failures","recoveries","accepted","refused","fulfilled","brokenTotal","offerSeed"])
       out.contractClauses[k]=clamp(int(cc[k],0),0,1000000000);
     out.contractClauses.precedent=clamp(int(cc.precedent,0),0,99);
@@ -1254,21 +1279,21 @@ button[data-cooldown] { opacity: .6; }
     out.contractClauses.refusedForContract=typeof cc.refusedForContract==="string"?cc.refusedForContract.slice(0,80):null;
     out.contractClauses.boundContractId=typeof cc.boundContractId==="string"?cc.boundContractId.slice(0,80):null;
     out.contractClauses.archived=isObj(cc.archived)?{active:cleanClauseList(cc.archived.active,3),
-      offered:Array.isArray(cc.archived.offered)?cc.archived.offered.filter(id=>CONTRACT_CLAUSES[id]).slice(0,3):[],
+      offered:Array.isArray(cc.archived.offered)?cc.archived.offered.filter(id=>(own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined)).slice(0,3):[],
       archivedPrecedent:clamp(int(cc.archived.archivedPrecedent,0),0,4)}:null;
     out.contractClauses.lastOutcome=typeof cc.lastOutcome==="string"?cc.lastOutcome.slice(0,300):base.contractClauses.lastOutcome;
     const fa=isObj(raw&&raw.factions)?raw.factions:{};
     const cleanStanding=src=>{const o={weavers:0,guardians:0,negotiators:0,archivists:0};
       if(isObj(src))for(const id of Object.keys(o))o[id]=clamp(int(src[id],0),-10,30);return o;};
     const cleanReactor=r=>isObj(r)&&REACTOR_SIZES.includes(int(r.size,0))?{
-      size:int(r.size,10),risk:REACTOR_RISKS[r.risk]?r.risk:"balanced",
+      size:int(r.size,10),risk:(own(REACTOR_RISKS,r.risk)?REACTOR_RISKS[r.risk]:undefined)?r.risk:"balanced",
       remaining:clamp(int(r.remaining,0),0,1000),total:clamp(int(r.total,r.size),0,1000),
       progress:clamp(int(r.progress,0),0,20),need:clamp(int(r.need,7),7,14),
       chunk:clamp(int(r.chunk,10),1,100),perf:clamp(num(r.perf,0),0,20),perfBalls:clamp(int(r.perfBalls,0),0,20),
       sparks:clamp(int(r.sparks,0),0,1000000000),chunksDone:clamp(int(r.chunksDone,0),0,20)}:null;
     out.factions={...base.factions,...fa};
     out.factions.enabled=fa.enabled!==false;out.factions.unlockedEver=!!fa.unlockedEver;
-    out.factions.faction=FACTIONS[fa.faction]?fa.faction:"neutral";
+    out.factions.faction=(own(FACTIONS,fa.faction)?FACTIONS[fa.faction]:undefined)?fa.faction:"neutral";
     out.factions.standing=cleanStanding(fa.standing);
     out.factions.reactor=out.factions.enabled?cleanReactor(fa.reactor):null;
     if(out.factions.reactor&&out.factions.reactor.remaining<=0)out.factions.reactor=null;
@@ -1276,14 +1301,14 @@ button[data-cooldown] { opacity: .6; }
       out.factions[k]=clamp(int(fa[k],0),0,1000000000);
     out.factions.commitmentBalls=clamp(int(fa.commitmentBalls,0),0,99);
     out.factions.awaitingRecovery=!!fa.awaitingRecovery;out.factions.gateBypass=!!fa.gateBypass;
-    out.factions.archived=isObj(fa.archived)?{faction:FACTIONS[fa.archived.faction]?fa.archived.faction:"neutral",
+    out.factions.archived=isObj(fa.archived)?{faction:(own(FACTIONS,fa.archived.faction)?FACTIONS[fa.archived.faction]:undefined)?fa.archived.faction:"neutral",
       standing:cleanStanding(fa.archived.standing),reactor:cleanReactor(fa.archived.reactor),
       commitmentBalls:clamp(int(fa.archived.commitmentBalls,0),0,99),
       archivedStanding:clamp(int(fa.archived.archivedStanding,0),0,4)}:null;
     out.factions.lastOutcome=typeof fa.lastOutcome==="string"?fa.lastOutcome.slice(0,300):base.factions.lastOutcome;
     out.factions.lastConversionManualBalls=clamp(int(fa.lastConversionManualBalls,-999),-999,1000000000);
     const fc=isObj(raw&&raw.factory)?raw.factory:{};
-    const cleanLine=l=>{const prof=FACTORY_PROFILES[isObj(l)?l.profile:"balanced"]||FACTORY_PROFILES.balanced;
+    const cleanLine=l=>{const prof=(own(FACTORY_PROFILES,isObj(l)?l.profile:"balanced")?FACTORY_PROFILES[isObj(l)?l.profile:"balanced"]:undefined)||FACTORY_PROFILES.balanced;
       return{id:"main",profile:prof.id,tempo:prof.tempo,material:prof.material,qc:prof.qc};};
     const cleanBatch=b=>isObj(b)&&FACTORY_BATCH_SIZES.includes(int(b.size,0))?{
       size:int(b.size,10),profile:own(FACTORY_PROFILES,b.profile)?b.profile:"balanced",
@@ -1325,10 +1350,10 @@ button[data-cooldown] { opacity: .6; }
     out.factory.lastOutcome=typeof fc.lastOutcome==="string"?fc.lastOutcome.slice(0,320):base.factory.lastOutcome;
     const dr=isObj(raw&&raw.dreams)?raw.dreams:{};
     const cleanProposal=pr=>isObj(pr)&&own(DREAM_KINDS,pr.kind)?{kind:pr.kind,
-      need:clamp(int(pr.need,DREAM_KINDS[pr.kind].need),3,14),
-      target:clamp(int(pr.target,DREAM_KINDS[pr.kind].target),1,7),
+      need:clamp(int(pr.need,(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined).need),3,14),
+      target:clamp(int(pr.target,(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined).target),1,7),
       forecast:clamp(num(pr.forecast,50),0,100),
-      cause:typeof pr.cause==="string"?pr.cause.slice(0,200):DREAM_KINDS[pr.kind].desc}:null;
+      cause:typeof pr.cause==="string"?pr.cause.slice(0,200):(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined).desc}:null;
     const cleanTest=t=>{const pr=cleanProposal(t);return pr?{...pr,
       phase:t.phase==="decision"?"decision":"testing",
       progress:clamp(int(t.progress,0),0,20),hits:clamp(int(t.hits,0),0,20),
@@ -1584,7 +1609,7 @@ button[data-cooldown] { opacity: .6; }
   function fieldConfig(state) {
     const layers = ensureLayers(state);
     if (!layers.fields.enabled || !layers.fields.law) return null;
-    return { law: FIELD_LAWS[layers.fields.law], zone: FIELD_ZONES[layers.fields.zone],
+    return { law: (own(FIELD_LAWS,layers.fields.law)?FIELD_LAWS[layers.fields.law]:undefined), zone: (own(FIELD_ZONES,layers.fields.zone)?FIELD_ZONES[layers.fields.zone]:undefined),
       direction: layers.fields.direction === -1 ? -1 : 1, shards: layers.fields.shards };
   }
   function nextChainCondition(state) {
@@ -1595,7 +1620,7 @@ button[data-cooldown] { opacity: .6; }
     const current = ids.indexOf(layers.chain.condition);
     layers.chain.condition = ids[(current + 1 + ids.length) % ids.length];
     layers.chain.seriesBalls = 0;
-    return CHAIN_CONDITIONS[layers.chain.condition];
+    return (own(CHAIN_CONDITIONS,layers.chain.condition)?CHAIN_CONDITIONS[layers.chain.condition]:undefined);
   }
   function recursionUnlocked(state) {
     const layers = ensureLayers(state);
@@ -1608,7 +1633,7 @@ button[data-cooldown] { opacity: .6; }
     return {
       enabled: r.enabled, unlocked: recursionUnlocked(state),
       deepSlot: r.deepSlot, slotChosen: r.slotChosen, depth: r.depth,
-      policy: RECURSION_POLICIES[r.policy] || RECURSION_POLICIES.ask,
+      policy: (own(RECURSION_POLICIES,r.policy)?RECURSION_POLICIES[r.policy]:undefined) || RECURSION_POLICIES.ask,
       pending: r.pending, seal: r.seal, echo: r.echo,
       entries: r.entries, cashes: r.cashes, dives: r.dives,
       deepDives: r.deepDives, returns: r.returns, failures: r.failures,
@@ -1626,21 +1651,21 @@ button[data-cooldown] { opacity: .6; }
     return { enabled:t.enabled, unlocked:topologyUnlocked(state), binder:t.binder,
       edges:[...t.edges], membrane:t.membrane, membraneDir:t.membraneDir,
       loads:{...t.loads}, blueprints:t.blueprints.map(b=>b?{...b,edges:[...b.edges]}:null),
-      route:t.route?{...t.route,def:TOPOLOGY_ROUTES[t.route.id]}:null,
+      route:t.route?{...t.route,def:(own(TOPOLOGY_ROUTES,t.route.id)?TOPOLOGY_ROUTES[t.route.id]:undefined)}:null,
       traversals:t.traversals, overloads:t.overloads, routesDone:t.routesDone,
       routesFailed:t.routesFailed, decisions:t.decisions, lastOutcome:t.lastOutcome,
       maxEdges:5, freeEdges:3 };
   }
   function topologyEdgesFromConfig(cfg) {
     if (!cfg || cfg.enabled === false) return [];
-    const ids = [...new Set((cfg.edges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))].slice(0,5);
+    const ids = [...new Set((cfg.edges||[]).filter(id=>(own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined)))].slice(0,5);
     return ids.map(id=>({ ...TOPOLOGY_EDGE_BY_ID[id],
       membrane: cfg.membrane === id, membraneDir: cfg.membraneDir === -1 ? -1 : 1,
       load: clamp(num(cfg.loads && cfg.loads[id],0),0,20) }));
   }
   function applyTopologyConfig(state, cfg, cost, label) {
     const t = ensureLayers(state).topology;
-    const edges = [...new Set((cfg.edges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))].slice(0,5);
+    const edges = [...new Set((cfg.edges||[]).filter(id=>(own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined)))].slice(0,5);
     if (t.binder < cost) return { ok:false, reason:`Brakuje Spoiwa: potrzeba ${cost}, masz ${t.binder}. Zdobywaj je trasami co najmniej 2 krawędzi i kontraktami tras.` };
     t.binder -= cost; t.edges = edges;
     t.membrane = edges.includes(cfg.membrane) ? cfg.membrane : null;
@@ -1653,7 +1678,7 @@ button[data-cooldown] { opacity: .6; }
     return { ok:true, cost, binder:t.binder, edges:[...edges], membrane:t.membrane, membraneDir:t.membraneDir, detail:label };
   }
   function setTopologyPreset(state, presetId) {
-    const t=ensureLayers(state).topology, preset=TOPOLOGY_PRESETS[presetId];
+    const t=ensureLayers(state).topology, preset=(own(TOPOLOGY_PRESETS,presetId)?TOPOLOGY_PRESETS[presetId]:undefined);
     if (!t.enabled) return {ok:false,reason:"Warstwa topologii jest wyłączona w prototypie."};
     if (!topologyUnlocked(state)) return {ok:false,reason:"Topologia odblokuje się po 3 wejściach w głęboki slot albo przy 100 Iskrach."};
     if (!preset) return {ok:false,reason:"Nieznany blueprint topologii."};
@@ -1666,7 +1691,7 @@ button[data-cooldown] { opacity: .6; }
     const t=ensureLayers(state).topology;
     if (!t.enabled) return {ok:false,reason:"Warstwa topologii jest wyłączona w prototypie."};
     if (!topologyUnlocked(state)) return {ok:false,reason:"Topologia odblokuje się po 3 wejściach w głęboki slot albo przy 100 Iskrach."};
-    if (!TOPOLOGY_EDGE_BY_ID[edgeId]) return {ok:false,reason:"Nieznana krawędź topologii."};
+    if (!(own(TOPOLOGY_EDGE_BY_ID,edgeId)?TOPOLOGY_EDGE_BY_ID[edgeId]:undefined)) return {ok:false,reason:"Nieznana krawędź topologii."};
     const has=t.edges.includes(edgeId);
     if (!has && t.edges.length>=5) return {ok:false,reason:"Maksymalnie 5 krawędzi. Zdejmij jedną, żeby projektować inną trasę."};
     const edges=has?t.edges.filter(id=>id!==edgeId):[...t.edges,edgeId];
@@ -1701,7 +1726,7 @@ button[data-cooldown] { opacity: .6; }
     return applyTopologyConfig(state,bp,1,`Zastosowano blueprint topologii ${"ABC"[i]} za 1 Spoiwo.`);
   }
   function startTopologyRoute(state, routeId) {
-    const t=ensureLayers(state).topology, def=TOPOLOGY_ROUTES[routeId];
+    const t=ensureLayers(state).topology, def=(own(TOPOLOGY_ROUTES,routeId)?TOPOLOGY_ROUTES[routeId]:undefined);
     if (!t.enabled || !topologyUnlocked(state)) return {ok:false,reason:"Topologia nie jest aktywna."};
     if (!def) return {ok:false,reason:"Nieznany kontrakt trasy."};
     if (t.route) return {ok:false,reason:"Masz już aktywny kontrakt trasy."};
@@ -1755,7 +1780,7 @@ button[data-cooldown] { opacity: .6; }
     causes.sort((a,b)=>b[1]-a[1]);
     const id=lv.burn>=65?"burned":lv.satiety<=30?"hungry":lv.sleepDebt>0&&lv.manualBalls<3?"sleepy":
       (lv.burn>=40||lv.imprintCount>=5)?"restless":(lv.satiety>=60&&lv.burn<=25)?"content":"calm";
-    return {mood:LIVING_MOODS[id],causes:causes.slice(0,2).map(x=>x[0]),
+    return {mood:(own(LIVING_MOODS,id)?LIVING_MOODS[id]:undefined),causes:causes.slice(0,2).map(x=>x[0]),
       prediction:id==="burned"?"Prośba leczenia albo ukojenie za Więź; bez kary za ignorowanie.":
         id==="hungry"?"Różnorodne sloty i materiały szybko podniosą sytość.":
         id==="restless"?"Zmień slot/trasę albo lecz; powtarzanie wzmacnia odcisk.":
@@ -1766,7 +1791,7 @@ button[data-cooldown] { opacity: .6; }
   function ensureLivingRequest(state){
     const lv=ensureLayers(state).liveTable;
     if(!lv.enabled||!livingUnlocked(state)||lv.request||lv.restBalls>0)return lv.request;
-    const def=LIVING_STANCES[lv.stance];
+    const def=(own(LIVING_STANCES,lv.stance)?LIVING_STANCES[lv.stance]:undefined);
     lv.request={stance:lv.stance,target:def.target,progress:0,ballsLeft:def.balls};lv.announcedAt=state.drops||0;syncLiveTableFields(state);
     lv.lastOutcome=`Stół prosi: ${def.request} (${def.target} sukcesy w ${def.balls} ręcznych kulkach). Ignorowanie nie karze.`;
     emitEvent(state,"table.request","table",lv.lastOutcome);
@@ -1784,8 +1809,8 @@ button[data-cooldown] { opacity: .6; }
     if(lv.enabled&&livingUnlocked(state)){lv.unlockedEver=true;ensureLivingRequest(state);}
     return {enabled:lv.enabled,unlocked:livingUnlocked(state),mode:lv.mode,pendingChange:lv.pendingChange,
       announcedAt:lv.announcedAt,failures:lv.failures,bond:lv.bond,satiety:Math.round(lv.satiety),
-      burn:Math.round(lv.burn),imprintSlot:lv.imprintSlot,imprintCount:lv.imprintCount,stance:LIVING_STANCES[lv.stance],
-      stances:Object.values(LIVING_STANCES),request:lv.request?{...lv.request,def:LIVING_STANCES[lv.request.stance]}:null,
+      burn:Math.round(lv.burn),imprintSlot:lv.imprintSlot,imprintCount:lv.imprintCount,stance:(own(LIVING_STANCES,lv.stance)?LIVING_STANCES[lv.stance]:undefined),
+      stances:Object.values(LIVING_STANCES),request:lv.request?{...lv.request,def:(own(LIVING_STANCES,lv.request.stance)?LIVING_STANCES[lv.request.stance]:undefined)}:null,
       restBalls:lv.restBalls,anchorSlot:lv.anchorSlot,anchorBalls:lv.anchorBalls,dreamPlan:lv.dreamPlan,
       mood:m.mood,causes:m.causes,prediction:m.prediction,decisions:lv.decisions,interventions:lv.interventions,
       requestsDone:lv.requestsDone,requestsFailed:lv.requestsFailed,recoveries:lv.recoveries,
@@ -1795,12 +1820,12 @@ button[data-cooldown] { opacity: .6; }
     const lv=ensureLayers(state).liveTable;
     if(!lv.enabled)return{ok:false,reason:"Warstwa żywego stołu jest wyłączona w prototypie."};
     if(!livingUnlocked(state))return{ok:false,reason:"Żywy stół obudzi się po 2 prestiżach, przy 200 Iskrach, po 2 kontraktach tras albo 10 cyklach skali."};
-    if(!LIVING_STANCES[stanceId])return{ok:false,reason:"Nieznana postawa wobec stołu."};
-    if(lv.stance===stanceId&&lv.request)return{ok:true,stance:LIVING_STANCES[stanceId],detail:lv.lastOutcome};
+    if(!(own(LIVING_STANCES,stanceId)?LIVING_STANCES[stanceId]:undefined))return{ok:false,reason:"Nieznana postawa wobec stołu."};
+    if(lv.stance===stanceId&&lv.request)return{ok:true,stance:(own(LIVING_STANCES,stanceId)?LIVING_STANCES[stanceId]:undefined),detail:lv.lastOutcome};
     lv.stance=stanceId;lv.request=null;lv.restBalls=0;lv.decisions++;lv.unlockedEver=true;
     ensureLivingRequest(state);
-    emitEvent(state,"table.stance","player",`Postawa: ${LIVING_STANCES[stanceId].name}. ${lv.lastOutcome}`);
-    return{ok:true,stance:LIVING_STANCES[stanceId],detail:lv.lastOutcome};
+    emitEvent(state,"table.stance","player",`Postawa: ${(own(LIVING_STANCES,stanceId)?LIVING_STANCES[stanceId]:undefined).name}. ${lv.lastOutcome}`);
+    return{ok:true,stance:(own(LIVING_STANCES,stanceId)?LIVING_STANCES[stanceId]:undefined),detail:lv.lastOutcome};
   }
   function computeLivingDreamPlan(state){
     const lv=ensureLayers(state).liveTable, placed=SOCKETS.filter(x=>state.placedModules&&state.placedModules[x.id]);
@@ -1893,11 +1918,11 @@ button[data-cooldown] { opacity: .6; }
           let repaired=null;for(const sock of SOCKETS){const m=state.placedModules&&state.placedModules[sock.id];
             if(m&&(!repaired||m.hp/moduleMaxHp(state,m.type)<repaired.ratio))repaired={sock,m,ratio:m.hp/moduleMaxHp(state,m.type)};}
           if(repaired&&repaired.ratio<1){const max=moduleMaxHp(state,repaired.m.type);repaired.m.hp=clamp(repaired.m.hp+max*0.5,0,max);
-            extra=`ciepło -12%, oparzenie -25%, organ ${MODULES[repaired.m.type].name} naprawiony`;}
+            extra=`ciepło -12%, oparzenie -25%, organ ${(own(MODULES,repaired.m.type)?MODULES[repaired.m.type]:undefined).name} naprawiony`;}
           else extra="ciepło -12%, oparzenie -25%";
           if(layers.chain.enabled&&fieldsUnlocked(state)&&!layers.chain.shield){layers.chain.shield=true;extra+=", tarcza łańcucha";}}
         if(layers.scale.policy==="archivist"&&layers.scale.enabled){layers.scale.cycles=clamp(layers.scale.cycles+1,0,200);extra+=(extra?", ":"")+"+1 Cykl archiwisty";}
-        lv.lastOutcome=`Prośba stołu spełniona (${LIVING_STANCES[req.stance].request}): +${reward} Więzi${extra?", "+extra:""}.`;
+        lv.lastOutcome=`Prośba stołu spełniona (${(own(LIVING_STANCES,req.stance)?LIVING_STANCES[req.stance]:undefined).request}): +${reward} Więzi${extra?", "+extra:""}.`;
         requestResult={done:true,stance:req.stance,reward,extra};lv.request=null;lv.restBalls=10;
         emitEvent(state,"table.request_done","player",lv.lastOutcome);
       }else if(req.ballsLeft<=0){
@@ -1935,7 +1960,7 @@ button[data-cooldown] { opacity: .6; }
         if(toMod)state.placedModules[plan.from]=toMod;else delete state.placedModules[plan.from];
         shifted={from:plan.from,to:plan.to,moduleType:fromMod.type,swapped:!!toMod};
         lv.dreamShifts++;lv.dreamPlan=null;
-        lv.lastOutcome=`Sen stołu: zapowiedziany moduł ${MODULES[fromMod.type].name} przeszedł z ${plan.from} do ${plan.to}${toMod?" (zamiana, nic nie zniknęło)":""}.`;
+        lv.lastOutcome=`Sen stołu: zapowiedziany moduł ${(own(MODULES,fromMod.type)?MODULES[fromMod.type]:undefined).name} przeszedł z ${plan.from} do ${plan.to}${toMod?" (zamiana, nic nie zniknęło)":""}.`;
         emitEvent(state,"table.moved_module","table",lv.lastOutcome);
       }
     }
@@ -1954,7 +1979,7 @@ button[data-cooldown] { opacity: .6; }
     const id=String(changeId||"");
     const clone=JSON.parse(JSON.stringify(state));ensureLayers(clone);
     let applied=null;
-    if(LIVING_STANCES[id])applied=chooseLivingStance(clone,id);
+    if((own(LIVING_STANCES,id)?LIVING_STANCES[id]:undefined))applied=chooseLivingStance(clone,id);
     else if(id==="soothe"||id==="wake")applied=spendBond(clone,id);
     else if(id.startsWith("anchor:"))applied=spendBond(clone,"anchor",Number(id.split(":")[1]));
     else if(id==="dream")applied=setLivingDreamAllowed(clone,true);
@@ -1975,7 +2000,7 @@ button[data-cooldown] { opacity: .6; }
   }
   function applyLiveTableChange(state,changeId){
     const id=String(changeId||"");
-    if(LIVING_STANCES[id])return chooseLivingStance(state,id);
+    if((own(LIVING_STANCES,id)?LIVING_STANCES[id]:undefined))return chooseLivingStance(state,id);
     if(id==="soothe"||id==="wake")return spendBond(state,id);
     if(id.startsWith("anchor:"))return spendBond(state,"anchor",Number(id.split(":")[1]));
     if(id==="dream")return setLivingDreamAllowed(state,true);
@@ -1991,7 +2016,7 @@ button[data-cooldown] { opacity: .6; }
     return layers.evolution.unlockedEver||(state.prestiges||0)>=3||(state.sparks||0)>=300||
       layers.liveTable.requestsDone>=3||layers.scale.cyclesDone>=25;
   }
-  function evolutionTraitLevel(ev,id){return ev.traits[id]?ev.traits[id].level:0;}
+  function evolutionTraitLevel(ev,id){return own(ev.traits,id)&&Number.isFinite(ev.traits[id].level)?ev.traits[id].level:0;}
   function evolutionDiversity(ev){return EVOLUTION_TRAIT_IDS.filter(id=>evolutionTraitLevel(ev,id)>0).length;}
   function evolutionHits(state,outcome){
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
@@ -2022,7 +2047,7 @@ button[data-cooldown] { opacity: .6; }
         best={trait:id,evidence:e};
     }
     if(!best)return null;
-    const def=EVOLUTION_TRAITS[best.trait],lvl=evolutionTraitLevel(ev,best.trait);
+    const def=(own(EVOLUTION_TRAITS,best.trait)?EVOLUTION_TRAITS[best.trait]:undefined),lvl=evolutionTraitLevel(ev,best.trait);
     ev.pendingChoice={trait:best.trait,
       parent:lvl>0?`linia ${def.name} poz. ${lvl} (gen. ${ev.traits[best.trait].generation})`:"dzika linia stołu",
       cause:`${best.evidence} dowodów: ${def.cause}`,chance:evolutionChance(ev,best.trait,best.evidence),
@@ -2035,12 +2060,12 @@ button[data-cooldown] { opacity: .6; }
     const ev=ensureLayers(state).evolution;
     if(ev.enabled&&evolutionUnlocked(state)){ev.unlockedEver=true;ensureEvolutionChoice(state);}
     return {enabled:ev.enabled,unlocked:evolutionUnlocked(state),generation:ev.generation,
-      traits:EVOLUTION_TRAIT_IDS.map(id=>({def:EVOLUTION_TRAITS[id],level:evolutionTraitLevel(ev,id),
+      traits:EVOLUTION_TRAIT_IDS.map(id=>({def:(own(EVOLUTION_TRAITS,id)?EVOLUTION_TRAITS[id]:undefined),level:evolutionTraitLevel(ev,id),
         evidence:ev.evidence[id]||0,parent:ev.traits[id]?ev.traits[id].parent:null,
-        cause:ev.traits[id]?ev.traits[id].cause:EVOLUTION_TRAITS[id].cause,
+        cause:ev.traits[id]?ev.traits[id].cause:(own(EVOLUTION_TRAITS,id)?EVOLUTION_TRAITS[id]:undefined).cause,
         chance:ev.pendingChoice&&ev.pendingChoice.trait===id?ev.pendingChoice.chance:evolutionChance(ev,id,ev.evidence[id]||0),
         suppressedUntil:ev.suppressed[id]||0})),
-      parents:ev.parents.slice(),pendingChoice:ev.pendingChoice?{...ev.pendingChoice,def:EVOLUTION_TRAITS[ev.pendingChoice.trait]}:null,
+      parents:ev.parents.slice(),pendingChoice:ev.pendingChoice?{...ev.pendingChoice,def:(own(EVOLUTION_TRAITS,ev.pendingChoice.trait)?EVOLUTION_TRAITS[ev.pendingChoice.trait]:undefined)}:null,
       biomass:ev.biomass,stabilizeCost:evolutionStabilizeCost(ev),diversity:evolutionDiversity(ev),decisions:ev.decisions,
       interventions:ev.interventions,failures:ev.failures,recoveries:ev.recoveries,
       awaitingRecovery:ev.awaitingRecovery,hypothesis:ev.hypothesis,lastOutcome:ev.lastOutcome};
@@ -2055,8 +2080,8 @@ button[data-cooldown] { opacity: .6; }
     if(!evolutionUnlocked(state))return{ok:false,reason:"Ewolucja obudzi się po 3 prestiżach, przy 300 Iskrach, po 3 prośbach żywego stołu albo 25 cyklach skali."};
     ensureEvolutionChoice(state);
     const {action,trait}=parseEvolutionChoice(choiceId);
-    if(!EVOLUTION_TRAITS[trait])return{ok:false,reason:"Nieznana cecha ewolucji."};
-    const def=EVOLUTION_TRAITS[trait],lvl=evolutionTraitLevel(ev,trait);
+    if(!(own(EVOLUTION_TRAITS,trait)?EVOLUTION_TRAITS[trait]:undefined))return{ok:false,reason:"Nieznana cecha ewolucji."};
+    const def=(own(EVOLUTION_TRAITS,trait)?EVOLUTION_TRAITS[trait]:undefined),lvl=evolutionTraitLevel(ev,trait);
     if(action==="cull"){
       if(lvl<=0)return{ok:false,reason:"Ta cecha nie jest utrwalona, nie ma czego przycinać."};
       if(ev.biomass<1)return{ok:false,reason:"Przycięcie kosztuje 1 biomasę. Zdobywaj ją wyborami generacji."};
@@ -2152,7 +2177,7 @@ button[data-cooldown] { opacity: .6; }
       const lvl=evolutionTraitLevel(ev,id);
       if(hits[id]){
         ev.evidence[id]=Math.min(8,(ev.evidence[id]||0)+1);
-        if(lvl>0){bonusPct+=lvl*EVOLUTION_TRAITS[id].bonus;triggered.push(id);
+        if(lvl>0){bonusPct+=lvl*(own(EVOLUTION_TRAITS,id)?EVOLUTION_TRAITS[id]:undefined).bonus;triggered.push(id);
           ev.triggerCounts[id]=(ev.triggerCounts[id]||0)+1;
           if(id==="cool"&&lvl>=2)state.heat=clamp(state.heat-1,0,100);
           if(id==="route"&&lvl>=2&&ev.triggerCounts[id]%6===0&&layers.topology.enabled)
@@ -2171,7 +2196,7 @@ button[data-cooldown] { opacity: .6; }
     if(newChoice||bonusCoins>0||triggered.length)
       return {bonusCoins,bonusPct,triggered,pendingChoice:ev.pendingChoice,generation:ev.generation,
         diversity:evolutionDiversity(ev),detail:newChoice?ev.lastOutcome:
-          `Cechy ${triggered.map(id=>EVOLUTION_TRAITS[id].name).join(", ")}: +${bonusCoins} monet (${bonusPct}%).`};
+          `Cechy ${triggered.map(id=>(own(EVOLUTION_TRAITS,id)?EVOLUTION_TRAITS[id]:undefined).name).join(", ")}: +${bonusCoins} monet (${bonusPct}%).`};
     return {bonusCoins:0,bonusPct:0,triggered:[],pendingChoice:ev.pendingChoice,generation:ev.generation,
       diversity:evolutionDiversity(ev),detail:ev.lastOutcome};
   }
@@ -2182,7 +2207,7 @@ button[data-cooldown] { opacity: .6; }
     let best=null;
     for(const id of EVOLUTION_TRAIT_IDS){const e=ev.evidence[id]||0;
       if(e>0&&(!best||e>best.evidence))best={trait:id,evidence:e};}
-    ev.hypothesis=best?`Hipoteza offline: ${EVOLUTION_TRAITS[best.trait].name} ma ${best.evidence}/3 dowodów (${EVOLUTION_TRAITS[best.trait].cause}). Offline nie hoduje: dokończ aktywną serią.`
+    ev.hypothesis=best?`Hipoteza offline: ${(own(EVOLUTION_TRAITS,best.trait)?EVOLUTION_TRAITS[best.trait]:undefined).name} ma ${best.evidence}/3 dowodów (${(own(EVOLUTION_TRAITS,best.trait)?EVOLUTION_TRAITS[best.trait]:undefined).cause}). Offline nie hoduje: dokończ aktywną serią.`
       :"Hipoteza offline: brak dowodów cech. Offline nie hoduje: graj aktywnie, żeby populacja miała przyczynę.";
     emitEvent(state,"evolution.hypothesis","table",ev.hypothesis);
     return {hypothesis:ev.hypothesis,detail:ev.hypothesis};
@@ -2244,24 +2269,24 @@ button[data-cooldown] { opacity: .6; }
     if(force)cc.offerClosed=false;
     if(cc.offerClosed)return cc.offered;
     cc.unlockedEver=true;
-    const activeTypes=new Set(cc.active.map(e=>CONTRACT_CLAUSES[e.id].type));
-    cc.offered=cc.offered.filter(id=>!cc.active.some(e=>e.id===id)&&!activeTypes.has(CONTRACT_CLAUSES[id].type));
+    const activeTypes=new Set(cc.active.map(e=>(own(CONTRACT_CLAUSES,e.id)?CONTRACT_CLAUSES[e.id]:undefined).type));
+    cc.offered=cc.offered.filter(id=>!cc.active.some(e=>e.id===id)&&!activeTypes.has((own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined).type));
     if(cc.offered.length>=3&&!force)return cc.offered;
     const seed=(state.contractSeed||1)+(state.contractsDone||0)*131+cc.offerSeed*977+cc.decisions*17;
     const rng=mulberry32(seed);
     const pool=CONTRACT_CLAUSE_IDS.filter(id=>!cc.active.some(e=>e.id===id)&&
-      !activeTypes.has(CONTRACT_CLAUSES[id].type)&&!cc.offered.includes(id));
+      !activeTypes.has((own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined).type)&&!cc.offered.includes(id));
     for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
     // Oferta ma być negocjacją, nie loterią typów: różne typy w trójce.
-    const types=new Set(cc.offered.map(id=>CONTRACT_CLAUSES[id].type));
+    const types=new Set(cc.offered.map(id=>(own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined).type));
     for(const id of pool){if(cc.offered.length>=3)break;
-      if(!types.has(CONTRACT_CLAUSES[id].type)){cc.offered.push(id);types.add(CONTRACT_CLAUSES[id].type);}}
+      if(!types.has((own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined).type)){cc.offered.push(id);types.add((own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined).type);}}
     if(cc.offered.length)emitEvent(state,"clause.offered","contract",
-      `Oferta klauzul: ${cc.offered.map(id=>CONTRACT_CLAUSES[id].name).join(", ")}. Warunek, nagroda i kara jawne przed przyjęciem; odmowa bez kary.`);
+      `Oferta klauzul: ${cc.offered.map(id=>(own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined).name).join(", ")}. Warunek, nagroda i kara jawne przed przyjęciem; odmowa bez kary.`);
     return cc.offered;
   }
   function clauseEntryView(state,entry){
-    const def=CONTRACT_CLAUSES[entry.id];
+    const def=(own(CONTRACT_CLAUSES,entry.id)?CONTRACT_CLAUSES[entry.id]:undefined);
     const status=entry.broken?"złamana":entry.progress>=def.target?"spełniona":"w trakcie";
     return {id:entry.id,def,progress:entry.progress,target:def.target,broken:entry.broken,
       repaired:entry.repaired,ballsSeen:entry.ballsSeen,status,
@@ -2278,7 +2303,7 @@ button[data-cooldown] { opacity: .6; }
       fulfilled:cc.fulfilled,brokenTotal:cc.brokenTotal,awaitingRecovery:cc.awaitingRecovery,
       refusedForContract:cc.refusedForContract,boundContractId:cc.boundContractId,
       lastOutcome:cc.lastOutcome,
-      catalog:CONTRACT_CLAUSE_IDS.map(id=>CONTRACT_CLAUSES[id])};
+      catalog:CONTRACT_CLAUSE_IDS.map(id=>(own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined))};
   }
   function previewContractClause(state,clauseId){
     const cc=ensureLayers(state).contractClauses;
@@ -2298,13 +2323,13 @@ button[data-cooldown] { opacity: .6; }
         forecast:100,detail:"Odmowa negocjacji: kontrakt bazowy. To realna strategia, gdy prognozy klauzul są słabe albo seria ma inny cel."};
     }
     const parts=raw.split(":"),action=parts.length>1?parts[0]:"accept",id=parts.length>1?parts[1]:raw;
-    const def=CONTRACT_CLAUSES[id];
+    const def=(own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined);
     if(!def)return{ok:false,reason:"Nieznana klauzula kontraktu."};
     const c=state.activeContract;
     const rewardCoins=c?Math.round(c.rewardCoins*def.rewardPct/100):null;
     const penaltyCoins=c?Math.round(c.rewardCoins*def.penaltyPct/100):null;
     const forecast=clauseForecast(state,def);
-    const conflict=cc.active.find(e=>CONTRACT_CLAUSES[e.id].type===def.type&&e.id!==id);
+    const conflict=cc.active.find(e=>(own(CONTRACT_CLAUSES,e.id)?CONTRACT_CLAUSES[e.id]:undefined).type===def.type&&e.id!==id);
     const riskyCombo=cc.active.some(e=>(e.id==="heat_band"&&id==="cool_head")||(e.id==="cool_head"&&id==="heat_band")||
       (e.id==="center_rival"&&id==="slot_diversity")||(e.id==="edge_duty"&&id==="center_rival"));
     const base={ok:true,clauseId:raw,id,def,action,condition:def.condition,decision:def.decision,
@@ -2312,7 +2337,7 @@ button[data-cooldown] { opacity: .6; }
       reward:`+${def.rewardPct}% nagrody kontraktu${rewardCoins!=null?` (+${rewardCoins} monet)`:""} i +1 Precedens${def.rewardPct>=13?", +1 część przy jednej klauzuli":""} po spełnieniu. Kombinacja klauzul dzieli premię (kara pełna).`,
       penalty:`Złamana miękka klauzula: -${def.penaltyPct}% nagrody${penaltyCoins!=null?` (-${penaltyCoins} monet)`:""} przy sukcesie kontraktu, +3% ciepła; build i postęp warstwy zostają.`,
       duration:c?`Do końca aktywnego kontraktu (zostało ${c.ballsLeft} kulek).`:"Od następnego kontraktu do jego końca (7–9 kulek).",
-      conflict:conflict?CONTRACT_CLAUSES[conflict.id].name:null,riskyCombo,
+      conflict:conflict?(own(CONTRACT_CLAUSES,conflict.id)?CONTRACT_CLAUSES[conflict.id]:undefined).name:null,riskyCombo,
       expectedPct:Math.round((forecast*def.rewardPct-(100-forecast)*def.penaltyPct)/10)/10};
     if(action==="refuse"){if(!cc.offered.includes(id))return{ok:false,reason:"Ta klauzula nie jest w bieżącej ofercie: odmowa nie losuje nowej oferty."};
       return {...base,detail:`Odrzuć ofertę „${def.name}” bez kary. Warunek był: ${def.condition} Prognoza spełnienia ${forecast}%. Odmowa zostawia bazowy kontrakt i nie losuje nowej oferty (reroll tylko akcją Negocjatorów).`};}
@@ -2325,7 +2350,7 @@ button[data-cooldown] { opacity: .6; }
     }
     if(action!=="accept")return{ok:false,reason:"Nieznana akcja klauzuli. Użyj id, refuse:id, remove:id albo refuse-all."};
     if(cc.active.some(e=>e.id===id))return{ok:false,reason:`Klauzula „${def.name}” jest już aktywna.`};
-    if(conflict)return{ok:false,reason:`Konflikt algebry: typ ${def.type} jest już zajęty przez „${CONTRACT_CLAUSES[conflict.id].name}”. Klauzule tego samego typu nie stackują się; najpierw usuń tamtą.`};
+    if(conflict)return{ok:false,reason:`Konflikt algebry: typ ${def.type} jest już zajęty przez „${(own(CONTRACT_CLAUSES,conflict.id)?CONTRACT_CLAUSES[conflict.id]:undefined).name}”. Klauzule tego samego typu nie stackują się; najpierw usuń tamtą.`};
     if(cc.active.length>=3)return{ok:false,reason:"Maks. 3 aktywne klauzule. Usuń jedną albo odmów negocjacji; przyjmowanie wszystkiego nie jest optimum."};
     if(c&&cc.refusedForContract===c.id)return{ok:false,reason:"Odmówiłeś negocjacji dla tego kontraktu. Klauzule wrócą przy następnym; odmowa ma konsekwencję wyboru, nie karę."};
     ensureClauseOffers(state);
@@ -2394,10 +2419,10 @@ button[data-cooldown] { opacity: .6; }
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
     const events=[];let changed=false;
     for(const e of cc.active){
-      const def=CONTRACT_CLAUSES[e.id];e.ballsSeen++;changed=true;
+      const def=(own(CONTRACT_CLAUSES,e.id)?CONTRACT_CLAUSES[e.id]:undefined);e.ballsSeen++;changed=true;
       const wasBroken=e.broken,wasProgress=e.progress;
       if(!e.slots.includes(slot))e.slots.push(slot);
-      for(const ev of outcome.events||[])if(MODULES[ev]&&!e.modules.includes(ev))e.modules.push(ev);
+      for(const ev of outcome.events||[])if((own(MODULES,ev)?MODULES[ev]:undefined)&&!e.modules.includes(ev))e.modules.push(ev);
       const breakClause=reason=>{if(!e.broken){e.broken=true;cc.failures++;cc.brokenTotal++;cc.awaitingRecovery=true;
         cc.lastOutcome=`Złamano klauzulę „${def.name}”: ${reason} Kontrakt trwa dalej, build zostaje; kara rozliczy się na końcu, powrót w tej albo następnej serii.`;
         emitEvent(state,"clause.broken","contract",cc.lastOutcome);events.push({id:e.id,broken:true,reason});}};
@@ -2453,7 +2478,7 @@ button[data-cooldown] { opacity: .6; }
     const comboDivisor=1+0.45*Math.max(0,cc.active.length-1);
     const names=[];
     for(const e of cc.active){
-      const def=CONTRACT_CLAUSES[e.id];
+      const def=(own(CONTRACT_CLAUSES,e.id)?CONTRACT_CLAUSES[e.id]:undefined);
       const isFulfilled=!e.broken&&(e.id==="swift_series"
         ? success&&e.ballsSeen>0&&e.ballsSeen<=5
         : e.progress>=def.target);
@@ -2506,7 +2531,7 @@ button[data-cooldown] { opacity: .6; }
     const fa=ensureLayers(state).factions;
     if(fa.enabled&&factionsUnlocked(state))fa.unlockedEver=true;
     return{enabled:fa.enabled,unlocked:factionsUnlocked(state),faction:fa.faction,
-      def:FACTIONS[fa.faction],standing:{...fa.standing},reactor:fa.reactor?{...fa.reactor}:null,
+      def:(own(FACTIONS,fa.faction)?FACTIONS[fa.faction]:undefined),standing:{...fa.standing},reactor:fa.reactor?{...fa.reactor}:null,
       decisions:fa.decisions,interventions:fa.interventions,failures:fa.failures,recoveries:fa.recoveries,
       switches:fa.switches,commitmentBalls:fa.commitmentBalls,packsDone:fa.packsDone,cyclesDone:fa.cyclesDone,
       sparksFromReactor:fa.sparksFromReactor,precedentSpent:fa.precedentSpent,biomassSpent:fa.biomassSpent,
@@ -2520,7 +2545,7 @@ button[data-cooldown] { opacity: .6; }
     if(!factionsUnlocked(state))return{ok:false,reason:"Frakcje otworzą się przy 6 Precedensach, po 6 spełnionych klauzulach, po 5 prestiżach, przy 600 Iskrach albo 100 cyklach skali."};
     const raw=String(factionId||"");
     if(raw==="action"){
-      const def=FACTIONS[fa.faction];
+      const def=(own(FACTIONS,fa.faction)?FACTIONS[fa.faction]:undefined);
       if(fa.faction==="neutral")return{ok:false,reason:"Wolny Stół nie ma akcji frakcyjnej; jego siła to brak tabu i węższy rozrzut reaktora."};
       const layers0=ensureLayers(state);
       if(fa.faction==="weavers"&&!layers0.topology.membrane&&!(layers0.topology.edges.length&&!layers0.topology.route))
@@ -2535,7 +2560,7 @@ button[data-cooldown] { opacity: .6; }
           ensureLayers(state).contractClauses.precedent>=precedentCost,
         detail:`${def.action} Masz ${factionStanding(state,fa.faction)} Wpływu ${def.name}.`};
     }
-    const def=FACTIONS[raw];
+    const def=(own(FACTIONS,raw)?FACTIONS[raw]:undefined);
     if(!def)return{ok:false,reason:"Nieznana frakcja."};
     if(raw===fa.faction)return{ok:false,reason:`Już należysz do: ${def.name}.`};
     const cost=factionJoinCost(state,raw),layers=ensureLayers(state);
@@ -2546,7 +2571,7 @@ button[data-cooldown] { opacity: .6; }
       detail:`${def.name}: popyt — ${def.demand} Tabu — ${def.taboo} Akcja — ${def.action} `+
         `Koszt zmiany: ${cost.precedent} Precedensów i ${cost.biomass} biomasy`+
         `${fa.commitmentBalls>0&&fa.faction!=="neutral"?` (zobowiązanie jeszcze ${fa.commitmentBalls} kulek: koszt Precedensów podwójny)`:""}`+
-        `${fa.faction!=="neutral"?`; Wpływ ${FACTIONS[fa.faction].name} spadnie o połowę`:""}. `+
+        `${fa.faction!=="neutral"?`; Wpływ ${(own(FACTIONS,fa.faction)?FACTIONS[fa.faction]:undefined).name} spadnie o połowę`:""}. `+
         `Masz ${layers.contractClauses.precedent} Precedensów i ${layers.evolution.biomass} biomasy.`};
   }
   function applyFaction(state,factionId){
@@ -2571,7 +2596,7 @@ button[data-cooldown] { opacity: .6; }
       }else if(fa.faction==="negotiators"){
         layers.contractClauses.offered=[];layers.contractClauses.offerSeed++;
         ensureClauseOffers(state,true);
-        effect=`Renegocjacja: nowa oferta klauzul (${layers.contractClauses.offered.map(id=>CONTRACT_CLAUSES[id].name).join(", ")||"brak"}).`;
+        effect=`Renegocjacja: nowa oferta klauzul (${layers.contractClauses.offered.map(id=>(own(CONTRACT_CLAUSES,id)?CONTRACT_CLAUSES[id]:undefined).name).join(", ")||"brak"}).`;
       }else if(fa.faction==="archivists"){
         fa.gateBypass=true;effect="Obejście bramki gotowe: następny fragment reaktora ignoruje bramkę.";
       }
@@ -2589,7 +2614,7 @@ button[data-cooldown] { opacity: .6; }
     fa.commitmentBalls=preview.commitment;
     if(fa.awaitingRecovery&&preview.faction==="neutral"){fa.recoveries++;fa.awaitingRecovery=false;}
     fa.lastOutcome=preview.faction==="neutral"
-      ?`Wróciłeś do Wolnego Stołu za ${preview.cost.precedent} Precedensy i ${preview.cost.biomass} biomasy. Brak tabu, reaktor spokojniejszy; Wpływ ${FACTIONS[from].name} spadł o połowę.`
+      ?`Wróciłeś do Wolnego Stołu za ${preview.cost.precedent} Precedensy i ${preview.cost.biomass} biomasy. Brak tabu, reaktor spokojniejszy; Wpływ ${(own(FACTIONS,from)?FACTIONS[from]:undefined).name} spadł o połowę.`
       :`Zobowiązanie: ${preview.def.name} na 35 ręcznych kulek za ${preview.cost.precedent} Precedensów i ${preview.cost.biomass} biomasy. Popyt: ${preview.def.demand} Tabu: ${preview.def.taboo}`;
     emitEvent(state,preview.faction==="neutral"?"faction.neutral":"faction.joined","player",fa.lastOutcome);
     return{ok:true,action:preview.action,faction:fa.faction,from,cost:preview.cost,detail:fa.lastOutcome};
@@ -2602,11 +2627,11 @@ button[data-cooldown] { opacity: .6; }
     let recovered=false,failed=false;
     if(delta>0&&fa.awaitingRecovery&&fa.faction===id){
       fa.recoveries++;fa.awaitingRecovery=false;recovered=true;
-      emitEvent(state,"faction.recovered","player",`Powrót po konflikcie frakcji ${FACTIONS[id].name}: ${cause} Wpływ ${fa.standing[id]}. Build bez strat.`);
+      emitEvent(state,"faction.recovered","player",`Powrót po konflikcie frakcji ${(own(FACTIONS,id)?FACTIONS[id]:undefined).name}: ${cause} Wpływ ${fa.standing[id]}. Build bez strat.`);
     }
     if(delta<0&&fa.standing[id]<0&&fa.faction===id&&!fa.awaitingRecovery){
       fa.failures++;fa.awaitingRecovery=true;failed=true;
-      fa.lastOutcome=`Konflikt z frakcją ${FACTIONS[id].name}: ${cause} Wpływ ${fa.standing[id]} (dług). Build zostaje; powrót popytem frakcji albo neutralnością.`;
+      fa.lastOutcome=`Konflikt z frakcją ${(own(FACTIONS,id)?FACTIONS[id]:undefined).name}: ${cause} Wpływ ${fa.standing[id]} (dług). Build zostaje; powrót popytem frakcji albo neutralnością.`;
       emitEvent(state,"faction.conflict","faction",fa.lastOutcome);
     }
     return{standing:fa.standing[id],recovered,failed};
@@ -2632,7 +2657,7 @@ button[data-cooldown] { opacity: .6; }
     if(!fa.enabled)return{ok:false,reason:"Warstwa frakcji/reaktorów jest wyłączona w prototypie."};
     if(!factionsUnlocked(state))return{ok:false,reason:"Reaktory otworzą się razem z frakcjami: 6 Precedensów, 6 spełnionych klauzul, 5 prestiży, 600 Iskier albo 100 cykli skali."};
     if(!REACTOR_SIZES.includes(size))return{ok:false,reason:"Reaktor to paczka 10, 100 albo 1000 cykli."};
-    const riskDef=REACTOR_RISKS[risk];
+    const riskDef=(own(REACTOR_RISKS,risk)?REACTOR_RISKS[risk]:undefined);
     if(!riskDef)return{ok:false,reason:"Ryzyko reaktora: safe, balanced albo wild."};
     const model=scaleModel(state);
     const neutralFactor=fa.faction==="neutral"?0.8:1;
@@ -2689,7 +2714,7 @@ button[data-cooldown] { opacity: .6; }
     const chunk=Math.min(r.chunk,r.remaining),preview=previewStatisticalReactor(state,{size:r.size,risk:r.risk});
     const perfFactor=clamp(0.72+(r.perf/Math.max(1,r.perfBalls))*0.22,0.72,1.3);
     const seed=(state.rngStreams.factions=(state.rngStreams.factions*1664525+1013904223)>>>0)||127;
-    const rng=mulberry32(seed),riskDef=REACTOR_RISKS[r.risk];
+    const rng=mulberry32(seed),riskDef=(own(REACTOR_RISKS,r.risk)?REACTOR_RISKS[r.risk]:undefined);
     const variance=riskDef.variance*(fa.faction==="neutral"?0.8:1);
     const meanPerCycle=scaleModel(state).mean*riskDef.meanFactor*perfFactor;
     const sample=clamp(meanPerCycle+(rng()*2-1)*meanPerCycle*variance*1.4,0,60);
@@ -2780,7 +2805,7 @@ button[data-cooldown] { opacity: .6; }
   }
   let _factoryForecastCache={key:null,value:null};
   function factoryForecast(state,profileId,size){
-    const prof=FACTORY_PROFILES[profileId]||FACTORY_PROFILES.balanced;
+    const prof=(own(FACTORY_PROFILES,profileId)?FACTORY_PROFILES[profileId]:undefined)||FACTORY_PROFILES.balanced;
     const bpId=factoryBlueprintId(state),layers=ensureLayers(state);
     const key=[bpId,prof.id,size,state.stage||1,Math.round(state.heat||0),
       Math.round(layers.liveTable.satiety),layers.factions.faction,state.galaxy||"none",
@@ -2818,7 +2843,7 @@ button[data-cooldown] { opacity: .6; }
     return forecast;
   }
   function factoryBatchCost(profileId,size,state){
-    const prof=FACTORY_PROFILES[profileId]||FACTORY_PROFILES.balanced;
+    const prof=(own(FACTORY_PROFILES,profileId)?FACTORY_PROFILES[profileId]:undefined)||FACTORY_PROFILES.balanced;
     const base=size>=200?{parts:16,precedent:5,biomass:5}:size>=50?{parts:7,precedent:2,biomass:2}:{parts:2,precedent:0,biomass:1};
     const stage=state?(state.stage||1):1;
     return{parts:Math.ceil(base.parts*prof.costMult),
@@ -2837,7 +2862,7 @@ button[data-cooldown] { opacity: .6; }
     const currentBlueprintId=factoryBlueprintId(state);
     return{enabled:fc.enabled,unlocked:factoryUnlocked(state),blueprintId:fc.blueprintId,
       currentBlueprintId,blueprintDrift:!!(fc.batch&&fc.batch.blueprintId&&fc.batch.blueprintId!==currentBlueprintId),
-      lines:fc.lines.map(l=>({...l,def:FACTORY_PROFILES[l.profile]})),
+      lines:fc.lines.map(l=>({...l,def:(own(FACTORY_PROFILES,l.profile)?FACTORY_PROFILES[l.profile]:undefined)})),
       batch:fc.batch?{...fc.batch,slots:[...fc.batch.slots]}:null,brand:fc.brand,
       decisions:fc.decisions,interventions:fc.interventions,failures:fc.failures,recoveries:fc.recoveries,
       refused:fc.refused,batchesDone:fc.batchesDone,shipped:fc.shipped,scrapped:fc.scrapped,
@@ -2852,7 +2877,7 @@ button[data-cooldown] { opacity: .6; }
     if(!factoryUnlocked(state))return{ok:false,reason:"Fabryka otworzy się po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy 900 Iskrach albo 36 kontraktach."};
     const parsed=parseFactoryOptions(options);
     const profileId=own(FACTORY_PROFILES,parsed.profile)?parsed.profile:(fc.lines[0]?fc.lines[0].profile:"balanced");
-    const prof=FACTORY_PROFILES[profileId];
+    const prof=(own(FACTORY_PROFILES,profileId)?FACTORY_PROFILES[profileId]:undefined);
     if(!FACTORY_BATCH_SIZES.includes(parsed.size))return{ok:false,reason:"Partia fabryki to 10, 50 albo 200 stołów."};
     const forecast=factoryForecast(state,profileId,parsed.size);
     const cost=factoryBatchCost(profileId,parsed.size,state);
@@ -2886,7 +2911,7 @@ button[data-cooldown] { opacity: .6; }
       return{ok:true,action:"refuse",detail:fc.lastOutcome};
     }
     if(raw.startsWith("line:")){
-      const prof=own(FACTORY_PROFILES,raw.slice(5))?FACTORY_PROFILES[raw.slice(5)]:null;
+      const prof=own(FACTORY_PROFILES,raw.slice(5))?(own(FACTORY_PROFILES,raw.slice(5))?FACTORY_PROFILES[raw.slice(5)]:undefined):null;
       if(!prof)return{ok:false,reason:"Nieznany profil linii fabryki."};
       if(fc.batch)return{ok:false,reason:"Nie zmienisz linii w trakcie partii: decyzja po teście to wysyłka, złom albo przeróbka."};
       if(fc.lines[0]&&fc.lines[0].profile===prof.id)return{ok:false,reason:`Linia ${prof.name} już jest ustawiona.`};
@@ -2906,7 +2931,7 @@ button[data-cooldown] { opacity: .6; }
       layers.contractClauses.precedent-=preview.cost.precedent;
       layers.evolution.biomass-=preview.cost.biomass;
       fc.partsSpent+=preview.cost.parts;fc.precedentSpent+=preview.cost.precedent;fc.biomassSpent+=preview.cost.biomass;
-      const prof=FACTORY_PROFILES[preview.profile];
+      const prof=(own(FACTORY_PROFILES,preview.profile)?FACTORY_PROFILES[preview.profile]:undefined);
       fc.lines=[{id:"main",profile:prof.id,tempo:prof.tempo,material:prof.material,qc:prof.qc}];
       fc.blueprintId=preview.blueprintId;
       fc.batch={size,profile:prof.id,blueprintId:preview.blueprintId,phase:"testing",
@@ -2922,7 +2947,7 @@ button[data-cooldown] { opacity: .6; }
     if(raw==="ship"||raw==="scrap"||raw==="rework"){
       const b=fc.batch;
       if(!b||b.phase!=="decision")return{ok:false,reason:"Brak partii po teście widmowym: najpierw aktywna seria testowa."};
-      const prof=FACTORY_PROFILES[b.profile],
+      const prof=(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile]:undefined),
         forecast=(b.snapshot&&b.snapshot.forecast)?b.snapshot.forecast:factoryForecast(state,b.profile,b.size);
       if(raw==="rework"){
         if(b.reworked)return{ok:false,reason:"Partia była już przerabiana: teraz wysyłka albo złom."};
@@ -2964,7 +2989,7 @@ button[data-cooldown] { opacity: .6; }
         const fid=b.profile==="route"?"weavers":"guardians";
         const gain=layers.factions.faction===fid?2:1;
         factionStandingDelta(state,fid,gain,b.profile==="route"?"certyfikowana partia trasowa.":"certyfikowana partia chłodna.");
-        standingDetail=` ${FACTIONS[fid].name}: +${gain} Wpływu za certyfikat linii.`;
+        standingDetail=` ${(own(FACTIONS,fid)?FACTIONS[fid]:undefined).name}: +${gain} Wpływu za certyfikat linii.`;
       }
       if(b.defect){
         fc.failures++;fc.awaitingRecovery=true;
@@ -2996,7 +3021,7 @@ button[data-cooldown] { opacity: .6; }
     if(heat>85||outcome.overheated)b.hotBalls++;
     if(slot===3)b.centerBalls++;
     if(slot===0||slot===6)b.edgeBalls++;
-    const prof=FACTORY_PROFILES[b.profile];
+    const prof=(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile]:undefined);
     let perf=BOARD.slotMultipliers[slot];
     if(b.profile==="route")perf+=((outcome.topologyEdges||[]).length>=2?1.2:-0.5)+(slot===3?-0.7:0);
     if(b.profile==="cool")perf+=(heat<45?1:heat>85?-1.4:0);
@@ -3071,12 +3096,12 @@ button[data-cooldown] { opacity: .6; }
     return clamp(Math.round(chance),3,92);
   }
   function dreamProposal(state,kind){
-    const def=own(DREAM_KINDS,kind)?DREAM_KINDS[kind]:null,layers=ensureLayers(state);
+    const def=own(DREAM_KINDS,kind)?(own(DREAM_KINDS,kind)?DREAM_KINDS[kind]:undefined):null,layers=ensureLayers(state);
     const cause=kind==="route"?(layers.topology.edges.length?
         `Blueprint ma ${layers.topology.edges.length} krawędzi: sen pyta, czy przepływ jest powtarzalny.`:
         "Blueprint bez krawędzi: hipoteza tras jest słaba i test to pokaże."):
       kind==="cool"?`Ciepło ${Math.round(state.heat||0)}%, sytość żywego stołu ${Math.round(layers.liveTable.satiety)}%, oparzenie ${Math.round(layers.liveTable.burn)}%.`:
-      kind==="field"?(layers.fields.law?`Prawo pola ${FIELD_LAWS[layers.fields.law].name} w strefie ${FIELD_ZONES[layers.fields.zone].name}.`:"Brak prawa pola: hipoteza prawie na pewno padnie."):
+      kind==="field"?(layers.fields.law?`Prawo pola ${(own(FIELD_LAWS,layers.fields.law)?FIELD_LAWS[layers.fields.law]:undefined).name} w strefie ${(own(FIELD_ZONES,layers.fields.zone)?FIELD_ZONES[layers.fields.zone]:undefined).name}.`:"Brak prawa pola: hipoteza prawie na pewno padnie."):
       def.desc;
     return{kind,need:def.need,target:def.target,forecast:dreamForecast(state,kind),cause};
   }
@@ -3084,8 +3109,8 @@ button[data-cooldown] { opacity: .6; }
     const dr=ensureLayers(state).dreams;
     if(dr.enabled&&dreamsUnlocked(state))dr.unlockedEver=true;
     return{enabled:dr.enabled,unlocked:dreamsUnlocked(state),report:dr.report,
-      proposals:dr.proposals.map(pr=>({...pr,def:DREAM_KINDS[pr.kind]})),
-      test:dr.test?{...dr.test,slots:[...dr.test.slots],def:DREAM_KINDS[dr.test.kind]}:null,
+      proposals:dr.proposals.map(pr=>({...pr,def:(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined)})),
+      test:dr.test?{...dr.test,slots:[...dr.test.slots],def:(own(DREAM_KINDS,dr.test.kind)?DREAM_KINDS[dr.test.kind]:undefined)}:null,
       insights:{...dr.insights},insightCount:Object.keys(dr.insights).length,
       lucidity:dr.lucidity,decisions:dr.decisions,interventions:dr.interventions,
       failures:dr.failures,recoveries:dr.recoveries,reports:dr.reports,confirmed:dr.confirmed,
@@ -3101,7 +3126,7 @@ button[data-cooldown] { opacity: .6; }
     const kind=typeof choice==="string"?choice.replace(/^test:/,""):choice&&choice.kind;
     if(kind&&own(DREAM_KINDS,kind)){
       const pr=dr.proposals.find(x=>x.kind===kind)||dreamProposal(state,kind);
-      const def=DREAM_KINDS[kind];
+      const def=(own(DREAM_KINDS,kind)?DREAM_KINDS[kind]:undefined);
       return{ok:true,kind,def,proposal:pr,forecast:pr.forecast,
         detail:`${def.glyph} ${def.name}: hipoteza offline, nie nagroda. Test: ${pr.need} ręcznych kulek, cel ${pr.target}× (${def.condition}). `+
           `Prognoza potwierdzenia ok. ${pr.forecast}% (${pr.cause}). Potwierdzenie daje trwały wgląd, +3 Świadomości snu i +1 slot reguły Kompilatora. `+
@@ -3131,7 +3156,7 @@ button[data-cooldown] { opacity: .6; }
     dr.report={hours:Math.round(elapsed/360)/10,anomaly,blueprintId:factoryBlueprintId(state)};
     dr.reports++;
     dr.lastOutcome=`Raport snu po ${dr.report.hours} h offline: ${anomaly} Propozycje: `+
-      dr.proposals.map(pr=>`${DREAM_KINDS[pr.kind].name} (prognoza ${pr.forecast}%)`).join(", ")+
+      dr.proposals.map(pr=>`${(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined).name} (prognoza ${pr.forecast}%)`).join(", ")+
       ". Offline nie dał nagrody ani wglądu: potwierdzi je dopiero aktywna seria, odmowa bez kary.";
     emitEvent(state,"dreams.report","offline",dr.lastOutcome);
     return{report:dr.report,proposals:dr.proposals.map(pr=>({...pr})),detail:dr.lastOutcome};
@@ -3170,7 +3195,7 @@ button[data-cooldown] { opacity: .6; }
       dr.decisions++;dr.confirmed++;dr.unlockedEver=true;
       let recovered=false;
       if(dr.awaitingRecovery){dr.recoveries++;dr.awaitingRecovery=false;recovered=true;}
-      dr.lastOutcome=`Sen potwierdzony aktywną serią: ${DREAM_KINDS[t.kind].name} ${t.hits}/${t.target}. `+
+      dr.lastOutcome=`Sen potwierdzony aktywną serią: ${(own(DREAM_KINDS,t.kind)?DREAM_KINDS[t.kind]:undefined).name} ${t.hits}/${t.target}. `+
         `${first?"Trwały wgląd odblokowany: +1 slot reguły Kompilatora.":"Wgląd pogłębiony."} +3 Świadomości snu, +2 części.`+
         (recovered?" Powrót po porażce snu zaliczony.":"");
       emitEvent(state,"dreams.confirmed","player",dr.lastOutcome);
@@ -3224,7 +3249,7 @@ button[data-cooldown] { opacity: .6; }
     t.progress++;
     if(t.progress<t.need)return{ok:true,progress:t.progress,need:t.need,hits:t.hits,target:t.target,phase:"testing"};
     t.phase="decision";
-    dr.lastOutcome=`Test snu ${DREAM_KINDS[t.kind].name}: ${t.hits}/${t.target} w ${t.progress} ręcznych kulkach `+
+    dr.lastOutcome=`Test snu ${(own(DREAM_KINDS,t.kind)?DREAM_KINDS[t.kind]:undefined).name}: ${t.hits}/${t.target} w ${t.progress} ręcznych kulkach `+
       `(prognoza ${t.forecast}%, sloty ${t.slots.map(x=>x+1).join(",")}). `+
       (t.hits>=t.target?"Hipoteza potwierdzona: potwierdź wgląd albo porzuć.":"Hipoteza słaba: reinterpretacja albo porzucenie bez straty buildu.");
     emitEvent(state,t.hits>=t.target?"dreams.test_passed":"dreams.test_weak","dreams",dr.lastOutcome);
@@ -3247,7 +3272,7 @@ button[data-cooldown] { opacity: .6; }
     const pc=ensureLayers(state).policyCompiler;
     if(pc.enabled&&policyCompilerUnlocked(state))pc.unlockedEver=true;
     return{enabled:pc.enabled,unlocked:policyCompilerUnlocked(state),
-      rules:pc.rules.map(r=>({...r,def:POLICY_RULES[r.id]})),
+      rules:pc.rules.map(r=>({...r,def:(own(POLICY_RULES,r.id)?POLICY_RULES[r.id]:undefined)})),
       maxRules:policyMaxRules(state),decisions:pc.decisions,interventions:pc.interventions,
       failures:pc.failures,recoveries:pc.recoveries,activated:pc.activated,removed:pc.removed,
       refused:pc.refused,triggers:pc.triggers,expired:pc.expired,
@@ -3265,7 +3290,7 @@ button[data-cooldown] { opacity: .6; }
     const layers=ensureLayers(state),pc=layers.policyCompiler;
     if(!pc.enabled)return{ok:false,reason:"Warstwa Kompilatora jest wyłączona w prototypie."};
     if(!policyCompilerUnlocked(state))return{ok:false,reason:"Kompilator otworzy się po pierwszym potwierdzonym śnie, 3 wysyłkach fabryki, po 8 prestiżach albo przy 1500 Iskrach."};
-    const parsed=parsePolicyRule(rule),def=own(POLICY_RULES,parsed.id)?POLICY_RULES[parsed.id]:null;
+    const parsed=parsePolicyRule(rule),def=own(POLICY_RULES,parsed.id)?(own(POLICY_RULES,parsed.id)?POLICY_RULES[parsed.id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznana reguła Kompilatora."};
     if(![1,2,3].includes(parsed.charges))return{ok:false,reason:"Reguła ma 1, 2 albo 3 ładunki na serię 35 ręcznych kulek."};
     const cost=policyRuleCost(parsed.charges),forecast=policyRuleForecast(state,def.id,parsed.charges);
@@ -3301,7 +3326,7 @@ button[data-cooldown] { opacity: .6; }
       pc.decisions++;pc.removed+=before-pc.rules.length;pc.interventions++;
       let recovered=false;
       if(pc.awaitingRecovery){pc.recoveries++;pc.awaitingRecovery=false;recovered=true;}
-      pc.lastOutcome=`Reguła usunięta od ręki za darmo${id?": "+POLICY_RULES[id].name:" (wszystkie)"}. Build bez strat.`+
+      pc.lastOutcome=`Reguła usunięta od ręki za darmo${id?": "+(own(POLICY_RULES,id)?POLICY_RULES[id]:undefined).name:" (wszystkie)"}. Build bez strat.`+
         (recovered?" Powrót po złej regule zaliczony.":"");
       emitEvent(state,"policyCompiler.rule_removed","player",pc.lastOutcome);
       return{ok:true,action:"remove",detail:pc.lastOutcome};
@@ -3352,7 +3377,7 @@ button[data-cooldown] { opacity: .6; }
       else if(r.id==="factory_qc"){outcome.heatAtSettle=Math.max(0,heat-12);
         state.heat=clamp(state.heat-4,0,100);effect="kulka testowa liczona chłodniej, reaktor -4% ciepła";}
       triggered={rule:r.id,effect,chargesLeft:r.charges};
-      pc.lastOutcome=`Reguła ${POLICY_RULES[r.id].name} wyzwolona ręczną kulką: ${effect}. Zostało ładunków ${r.charges}.`;
+      pc.lastOutcome=`Reguła ${(own(POLICY_RULES,r.id)?POLICY_RULES[r.id]:undefined).name} wyzwolona ręczną kulką: ${effect}. Zostało ładunków ${r.charges}.`;
       emitEvent(state,"policyCompiler.triggered","policy",pc.lastOutcome);
       if(pc.awaitingRecovery){pc.recoveries++;pc.awaitingRecovery=false;}
     }
@@ -3366,7 +3391,7 @@ button[data-cooldown] { opacity: .6; }
       for(const r of expired){
         pc.expired++;
         if(r.triggers===0){pc.failures++;pc.awaitingRecovery=true;
-          pc.lastOutcome=`Reguła ${POLICY_RULES[r.id].name} wygasła bez wyzwalacza: zła prognoza, nie kara. Usuń/edytuj reguły albo potwierdź sen; build bez strat.`;
+          pc.lastOutcome=`Reguła ${(own(POLICY_RULES,r.id)?POLICY_RULES[r.id]:undefined).name} wygasła bez wyzwalacza: zła prognoza, nie kara. Usuń/edytuj reguły albo potwierdź sen; build bez strat.`;
           emitEvent(state,"policyCompiler.rule_expired","policy",pc.lastOutcome);}
       }
     }
@@ -3405,7 +3430,7 @@ button[data-cooldown] { opacity: .6; }
     const cn=ensureLayers(state).constitution;
     if(cn.enabled&&constitutionUnlocked(state))cn.unlockedEver=true;
     return{enabled:cn.enabled,unlocked:constitutionUnlocked(state),
-      rules:cn.rules.map(r=>({...r,slots:[...r.slots],def:CONSTITUTION_RULES[r.id]})),
+      rules:cn.rules.map(r=>({...r,slots:[...r.slots],def:(own(CONSTITUTION_RULES,r.id)?CONSTITUTION_RULES[r.id]:undefined)})),
       legitimacy:cn.legitimacy,maxRules:2,decisions:cn.decisions,interventions:cn.interventions,
       failures:cn.failures,recoveries:cn.recoveries,adopted:cn.adopted,fulfilled:cn.fulfilled,
       broken:cn.broken,refused:cn.refused,amended:cn.amended,awaitingRecovery:cn.awaitingRecovery,
@@ -3419,7 +3444,7 @@ button[data-cooldown] { opacity: .6; }
     if(!cn.enabled)return{ok:false,reason:"Warstwa konstytucji jest wyłączona w prototypie."};
     if(!constitutionUnlocked(state))return{ok:false,reason:"Konstytucja otworzy się po potwierdzonym śnie, regule Kompilatora, po 9 prestiżach albo przy 2000 Iskrach."};
     const id=typeof rule==="string"?rule.replace(/^add:/,""):rule&&(rule.id||rule.rule);
-    const def=own(CONSTITUTION_RULES,id)?CONSTITUTION_RULES[id]:null;
+    const def=own(CONSTITUTION_RULES,id)?(own(CONSTITUTION_RULES,id)?CONSTITUTION_RULES[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznany artykuł konstytucji."};
     const cost=constitutionCost(state,id),forecast=constitutionForecast(state,id);
     const canAfford=state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent&&cn.legitimacy>=cost.legitimacy;
@@ -3455,7 +3480,7 @@ button[data-cooldown] { opacity: .6; }
       cn.rules.splice(idx,1);cn.decisions++;cn.amended++;cn.interventions++;
       let recovered=false;
       if(cn.awaitingRecovery){cn.recoveries++;cn.awaitingRecovery=false;recovered=true;}
-      cn.lastOutcome=`Nowelizacja: ${CONSTITUTION_RULES[id].name} uchylony za ${cost.parts} części i ${cost.precedent} Precedens. Build bez strat.`+
+      cn.lastOutcome=`Nowelizacja: ${(own(CONSTITUTION_RULES,id)?CONSTITUTION_RULES[id]:undefined).name} uchylony za ${cost.parts} części i ${cost.precedent} Precedens. Build bez strat.`+
         (recovered?" Powrót po złamanym artykule zaliczony.":"");
       emitEvent(state,"constitution.amended","player",cn.lastOutcome);
       return{ok:true,action:"amend",rule:id,cost,detail:cn.lastOutcome};
@@ -3482,7 +3507,7 @@ button[data-cooldown] { opacity: .6; }
     const tm=ensureLayers(state).time;
     if(tm.enabled&&timeUnlocked(state))tm.unlockedEver=true;
     return{enabled:tm.enabled,unlocked:timeUnlocked(state),mode:tm.mode,
-      def:TIME_MODES[tm.mode],ballsLeft:tm.ballsLeft,rewindLeft:tm.rewindLeft,
+      def:(own(TIME_MODES,tm.mode)?TIME_MODES[tm.mode]:undefined),ballsLeft:tm.ballsLeft,rewindLeft:tm.rewindLeft,
       decisions:tm.decisions,interventions:tm.interventions,failures:tm.failures,
       recoveries:tm.recoveries,changes:tm.changes,refused:tm.refused,rewinds:tm.rewinds,
       partsFromFast:tm.partsFromFast,awaitingRecovery:tm.awaitingRecovery,lastOutcome:tm.lastOutcome,
@@ -3493,7 +3518,7 @@ button[data-cooldown] { opacity: .6; }
     if(!tm.enabled)return{ok:false,reason:"Warstwa czasu jest wyłączona w prototypie."};
     if(!timeUnlocked(state))return{ok:false,reason:"Czas otworzy się z konstytucją po śnie/Kompilatorze, po 9 prestiżach albo przy 2000 Iskrach."};
     const mode=typeof change==="string"?change.replace(/^mode:/,""):change&&(change.mode||change.id);
-    const def=own(TIME_MODES,mode)?TIME_MODES[mode]:null;
+    const def=own(TIME_MODES,mode)?(own(TIME_MODES,mode)?TIME_MODES[mode]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznany tryb czasu."};
     const cost=timeCost(mode);
     const canAfford=state.parts>=cost.parts&&layers.dreams.lucidity>=cost.lucidity;
@@ -3542,7 +3567,7 @@ button[data-cooldown] { opacity: .6; }
         else if(tm.mode==="fast"){state.heat=clamp(state.heat+2,0,100);tm.interventions++;
           if(tm.manualBalls%7===0){state.parts+=1;tm.partsFromFast++;}}
         if(tm.ballsLeft<=0){const doneMode=tm.mode;tm.mode="normal";tm.rewindLeft=0;
-          tm.lastOutcome=`Tryb ${TIME_MODES[doneMode].name} wygasł po serii: czas zwykły, bez kary za nieobecność.`;
+          tm.lastOutcome=`Tryb ${(own(TIME_MODES,doneMode)?TIME_MODES[doneMode]:undefined).name} wygasł po serii: czas zwykły, bez kary za nieobecność.`;
           detail=tm.lastOutcome;emitEvent(state,"time.expired","time",detail);}
       }
     }
@@ -3552,7 +3577,7 @@ button[data-cooldown] { opacity: .6; }
     if(!cn.rules.length)return detail?{ok:true,detail}:null;
     const finished=[];
     for(const r of cn.rules){
-      const def=CONSTITUTION_RULES[r.id];
+      const def=(own(CONSTITUTION_RULES,r.id)?CONSTITUTION_RULES[r.id]:undefined);
       if(!r.slots.includes(slot))r.slots.push(slot);
       let hit=false,breach=false;
       if(r.id==="cool_head"){hit=heat<60;breach=heat>=85;}
@@ -3575,7 +3600,7 @@ button[data-cooldown] { opacity: .6; }
       if(r.breaches>def.maxBreaches||r.progress>=35)finished.push(r);
     }
     for(const r of finished){
-      const def=CONSTITUTION_RULES[r.id];
+      const def=(own(CONSTITUTION_RULES,r.id)?CONSTITUTION_RULES[r.id]:undefined);
       cn.rules=cn.rules.filter(x=>x!==r);
       const fulfilled=r.hits>=def.target&&r.breaches<=def.maxBreaches;
       if(fulfilled){
@@ -3622,7 +3647,7 @@ button[data-cooldown] { opacity: .6; }
     const cl=ensureLayers(state).collapse;
     if(cl.enabled&&collapseUnlocked(state))cl.unlockedEver=true;
     return{enabled:cl.enabled,unlocked:collapseUnlocked(state),
-      active:cl.active?{...cl.active,slots:[...cl.active.slots],def:COLLAPSE_LAWS[cl.active.id]}:null,
+      active:cl.active?{...cl.active,slots:[...cl.active.slots],def:(own(COLLAPSE_LAWS,cl.active.id)?COLLAPSE_LAWS[cl.active.id]:undefined)}:null,
       collapses:cl.collapses,decisions:cl.decisions,interventions:cl.interventions,
       failures:cl.failures,recoveries:cl.recoveries,refused:cl.refused,
       awaitingRecovery:cl.awaitingRecovery,lastOutcome:cl.lastOutcome,
@@ -3635,7 +3660,7 @@ button[data-cooldown] { opacity: .6; }
     if(!cl.enabled)return{ok:false,reason:"Warstwa kolapsu jest wyłączona w prototypie."};
     if(!collapseUnlocked(state))return{ok:false,reason:"Kolaps otworzy się po spełnionym artykule, przy 3 Legitymacji, po 10 prestiżach albo przy 2600 Iskrach."};
     const id=typeof choice==="string"?choice.replace(/^collapse:/,""):choice&&(choice.id||choice.law);
-    const def=own(COLLAPSE_LAWS,id)?COLLAPSE_LAWS[id]:null;
+    const def=own(COLLAPSE_LAWS,id)?(own(COLLAPSE_LAWS,id)?COLLAPSE_LAWS[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznane prawo kolapsu."};
     const cost=collapseCost(),forecast=collapseForecast(state,id);
     const canAfford=state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent;
@@ -3645,7 +3670,7 @@ button[data-cooldown] { opacity: .6; }
       detail:`${def.glyph} ${def.name}: PRAWO ${def.law}; warunek: ${def.condition}, cel ${def.target} trafień w 35 ręcznych kulkach. `+
         `ZOSTAJE: atlas, blueprinty, Legitymacja, build i konto. ZNIKA: koszt ${cost.parts} części i ${cost.precedent} Precedensów, `+
         `tryb czasu wraca do zwykłego, ciepło startuje z 35%. Prognoza spełnienia ok. ${forecast}%. `+
-        `Sukces: +8 części, +2 Legitymacji i wpis atlasu ${ATLAS_ENTRIES[def.entry].name} jako wybór. `+
+        `Sukces: +8 części, +2 Legitymacji i wpis atlasu ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name} jako wybór. `+
         `Porażka nie kasuje buildu ani atlasu; brak kolapsu i odmowa zostają strategią.`};
   }
   function applyCollapse(state,choice){
@@ -3664,7 +3689,7 @@ button[data-cooldown] { opacity: .6; }
     }
     const preview=previewCollapse(state,raw);
     if(!preview.ok)return preview;
-    if(cl.active)return{ok:false,reason:`${COLLAPSE_LAWS[cl.active.id].name} już trwa: ${cl.active.progress}/35 ręcznych kulek.`};
+    if(cl.active)return{ok:false,reason:`${(own(COLLAPSE_LAWS,cl.active.id)?COLLAPSE_LAWS[cl.active.id]:undefined).name} już trwa: ${cl.active.progress}/35 ręcznych kulek.`};
     if(!preview.canAfford)return{ok:false,reason:`Kolaps kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedensów. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
     state.parts-=preview.cost.parts;
     layers.contractClauses.precedent-=preview.cost.precedent;
@@ -3680,7 +3705,7 @@ button[data-cooldown] { opacity: .6; }
     const at=ensureLayers(state).atlas;
     if(at.enabled&&atlasUnlocked(state))at.unlockedEver=true;
     return{enabled:at.enabled,unlocked:atlasUnlocked(state),entries:[...at.entries],
-      active:at.active?{...at.active,slots:[...at.active.slots],def:ATLAS_ENTRIES[at.active.id]}:null,
+      active:at.active?{...at.active,slots:[...at.active.slots],def:(own(ATLAS_ENTRIES,at.active.id)?ATLAS_ENTRIES[at.active.id]:undefined)}:null,
       decisions:at.decisions,interventions:at.interventions,failures:at.failures,
       recoveries:at.recoveries,applied:at.applied,refused:at.refused,
       awaitingRecovery:at.awaitingRecovery,lastOutcome:at.lastOutcome,
@@ -3693,13 +3718,13 @@ button[data-cooldown] { opacity: .6; }
     if(!at.enabled)return{ok:false,reason:"Warstwa atlasu jest wyłączona w prototypie."};
     if(!atlasUnlocked(state))return{ok:false,reason:"Atlas otworzy się z kolapsem po artykule/Legitymacji, po 10 prestiżach albo przy 2600 Iskrach."};
     const id=typeof entryId==="string"?entryId.replace(/^entry:/,""):entryId&&(entryId.id||entryId.entry);
-    const def=own(ATLAS_ENTRIES,id)?ATLAS_ENTRIES[id]:null;
+    const def=own(ATLAS_ENTRIES,id)?(own(ATLAS_ENTRIES,id)?ATLAS_ENTRIES[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznany wpis atlasu."};
     const discovered=at.entries.includes(id),cost={parts:3};
     return{ok:true,entry:id,def,cost,discovered,canAfford:discovered&&state.parts>=cost.parts,
       active:!!(at.active&&at.active.id===id),
       detail:`${def.glyph} ${def.name}: ${def.desc} Efekt przez 35 ręcznych kulek: ${def.effect}. `+
-        `Koszt włączenia: ${cost.parts} części. ${discovered?"Wpis odkryty w atlasie.":`Wpis nieodkryty: najpierw spełnij ${COLLAPSE_LAWS[def.from].name}.`} `+
+        `Koszt włączenia: ${cost.parts} części. ${discovered?"Wpis odkryty w atlasie.":`Wpis nieodkryty: najpierw spełnij ${(own(COLLAPSE_LAWS,def.from)?COLLAPSE_LAWS[def.from]:undefined).name}.`} `+
         `Atlas zachowuje różnorodność jako wybór, nie automatyczną premię; brak wpisu i odmowa zostają strategią.`};
   }
   function applyAtlasEntry(state,entryId){
@@ -3718,8 +3743,8 @@ button[data-cooldown] { opacity: .6; }
     }
     const preview=previewAtlasEntry(state,raw);
     if(!preview.ok)return preview;
-    if(!preview.discovered)return{ok:false,reason:`${preview.def.name} jest nieodkryty: najpierw spełnij ${COLLAPSE_LAWS[preview.def.from].name}. Atlas nie daje premii bez odkrycia.`};
-    if(at.active)return{ok:false,reason:`${ATLAS_ENTRIES[at.active.id].name} już działa: ${at.active.progress}/35 ręcznych kulek.`};
+    if(!preview.discovered)return{ok:false,reason:`${preview.def.name} jest nieodkryty: najpierw spełnij ${(own(COLLAPSE_LAWS,preview.def.from)?COLLAPSE_LAWS[preview.def.from]:undefined).name}. Atlas nie daje premii bez odkrycia.`};
+    if(at.active)return{ok:false,reason:`${(own(ATLAS_ENTRIES,at.active.id)?ATLAS_ENTRIES[at.active.id]:undefined).name} już działa: ${at.active.progress}/35 ręcznych kulek.`};
     if(!preview.canAfford)return{ok:false,reason:`Wpis atlasu kosztuje ${preview.cost.parts} części. Masz ${state.parts}.`};
     state.parts-=preview.cost.parts;
     at.active={id:preview.entry,progress:0,hits:0,slots:[]};
@@ -3749,7 +3774,7 @@ button[data-cooldown] { opacity: .6; }
           at.active=null;
           let recovered=false;
           if(at.awaitingRecovery){at.recoveries++;at.awaitingRecovery=false;recovered=true;}
-          at.lastOutcome=`${ATLAS_ENTRIES[a.id].name} zakończył serię: trafienia ${a.hits}. Wpis zostaje w atlasie jako wybór na kolejną serię.${recovered?" Powrót po porażce zaliczony.":""}`;
+          at.lastOutcome=`${(own(ATLAS_ENTRIES,a.id)?ATLAS_ENTRIES[a.id]:undefined).name} zakończył serię: trafienia ${a.hits}. Wpis zostaje w atlasie jako wybór na kolejną serię.${recovered?" Powrót po porażce zaliczony.":""}`;
           detail=at.lastOutcome;emitEvent(state,"atlas.expired","atlas",detail);
         }
       }
@@ -3757,7 +3782,7 @@ button[data-cooldown] { opacity: .6; }
     if(!cl.enabled||!collapseUnlocked(state))return detail?{ok:true,detail}:null;
     cl.manualBalls++;
     if(!cl.active)return detail?{ok:true,detail}:null;
-    const a=cl.active,def=COLLAPSE_LAWS[a.id];
+    const a=cl.active,def=(own(COLLAPSE_LAWS,a.id)?COLLAPSE_LAWS[a.id]:undefined);
     if(!a.slots.includes(slot))a.slots.push(slot);
     let hit=false;
     if(a.id==="cool_collapse")hit=heat<60;
@@ -3777,7 +3802,7 @@ button[data-cooldown] { opacity: .6; }
         let recovered=false;
         if(cl.awaitingRecovery){cl.recoveries++;cl.awaitingRecovery=false;recovered=true;}
         cl.lastOutcome=`${def.name} spełniony: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
-          `+8 części, +2 Legitymacji${isNew?`, nowy wpis atlasu: ${ATLAS_ENTRIES[def.entry].name}`:", wpis atlasu już znany"}.`+
+          `+8 części, +2 Legitymacji${isNew?`, nowy wpis atlasu: ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name}`:", wpis atlasu już znany"}.`+
           `${recovered?" Powrót po złym kolapsie zaliczony.":""}`;
         emitEvent(state,"collapse.fulfilled","collapse",cl.lastOutcome);
       }else{
@@ -3809,7 +3834,7 @@ button[data-cooldown] { opacity: .6; }
     const h=Math.sin((epoch+1)*127.1+223*311.7)*43758.5453;
     const frac=h-Math.floor(h);
     const sell=12+Math.round(frac*28);
-    return{sell,buy:sell+7};
+    return{sell,buy:sell+5};
   }
   function weatherKindAt(epoch){
     const h=Math.sin((epoch+1)*269.5+227*183.3)*28001.8384;
@@ -3895,8 +3920,8 @@ button[data-cooldown] { opacity: .6; }
     if(wt.enabled&&weatherUnlocked(state))wt.unlockedEver=true;
     wt.forecast=weatherForecast(state);
     return{enabled:wt.enabled,unlocked:weatherUnlocked(state),forecast:wt.forecast,
-      current:WEATHER_KINDS[wt.forecast.current],next:WEATHER_KINDS[wt.forecast.next],
-      stance:wt.stance,stanceDef:WEATHER_STANCES[wt.stance],epoch:wt.epoch,ballsLeft:wt.ballsLeft,
+      current:(own(WEATHER_KINDS,wt.forecast.current)?WEATHER_KINDS[wt.forecast.current]:undefined),next:(own(WEATHER_KINDS,wt.forecast.next)?WEATHER_KINDS[wt.forecast.next]:undefined),
+      stance:wt.stance,stanceDef:(own(WEATHER_STANCES,wt.stance)?WEATHER_STANCES[wt.stance]:undefined),epoch:wt.epoch,ballsLeft:wt.ballsLeft,
       decisions:wt.decisions,interventions:wt.interventions,failures:wt.failures,
       recoveries:wt.recoveries,refused:wt.refused,awaitingRecovery:wt.awaitingRecovery,
       lastOutcome:wt.lastOutcome,
@@ -3907,7 +3932,7 @@ button[data-cooldown] { opacity: .6; }
     if(!wt.enabled)return{ok:false,reason:"Warstwa pogody jest wyłączona w prototypie."};
     if(!weatherUnlocked(state))return{ok:false,reason:"Pogoda otworzy się z rynkiem po kolapsie/atlasie, po 11 prestiżach albo przy 3200 Iskrach."};
     const fc=weatherForecast(state);wt.forecast=fc;
-    const cur=WEATHER_KINDS[fc.current],next=WEATHER_KINDS[fc.next];
+    const cur=(own(WEATHER_KINDS,fc.current)?WEATHER_KINDS[fc.current]:undefined),next=(own(WEATHER_KINDS,fc.next)?WEATHER_KINDS[fc.next]:undefined);
     return{ok:true,forecast:fc,current:cur,next,
       detail:`Pogoda epoki ${fc.epoch}: ${cur.glyph} ${cur.name} — ${cur.desc} Ryzyko: ${cur.risk}. `+
         `Epoka kończy się za ${fc.ballsLeft} ręcznych kulek; następna: ${next.glyph} ${next.name}. `+
@@ -3920,7 +3945,7 @@ button[data-cooldown] { opacity: .6; }
     if(!weatherUnlocked(state))return{ok:false,reason:"Pogoda otworzy się z rynkiem po kolapsie/atlasie, po 11 prestiżach albo przy 3200 Iskrach."};
     const raw=typeof choice==="string"?choice.replace(/^stance:/,""):choice&&(choice.stance||choice.id||choice.action)||"";
     const id=raw==="refuse"||raw==="manual"?"none":raw;
-    const def=own(WEATHER_STANCES,id)?WEATHER_STANCES[id]:null;
+    const def=own(WEATHER_STANCES,id)?(own(WEATHER_STANCES,id)?WEATHER_STANCES[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznana postawa pogodowa."};
     if(wt.stance===id){
       if(id==="none"&&wt.manualBalls-wt.manualBallsAtRefuse<35&&wt.refused>0)
@@ -3950,13 +3975,13 @@ button[data-cooldown] { opacity: .6; }
         layers.fields.shards=clamp(layers.fields.shards+1,0,999);wt.interventions++;}
       if(wt.stance==="shelter"){state.heat=clamp(state.heat-2,0,100);wt.interventions++;
         if(wt.manualBalls%10===0)state.parts+=1;}
-      else if(wt.stance==="ride"){state.heat=clamp(state.heat+4,0,100);wt.interventions++;
-        if((kind==="storm"||kind==="heatwave")&&wt.manualBalls%18===0)state.parts+=1;}
+      else if(wt.stance==="ride"){state.heat=clamp(state.heat+5,0,100);wt.interventions++;
+        if((kind==="storm"||kind==="heatwave")&&wt.manualBalls%24===0)state.parts+=1;}
       else if(wt.stance==="anchor"){state.heat=clamp(state.heat-1,0,100);wt.interventions++;
         if(wt.manualBalls%10===0&&layers.fields.enabled)layers.fields.shards=clamp(layers.fields.shards+1,0,999);}
-      if(heat>=95&&!wt.epochFailed&&(wt.stance==="ride"||kind==="heatwave")){
+      if(heat>=(wt.stance==="ride"?90:95)&&!wt.epochFailed&&(wt.stance==="ride"||kind==="heatwave")){
         wt.epochFailed=true;wt.failures++;wt.awaitingRecovery=true;
-        wt.lastOutcome=`Pogoda ${WEATHER_KINDS[kind].name}: seria przegrzana przy postawie ${WEATHER_STANCES[wt.stance].name}. Build bez strat; powrót to schronienie/kotwica w kolejnej epoce.`;
+        wt.lastOutcome=`Pogoda ${(own(WEATHER_KINDS,kind)?WEATHER_KINDS[kind]:undefined).name}: seria przegrzana przy postawie ${(own(WEATHER_STANCES,wt.stance)?WEATHER_STANCES[wt.stance]:undefined).name}. Build bez strat; powrót to schronienie/kotwica w kolejnej epoce.`;
         detail=wt.lastOutcome;emitEvent(state,"weather.failed","weather",detail);
       }
       wt.ballsLeft--;
@@ -3966,8 +3991,8 @@ button[data-cooldown] { opacity: .6; }
         wt.forecast=weatherForecast(state);
         if(wt.awaitingRecovery&&!wasFailed&&(doneStance==="shelter"||doneStance==="anchor")){
           wt.recoveries++;wt.awaitingRecovery=false;
-          wt.lastOutcome=`Pogoda: epoka ${wt.epoch} (${WEATHER_KINDS[wt.forecast.current].name}), powrót po przegrzanej serii zaliczony postawą ${WEATHER_STANCES[doneStance].name}.`;
-        }else wt.lastOutcome=`Pogoda: nowa epoka ${wt.epoch}: ${WEATHER_KINDS[wt.forecast.current].name}, następna ${WEATHER_KINDS[wt.forecast.next].name}. Wybierz postawę albo graj bez niej.`;
+          wt.lastOutcome=`Pogoda: epoka ${wt.epoch} (${(own(WEATHER_KINDS,wt.forecast.current)?WEATHER_KINDS[wt.forecast.current]:undefined).name}), powrót po przegrzanej serii zaliczony postawą ${(own(WEATHER_STANCES,doneStance)?WEATHER_STANCES[doneStance]:undefined).name}.`;
+        }else wt.lastOutcome=`Pogoda: nowa epoka ${wt.epoch}: ${(own(WEATHER_KINDS,wt.forecast.current)?WEATHER_KINDS[wt.forecast.current]:undefined).name}, następna ${(own(WEATHER_KINDS,wt.forecast.next)?WEATHER_KINDS[wt.forecast.next]:undefined).name}. Wybierz postawę albo graj bez niej.`;
         detail=wt.lastOutcome;emitEvent(state,"weather.epoch","weather",detail);
       }
     }
@@ -4027,7 +4052,7 @@ button[data-cooldown] { opacity: .6; }
     const ob=ensureLayers(state).orbits;
     if(ob.enabled&&orbitsUnlocked(state))ob.unlockedEver=true;
     return{enabled:ob.enabled,unlocked:orbitsUnlocked(state),
-      active:ob.active?{...ob.active,slots:[...ob.active.slots],def:ORBITS[ob.active.id]}:null,
+      active:ob.active?{...ob.active,slots:[...ob.active.slots],def:(own(ORBITS,ob.active.id)?ORBITS[ob.active.id]:undefined)}:null,
       decisions:ob.decisions,interventions:ob.interventions,failures:ob.failures,
       recoveries:ob.recoveries,completed:ob.completed,refused:ob.refused,
       awaitingRecovery:ob.awaitingRecovery,lastOutcome:ob.lastOutcome,
@@ -4039,7 +4064,7 @@ button[data-cooldown] { opacity: .6; }
     if(!ob.enabled)return{ok:false,reason:"Warstwa orbit jest wyłączona w prototypie."};
     if(!orbitsUnlocked(state))return{ok:false,reason:"Orbity otworzą się po transakcji rynku, 2 decyzjach pogody, po 12 prestiżach albo przy 4000 Iskrach."};
     const id=typeof orbitId==="string"?orbitId.replace(/^orbit:/,""):orbitId&&(orbitId.id||orbitId.orbit);
-    const def=own(ORBITS,id)?ORBITS[id]:null;
+    const def=own(ORBITS,id)?(own(ORBITS,id)?ORBITS[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznana orbita."};
     const cost=orbitCost(),forecast=seriesForecast(state,"orbit",id);
     return{ok:true,orbit:id,def,cost,forecast,
@@ -4066,7 +4091,7 @@ button[data-cooldown] { opacity: .6; }
     }
     const preview=previewOrbit(state,raw);
     if(!preview.ok)return preview;
-    if(ob.active)return{ok:false,reason:`${ORBITS[ob.active.id].name} już trwa: ${ob.active.progress}/35 ręcznych kulek.`};
+    if(ob.active)return{ok:false,reason:`${(own(ORBITS,ob.active.id)?ORBITS[ob.active.id]:undefined).name} już trwa: ${ob.active.progress}/35 ręcznych kulek.`};
     if(!preview.canAfford)return{ok:false,reason:`Orbita kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedens. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
     state.parts-=preview.cost.parts;layers.contractClauses.precedent-=preview.cost.precedent;
     ob.active={id:preview.orbit,progress:0,hits:0,slots:[],forecast:preview.forecast};
@@ -4079,7 +4104,7 @@ button[data-cooldown] { opacity: .6; }
     const ec=ensureLayers(state).echoes;
     if(ec.enabled&&echoesUnlocked(state))ec.unlockedEver=true;
     return{enabled:ec.enabled,unlocked:echoesUnlocked(state),
-      active:ec.active?{...ec.active,slots:[...ec.active.slots],def:ECHOES[ec.active.id]}:null,
+      active:ec.active?{...ec.active,slots:[...ec.active.slots],def:(own(ECHOES,ec.active.id)?ECHOES[ec.active.id]:undefined)}:null,
       decisions:ec.decisions,interventions:ec.interventions,failures:ec.failures,
       recoveries:ec.recoveries,completed:ec.completed,refused:ec.refused,
       awaitingRecovery:ec.awaitingRecovery,lastOutcome:ec.lastOutcome,
@@ -4091,7 +4116,7 @@ button[data-cooldown] { opacity: .6; }
     if(!ec.enabled)return{ok:false,reason:"Warstwa ech jest wyłączona w prototypie."};
     if(!echoesUnlocked(state))return{ok:false,reason:"Echa otworzą się z orbitami po rynku/pogodzie, po 12 prestiżach albo przy 4000 Iskrach."};
     const id=typeof echoId==="string"?echoId.replace(/^echo:/,""):echoId&&(echoId.id||echoId.echo);
-    const def=own(ECHOES,id)?ECHOES[id]:null;
+    const def=own(ECHOES,id)?(own(ECHOES,id)?ECHOES[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznane echo."};
     const cost=echoCost(),forecast=seriesForecast(state,"echo",id);
     return{ok:true,echo:id,def,cost,forecast,
@@ -4117,7 +4142,7 @@ button[data-cooldown] { opacity: .6; }
     }
     const preview=previewEcho(state,raw);
     if(!preview.ok)return preview;
-    if(ec.active)return{ok:false,reason:`${ECHOES[ec.active.id].name} już trwa: ${ec.active.progress}/35 ręcznych kulek.`};
+    if(ec.active)return{ok:false,reason:`${(own(ECHOES,ec.active.id)?ECHOES[ec.active.id]:undefined).name} już trwa: ${ec.active.progress}/35 ręcznych kulek.`};
     if(!preview.canAfford)return{ok:false,reason:`Echo kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedens. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
     state.parts-=preview.cost.parts;layers.contractClauses.precedent-=preview.cost.precedent;
     ec.active={id:preview.echo,progress:0,hits:0,slots:[],forecast:preview.forecast};
@@ -4130,7 +4155,7 @@ button[data-cooldown] { opacity: .6; }
     const un=ensureLayers(state).universes;
     if(un.enabled&&universesUnlocked(state))un.unlockedEver=true;
     return{enabled:un.enabled,unlocked:universesUnlocked(state),active:un.active,
-      activeDef:UNIVERSES[un.active],decisions:un.decisions,interventions:un.interventions,
+      activeDef:(own(UNIVERSES,un.active)?UNIVERSES[un.active]:undefined),decisions:un.decisions,interventions:un.interventions,
       failures:un.failures,recoveries:un.recoveries,changes:un.changes,refused:un.refused,
       awaitingRecovery:un.awaitingRecovery,lastOutcome:un.lastOutcome,
       cooldownLeft:Math.max(0,35-(un.manualBalls-un.lastChangeManualBalls)),
@@ -4142,7 +4167,7 @@ button[data-cooldown] { opacity: .6; }
     if(!un.enabled)return{ok:false,reason:"Warstwa wszechświatów jest wyłączona w prototypie."};
     if(!universesUnlocked(state))return{ok:false,reason:"Wszechświaty otworzą się z orbitami po rynku/pogodzie, po 12 prestiżach albo przy 4000 Iskrach."};
     const id=typeof universeId==="string"?universeId.replace(/^universe:/,""):universeId&&(universeId.id||universeId.universe);
-    const def=own(UNIVERSES,id)?UNIVERSES[id]:null;
+    const def=own(UNIVERSES,id)?(own(UNIVERSES,id)?UNIVERSES[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznany wszechświat."};
     const cost=id==="home"?{parts:0,precedent:0}:universeCost();
     const cooldownLeft=Math.max(0,35-(un.manualBalls-un.lastChangeManualBalls));
@@ -4209,7 +4234,7 @@ button[data-cooldown] { opacity: .6; }
     if(ob.enabled&&orbitsUnlocked(state)){
       ob.manualBalls++;
       if(ob.active){
-        const a=ob.active,def=ORBITS[a.id];
+        const a=ob.active,def=(own(ORBITS,a.id)?ORBITS[a.id]:undefined);
         if(!a.slots.includes(slot))a.slots.push(slot);
         let hit=false;
         if(a.id==="low_orbit"){hit=slot>=2&&slot<=4&&heat<70;state.heat=clamp(state.heat-1,0,100);ob.interventions++;}
@@ -4239,7 +4264,7 @@ button[data-cooldown] { opacity: .6; }
     if(ec.enabled&&echoesUnlocked(state)){
       ec.manualBalls++;
       if(ec.active){
-        const a=ec.active,def=ECHOES[a.id];
+        const a=ec.active,def=(own(ECHOES,a.id)?ECHOES[a.id]:undefined);
         if(!a.slots.includes(slot))a.slots.push(slot);
         let hit=false;
         if(a.id==="repeat_echo")hit=ec.lastSlot===slot;
@@ -4278,8 +4303,8 @@ button[data-cooldown] { opacity: .6; }
   }
   function regulatorForecast(state,ruleId){
     const heat=state.heat||0;
-    const table={narrow_center:44,edge_tax:42,
-      cool_cap:heat<45?72:heat>80?20:50,diversity_audit:56};
+    const table={narrow_center:58,edge_tax:48,
+      cool_cap:heat<45?64:heat>80?20:50,diversity_audit:52};
     return clamp(Math.round((table[ruleId]||40)+ensureLayers(state).bossRegulator.targetRelief*4),2,94);
   }
   function regulatorCost(){return{parts:8,precedent:4};}
@@ -4287,12 +4312,12 @@ button[data-cooldown] { opacity: .6; }
     const br=ensureLayers(state).bossRegulator;
     if(br.enabled&&bossRegulatorUnlocked(state))br.unlockedEver=true;
     return{enabled:br.enabled,unlocked:bossRegulatorUnlocked(state),
-      active:br.active?{...br.active,slots:[...br.active.slots],def:REGULATOR_RULES[br.active.id]}:null,
+      active:br.active?{...br.active,slots:[...br.active.slots],def:(own(REGULATOR_RULES,br.active.id)?REGULATOR_RULES[br.active.id]:undefined)}:null,
       decisions:br.decisions,interventions:br.interventions,failures:br.failures,
       recoveries:br.recoveries,wins:br.wins,refused:br.refused,targetRelief:br.targetRelief,
       awaitingRecovery:br.awaitingRecovery,lastOutcome:br.lastOutcome,
       catalog:REGULATOR_RULE_IDS.map(id=>({...REGULATOR_RULES[id],
-        target:Math.max(1,REGULATOR_RULES[id].target-br.targetRelief),
+        target:Math.max(1,(own(REGULATOR_RULES,id)?REGULATOR_RULES[id]:undefined).target-br.targetRelief),
         active:!!(br.active&&br.active.id===id),
         forecast:regulatorForecast(state,id),cost:regulatorCost()}))};
   }
@@ -4301,7 +4326,7 @@ button[data-cooldown] { opacity: .6; }
     if(!br.enabled)return{ok:false,reason:"Warstwa Regulatora jest wyłączona w prototypie."};
     if(!bossRegulatorUnlocked(state))return{ok:false,reason:"Regulator otworzy się po zmianie wszechświata, ukończonej orbicie, po 13 prestiżach albo przy 5000 Iskrach."};
     const id=typeof choice==="string"?choice.replace(/^boss:/,""):choice&&(choice.id||choice.rule);
-    const def=own(REGULATOR_RULES,id)?REGULATOR_RULES[id]:null;
+    const def=own(REGULATOR_RULES,id)?(own(REGULATOR_RULES,id)?REGULATOR_RULES[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznana reguła Regulatora."};
     const cost=regulatorCost(),forecast=regulatorForecast(state,id);
     const target=Math.max(1,def.target-br.targetRelief);
@@ -4357,7 +4382,7 @@ button[data-cooldown] { opacity: .6; }
     }
     const preview=previewBossRegulator(state,raw);
     if(!preview.ok)return preview;
-    if(br.active)return{ok:false,reason:`${REGULATOR_RULES[br.active.id].name} już trwa: ${br.active.progress}/35 ręcznych kulek.`};
+    if(br.active)return{ok:false,reason:`${(own(REGULATOR_RULES,br.active.id)?REGULATOR_RULES[br.active.id]:undefined).name} już trwa: ${br.active.progress}/35 ręcznych kulek.`};
     if(!preview.canAfford)return{ok:false,reason:`Regulator kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedensów. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
     state.parts-=preview.cost.parts;layers.contractClauses.precedent-=preview.cost.precedent;
     br.active={id:preview.rule,progress:0,hits:0,slots:[],forecast:preview.forecast,
@@ -4374,7 +4399,7 @@ button[data-cooldown] { opacity: .6; }
     br.manualBalls++;
     if(!br.active)return null;
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
-    const a=br.active,def=REGULATOR_RULES[a.id];
+    const a=br.active,def=(own(REGULATOR_RULES,a.id)?REGULATOR_RULES[a.id]:undefined);
     if(!a.slots.includes(slot))a.slots.push(slot);
     let hit=false;
     if(a.id==="narrow_center"){hit=slot===3;
@@ -4417,7 +4442,7 @@ button[data-cooldown] { opacity: .6; }
       (state.prestiges||0)>=2 || (state.sparks||0)>=150 || layers.topology.routesDone>=3;
   }
   function scaleGate(state, policyId) {
-    const layers=ensureLayers(state), pol=SCALE_POLICIES[policyId||layers.scale.policy]||SCALE_POLICIES.guardian;
+    const layers=ensureLayers(state), pol=(own(SCALE_POLICIES,policyId||layers.scale.policy)?SCALE_POLICIES[policyId||layers.scale.policy]:undefined)||SCALE_POLICIES.guardian;
     const gates=new Set(pol.gates);
     if (gates.has("boss") && state.activeContract && state.activeContract.boss)
       return {id:"boss",reason:"Bramka: aktywny boss. Paczka stoi, żeby boss nie zniknął w statystyce."};
@@ -4435,7 +4460,7 @@ button[data-cooldown] { opacity: .6; }
   }
   function scaleModel(state, options) {
     const opts=options||{}, layers=ensureLayers(state), sc=layers.scale;
-    const pol=SCALE_POLICIES[opts.policy||sc.policy]||SCALE_POLICIES.guardian;
+    const pol=(own(SCALE_POLICIES,opts.policy||sc.policy)?SCALE_POLICIES[opts.policy||sc.policy]:undefined)||SCALE_POLICIES.guardian;
     const threshold=SCALE_THRESHOLDS.includes(int(opts.threshold,sc.threshold))?int(opts.threshold,sc.threshold):pol.threshold;
     const bp=opts.blueprint||tableBlueprint(state,0);
     const topo=bp.topology||{};
@@ -4482,7 +4507,7 @@ button[data-cooldown] { opacity: .6; }
   function scaleConfig(state) {
     const layers=ensureLayers(state),sc=layers.scale,model=scaleModel(state);
     return {enabled:sc.enabled,unlocked:scaleUnlocked(state),cycles:sc.cycles,
-      policy:SCALE_POLICIES[sc.policy],policies:Object.values(SCALE_POLICIES),
+      policy:(own(SCALE_POLICIES,sc.policy)?SCALE_POLICIES[sc.policy]:undefined),policies:Object.values(SCALE_POLICIES),
       threshold:sc.threshold,packSize:sc.packSize,queueRemaining:sc.queueRemaining,
       queueTotal:sc.queueTotal,progress:sc.progress,progressNeed:model.progressNeed,
       packsDone:sc.packsDone,cyclesDone:sc.cyclesDone,prestigesFromPacks:sc.prestigesFromPacks,
@@ -4492,7 +4517,7 @@ button[data-cooldown] { opacity: .6; }
       gate:scaleGate(state),forecast:simulatePrestigePack(state,{count:sc.packSize,packSize:sc.packSize})};
   }
   function applyScalePolicy(state, policyId, countDecision) {
-    const layers=ensureLayers(state),sc=layers.scale,pol=SCALE_POLICIES[policyId];
+    const layers=ensureLayers(state),sc=layers.scale,pol=(own(SCALE_POLICIES,policyId)?SCALE_POLICIES[policyId]:undefined);
     if(!pol)return{ok:false,reason:"Nieznana polityka skali prestiżu."};
     if(!sc.enabled)return{ok:false,reason:"Warstwa skali prestiżu jest wyłączona w prototypie."};
     if(!scaleUnlocked(state))return{ok:false,reason:"Skala prestiżu odblokuje się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras."};
@@ -4528,12 +4553,12 @@ button[data-cooldown] { opacity: .6; }
     const forecast=simulatePrestigePack(state,{count:size,packSize:size});
     sc.cycles-=cost;state.sparks-=sparkCost;sc.packSize=size;sc.queueRemaining=size;sc.queueTotal=size;sc.progress=0;
     sc.unlockedEver=true;sc.decisions+=1;sc.lastGate=forecast.gate?forecast.gate.reason:null;
-    sc.lastOutcome=`Paczka ${size} cykli uruchomiona polityką ${SCALE_POLICIES[sc.policy].name}. Prognoza: ok. ${forecast.sparks} Iskier, mediana ${forecast.medianSparks.toFixed(1)}/cykl, ok. ${forecast.manualBalls} ręcznych kulek aktywnej serii. Offline i automatyka nie rozwiązują cykli.`;
+    sc.lastOutcome=`Paczka ${size} cykli uruchomiona polityką ${(own(SCALE_POLICIES,sc.policy)?SCALE_POLICIES[sc.policy]:undefined).name}. Prognoza: ok. ${forecast.sparks} Iskier, mediana ${forecast.medianSparks.toFixed(1)}/cykl, ok. ${forecast.manualBalls} ręcznych kulek aktywnej serii. Offline i automatyka nie rozwiązują cykli.`;
     emitEvent(state,"scale.pack_started","player",sc.lastOutcome);
     return{ok:true,packSize:size,cost,sparkCost,forecast,detail:sc.lastOutcome};
   }
   function resolveScaleCycles(state, wanted) {
-    const layers=ensureLayers(state),sc=layers.scale,pol=SCALE_POLICIES[sc.policy];
+    const layers=ensureLayers(state),sc=layers.scale,pol=(own(SCALE_POLICIES,sc.policy)?SCALE_POLICIES[sc.policy]:undefined);
     const count=Math.min(sc.queueRemaining,Math.max(0,int(wanted,0)));
     if(count<=0)return null;
     const model=scaleModel(state);
@@ -4565,7 +4590,7 @@ button[data-cooldown] { opacity: .6; }
   function advancePrestigePack(state, outcome) {
     const layers=ensureLayers(state),sc=layers.scale;
     if(!sc.enabled||sc.queueRemaining<=0||!outcome||outcome.automated||outcome.countsForContract===false)return null;
-    const pol=SCALE_POLICIES[sc.policy];
+    const pol=(own(SCALE_POLICIES,sc.policy)?SCALE_POLICIES[sc.policy]:undefined);
     // Kartograf dokłada decyzję trasy, zamiast tylko mnożyć dochód.
     if(pol.id==="cartographer"&&layers.topology.enabled&&topologyUnlocked(state)&&layers.topology.edges.length&&!layers.topology.route&&!(state.activeContract&&state.activeContract.boss)){
       const routeId=sc.cyclesDone%2?"zigzag":"edge";
@@ -4678,8 +4703,8 @@ button[data-cooldown] { opacity: .6; }
         clone.layers.fields.law = null;
       } else {
         clone.layers.fields.enabled = true;
-        clone.layers.fields.law = FIELD_LAWS[options.field.law] ? options.field.law : null;
-        clone.layers.fields.zone = FIELD_ZONES[options.field.zone] ? options.field.zone : "center";
+        clone.layers.fields.law = (own(FIELD_LAWS,options.field.law)?FIELD_LAWS[options.field.law]:undefined) ? options.field.law : null;
+        clone.layers.fields.zone = (own(FIELD_ZONES,options.field.zone)?FIELD_ZONES[options.field.zone]:undefined) ? options.field.zone : "center";
         clone.layers.fields.direction = options.field.direction === -1 ? -1 : 1;
       }
     }
@@ -4687,7 +4712,7 @@ button[data-cooldown] { opacity: .6; }
       if (!options.topology) { clone.layers.topology.edges=[]; clone.layers.topology.membrane=null; clone.layers.topology.loads={}; }
       else {
         clone.layers.topology.enabled=true; clone.layers.topology.unlockedEver=true;
-        clone.layers.topology.edges=[...new Set((options.topology.edges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))].slice(0,5);
+        clone.layers.topology.edges=[...new Set((options.topology.edges||[]).filter(id=>(own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined)))].slice(0,5);
         clone.layers.topology.membrane=clone.layers.topology.edges.includes(options.topology.membrane)?options.topology.membrane:null;
         clone.layers.topology.membraneDir=options.topology.membraneDir===-1?-1:1;
         clone.layers.topology.loads={};
@@ -4715,7 +4740,7 @@ button[data-cooldown] { opacity: .6; }
     const effectiveBlueprint = (Object.prototype.hasOwnProperty.call(opts,"topology") || Object.prototype.hasOwnProperty.call(opts,"field"))
       ? tableBlueprint(simState, depth) : blueprint;
     const board = createBoard(simState, effectiveBlueprint);
-    const material = MATERIALS[opts.material] ? opts.material : "standard";
+    const material = (own(MATERIALS,opts.material)?MATERIALS[opts.material]:undefined) ? opts.material : "standard";
     const aimX = clamp(num(opts.aimX, state.lastEmitterX || 210), 36, 384);
     const aimSpread = clamp(num(opts.aimSpread, depth === 1 ? 6 : 55), 0, 160);
     const power = clamp(num(opts.power, state.lastEmitterPower == null ? 0.35 : state.lastEmitterPower), 0, 1);
@@ -4810,11 +4835,11 @@ button[data-cooldown] { opacity: .6; }
   }
   function setRecursionPolicy(state, policyId) {
     const layers = ensureLayers(state);
-    if (!RECURSION_POLICIES[policyId]) return { ok: false, reason: "Nieznana polityka rekurencji." };
+    if (!(own(RECURSION_POLICIES,policyId)?RECURSION_POLICIES[policyId]:undefined)) return { ok: false, reason: "Nieznana polityka rekurencji." };
     layers.recursion.policy = policyId;
     emitEvent(state, "policy.decision", "player",
-      `Polityka rekurencji: ${RECURSION_POLICIES[policyId].name}.`);
-    return { ok: true, policy: RECURSION_POLICIES[policyId] };
+      `Polityka rekurencji: ${(own(RECURSION_POLICIES,policyId)?RECURSION_POLICIES[policyId]:undefined).name}.`);
+    return { ok: true, policy: (own(RECURSION_POLICIES,policyId)?RECURSION_POLICIES[policyId]:undefined) };
   }
   function spendDepth(state, actionId) {
     const layers = ensureLayers(state);
@@ -5137,8 +5162,8 @@ button[data-cooldown] { opacity: .6; }
     const layers = ensureLayers(state);
     if (!layers.fields.enabled) return { ok: false, reason: "Warstwa pól jest wyłączona w prototypie." };
     if (!fieldsUnlocked(state)) return { ok: false, reason: "Pola lokalne odblokują się po drugim kontrakcie." };
-    if (!FIELD_LAWS[lawId]) return { ok: false, reason: "Nieznane prawo pola." };
-    if (!FIELD_ZONES[zoneId]) return { ok: false, reason: "Nieznana strefa pola." };
+    if (!(own(FIELD_LAWS,lawId)?FIELD_LAWS[lawId]:undefined)) return { ok: false, reason: "Nieznane prawo pola." };
+    if (!(own(FIELD_ZONES,zoneId)?FIELD_ZONES[zoneId]:undefined)) return { ok: false, reason: "Nieznana strefa pola." };
     if (state.activeContract && state.activeContract.boss) {
       return { ok: false, reason: "Podczas bossa prawo zmienisz tylko interwencją łańcucha." };
     }
@@ -5153,12 +5178,12 @@ button[data-cooldown] { opacity: .6; }
     layers.fields.law = lawId;
     layers.fields.zone = zoneId;
     if (layers.chain.condition === "opposite" && layers.chain.gained === 0) layers.chain.condition = "boundary";
-    emitEvent(state, "field.assigned", "player", `${FIELD_LAWS[lawId].name} → strefa ${FIELD_ZONES[zoneId].name}.`);
-    return { ok: true, law: FIELD_LAWS[lawId], zone: FIELD_ZONES[zoneId], cost, first };
+    emitEvent(state, "field.assigned", "player", `${(own(FIELD_LAWS,lawId)?FIELD_LAWS[lawId]:undefined).name} → strefa ${(own(FIELD_ZONES,zoneId)?FIELD_ZONES[zoneId]:undefined).name}.`);
+    return { ok: true, law: (own(FIELD_LAWS,lawId)?FIELD_LAWS[lawId]:undefined), zone: (own(FIELD_ZONES,zoneId)?FIELD_ZONES[zoneId]:undefined), cost, first };
   }
   function spendChain(state, interventionId, arg) {
     const layers = ensureLayers(state);
-    const def = CHAIN_INTERVENTIONS[interventionId];
+    const def = (own(CHAIN_INTERVENTIONS,interventionId)?CHAIN_INTERVENTIONS[interventionId]:undefined);
     if (!layers.chain.enabled) return { ok: false, reason: "Łańcuch Rezonansu jest wyłączony w prototypie." };
     if (!def) return { ok: false, reason: "Nieznana interwencja łańcucha." };
     if (!fieldsUnlocked(state)) return { ok: false, reason: "Łańcuch odblokuje się po drugim kontrakcie." };
@@ -5181,11 +5206,11 @@ button[data-cooldown] { opacity: .6; }
     } else if (interventionId === "move") {
       const order = ["left", "center", "right"];
       const current = order.indexOf(layers.fields.zone);
-      const target = FIELD_ZONES[arg] ? arg : order[clamp(current + (arg === "left" ? -1 : 1), 0, 2)];
+      const target = (own(FIELD_ZONES,arg)?FIELD_ZONES[arg]:undefined) ? arg : order[clamp(current + (arg === "left" ? -1 : 1), 0, 2)];
       if (target === layers.fields.zone) return { ok: false, reason: "Pole jest już w tej strefie." };
       if (Math.abs(order.indexOf(target) - current) !== 1) return { ok: false, reason: "Łańcuchem przesuniesz pole tylko do sąsiedniej strefy." };
       layers.fields.zone = target;
-      detail = `Pole przesunięte do strefy: ${FIELD_ZONES[target].name}.`;
+      detail = `Pole przesunięte do strefy: ${(own(FIELD_ZONES,target)?FIELD_ZONES[target]:undefined).name}.`;
     } else if (interventionId === "shield") {
       if (layers.chain.shield) return { ok: false, reason: "Tarcza łańcucha jest już aktywna." };
       layers.chain.shield = true;
@@ -5214,7 +5239,7 @@ button[data-cooldown] { opacity: .6; }
     const chain = layers.chain;
     if (!chain.enabled || !fieldsUnlocked(state) || outcome.countsForContract === false) return null;
     const automated = !!outcome.automated;
-    const condition = CHAIN_CONDITIONS[chain.condition] || CHAIN_CONDITIONS.opposite;
+    const condition = (own(CHAIN_CONDITIONS,chain.condition)?CHAIN_CONDITIONS[chain.condition]:undefined) || CHAIN_CONDITIONS.opposite;
     let result = "neutral";
     let reason = "";
     if (condition.id === "boundary") {
@@ -5233,7 +5258,7 @@ button[data-cooldown] { opacity: .6; }
       else if (heat > 85) { result = "break"; reason = `Ciepło ${Math.round(heat)}% przekroczyło bezpieczne pasmo.`; }
       else reason = `Ciepło ${Math.round(heat)}% było poza pasmem, ale bez kary.`;
     } else if (condition.id === "modules") {
-      const distinct = new Set((outcome.events || []).filter((ev) => MODULES[ev])).size;
+      const distinct = new Set((outcome.events || []).filter((ev) => (own(MODULES,ev)?MODULES[ev]:undefined))).size;
       if (distinct >= 2) { result = "success"; reason = `Kulka trafiła ${distinct} różne moduły.`; }
       else if (distinct === 0) { result = "break"; reason = "Kulka nie trafiła żadnego modułu."; }
       else reason = "Jeden moduł to za mało na +1, ale bez kary.";
@@ -5379,30 +5404,30 @@ button[data-cooldown] { opacity: .6; }
     s.centerHits = Math.max(0, int(s.centerHits, 0));
     s.overheats = Math.max(0, int(s.overheats, 0));
     s.materials = { heavy: 0, light: 0, copper: 0, ...(isObj(s.materials) ? s.materials : {}) };
-    for (const k of Object.keys(s.materials)) s.materials[k] = clamp(int(s.materials[k], 0), 0, 999);
+    for (const k of Object.keys(s.materials)) { if (!["heavy","light","copper"].includes(k)) delete s.materials[k]; else s.materials[k] = clamp(int(s.materials[k], 0), 0, 999); }
     s.ownedModules = isObj(s.ownedModules) ? { ...s.ownedModules } : {};
     for (const k of Object.keys(s.ownedModules)) {
-      if (!MODULES[k]) delete s.ownedModules[k];
+      if (!(own(MODULES,k)?MODULES[k]:undefined)) delete s.ownedModules[k];
       else s.ownedModules[k] = clamp(int(s.ownedModules[k], 0), 0, 99);
     }
     s.placedModules = isObj(s.placedModules) ? { ...s.placedModules } : {};
     for (const [socketId, placed] of Object.entries(s.placedModules)) {
-      if (!SOCKETS.some((x) => x.id === socketId) || !isObj(placed) || !MODULES[placed.type]) {
+      if (!SOCKETS.some((x) => x.id === socketId) || !isObj(placed) || !(own(MODULES,placed.type)?MODULES[placed.type]:undefined)) {
         delete s.placedModules[socketId];
       } else {
-        placed.hp = clamp(num(placed.hp, MODULES[placed.type].hp), 0, moduleMaxHp(s, placed.type));
+        placed.hp = clamp(num(placed.hp, (own(MODULES,placed.type)?MODULES[placed.type]:undefined).hp), 0, moduleMaxHp(s, placed.type));
       }
     }
     s.upgrades = isObj(s.upgrades) ? { ...s.upgrades } : {};
     for (const pair of UPGRADE_PAIRS) {
       if (!pair.options.some((o) => o.id === s.upgrades[pair.id])) delete s.upgrades[pair.id];
     }
-    if (!DOCTRINES[s.doctrine]) s.doctrine = null;
+    if (!(own(DOCTRINES,s.doctrine)?DOCTRINES[s.doctrine]:undefined)) s.doctrine = null;
     s.sparks = clamp(int(s.sparks, 0), 0, 1000000000000);
     s.cores = clamp(int(s.cores, 0), 0, 1e9);
     s.prestiges = clamp(int(s.prestiges, 0), 0, 1000000000000);
-    if (!GALAXIES[s.galaxy]) s.galaxy = "none";
-    s.galaxiesDone = Array.isArray(s.galaxiesDone) ? s.galaxiesDone.filter((g) => GALAXIES[g]) : [];
+    if (!(own(GALAXIES,s.galaxy)?GALAXIES[s.galaxy]:undefined)) s.galaxy = "none";
+    s.galaxiesDone = Array.isArray(s.galaxiesDone) ? s.galaxiesDone.filter((g) => (own(GALAXIES,g)?GALAXIES[g]:undefined)) : [];
     s.automation = { ...base.automation, ...(isObj(s.automation) ? s.automation : {}) };
     s.automation.heatCap = clamp(int(s.automation.heatCap, 45), 10, 90);
     s.automation.reserve = clamp(int(s.automation.reserve, 2), 0, 20);
@@ -5422,9 +5447,9 @@ button[data-cooldown] { opacity: .6; }
       out.edgeLimit = clamp(int(c.edgeLimit, 3), 0, 999);
       out.rewardCoins = clamp(int(c.rewardCoins, 0), 0, 1e12);
       out.rewardParts = clamp(int(c.rewardParts, 0), 0, 1e6);
-      out.sequence = Array.isArray(c.sequence) ? c.sequence.filter((x) => x === "center" || MODULES[x]) : [];
+      out.sequence = Array.isArray(c.sequence) ? c.sequence.filter((x) => x === "center" || (own(MODULES,x)?MODULES[x]:undefined)) : [];
       out.seqIndex = clamp(int(c.seqIndex, 0), 0, 99);
-      out.material = MATERIALS[c.material] ? c.material : "standard";
+      out.material = (own(MATERIALS,c.material)?MATERIALS[c.material]:undefined) ? c.material : "standard";
       out.zone = ["left","center","right"].includes(c.zone) ? c.zone : null;
       out.title = typeof c.title === "string" ? c.title.slice(0, 120) : "Kontrakt";
       out.desc = typeof c.desc === "string" ? c.desc.slice(0, 300) : "";
@@ -5436,7 +5461,7 @@ button[data-cooldown] { opacity: .6; }
     s.achievements = Array.isArray(s.achievements) ? [...new Set(s.achievements.filter((x) => typeof x === "string" && x.length <= 64))].slice(0, 64) : [];
     s.generators = isObj(s.generators) ? { ...s.generators } : {};
     for (const k of Object.keys(s.generators)) {
-      if (!GENERATORS[k]) delete s.generators[k];
+      if (!(own(GENERATORS,k)?GENERATORS[k]:undefined)) delete s.generators[k];
       else s.generators[k] = clamp(int(s.generators[k], 0), 0, 999);
     }
     s.idleCoinAcc = clamp(num(s.idleCoinAcc, 0), 0, 1e9);
@@ -5444,22 +5469,22 @@ button[data-cooldown] { opacity: .6; }
     s.trees = isObj(s.trees) ? s.trees : {};
     for (const treeId of Object.keys(TREES)) {
       const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
-      s.trees[treeId] = owned.filter((id) => TREES[treeId].nodes.some((n) => n.id === id));
+      s.trees[treeId] = owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id));
     }
     s.challengeTokens = Math.max(0, int(s.challengeTokens, 0));
     s.mastery = isObj(s.mastery) ? s.mastery : {};
     s.mastery.modules = isObj(s.mastery.modules) ? { ...s.mastery.modules } : {};
     s.mastery.materials = isObj(s.mastery.materials) ? { ...s.mastery.materials } : {};
-    for (const k of Object.keys(s.mastery.modules)) s.mastery.modules[k] = clamp(int(s.mastery.modules[k], 0), 0, 1000000);
-    for (const k of Object.keys(s.mastery.materials)) s.mastery.materials[k] = clamp(int(s.mastery.materials[k], 0), 0, 1000000);
+    for (const k of Object.keys(s.mastery.modules)) { if (!own(MODULES,k)) delete s.mastery.modules[k]; else s.mastery.modules[k] = clamp(int(s.mastery.modules[k], 0), 0, 1000000); }
+    for (const k of Object.keys(s.mastery.materials)) { if (!own(MATERIALS,k)) delete s.mastery.materials[k]; else s.mastery.materials[k] = clamp(int(s.mastery.materials[k], 0), 0, 1000000); }
     s.doctrineRuns = isObj(s.doctrineRuns) ? { ...s.doctrineRuns } : {};
-    for (const k of Object.keys(s.doctrineRuns)) s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999);
+    for (const k of Object.keys(s.doctrineRuns)) { if (!own(DOCTRINES,k)) delete s.doctrineRuns[k]; else s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999); }
     s.researchData = Math.max(0, int(s.researchData, 0));
-    if (!DUTY_MODES[s.dutyMode]) s.dutyMode = "safe";
+    if (!(own(DUTY_MODES,s.dutyMode)?DUTY_MODES[s.dutyMode]:undefined)) s.dutyMode = "safe";
     s.theme = s.theme === "dark" ? "dark" : "amoled";
-    if (!MUTATIONS[s.activeMutation]) s.activeMutation = null;
-    s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => MUTATIONS[id]) : [];
-    s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => MUTATIONS[id]) : [];
+    if (!(own(MUTATIONS,s.activeMutation)?MUTATIONS[s.activeMutation]:undefined)) s.activeMutation = null;
+    s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => (own(MUTATIONS,id)?MUTATIONS[id]:undefined)) : [];
+    s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => (own(MUTATIONS,id)?MUTATIONS[id]:undefined)) : [];
     s.contractsSinceMutation = clamp(int(s.contractsSinceMutation, 0), 0, 99);
     // Stary zapis v8 bez seenUnlocks: obecne odblokowania uznaj za widziane,
     // żeby aktualizacja nie zasypała gracza toastami o dawnych warstwach.
@@ -5483,7 +5508,7 @@ button[data-cooldown] { opacity: .6; }
     })) : [];
     s.lastEmitterX = clamp(num(s.lastEmitterX, 210), 36, 384);
     s.lastEmitterPower = clamp(num(s.lastEmitterPower, 0.35), 0, 1);
-    if (!MATERIALS[s.lastMaterial]) s.lastMaterial = "standard";
+    if (!(own(MATERIALS,s.lastMaterial)?MATERIALS[s.lastMaterial]:undefined)) s.lastMaterial = "standard";
     s.lastSavedAt = int(s.lastSavedAt, now || Date.now());
     if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
     return s;
@@ -5521,6 +5546,31 @@ button[data-cooldown] { opacity: .6; }
       try { return migrateLegacy(JSON.parse(legacyText), now); } catch (_) { /* nowa gra poniżej */ }
     }
     return defaultState(now);
+  }
+  // Eksport/import zapisu: koperta z checksuma (FNV-1a) wykrywa uciety/
+  // podmieniony tekst przed sanityzacja; import nigdy nie ufa polom.
+  function saveChecksum(text) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16).padStart(8, "0");
+  }
+  function exportSave(state, now) {
+    const payload = JSON.stringify(sanitizeState(state, now || Date.now()));
+    return JSON.stringify({ kind: "plinko-imperium-save", version: SAVE_VERSION,
+      exportedAt: now || Date.now(), checksum: saveChecksum(payload), payload });
+  }
+  function importSave(text, now) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "Pusty tekst zapisu." };
+    if (text.length > 2000000) return { ok: false, reason: "Zapis za duży (limit 2 MB)." };
+    let raw;
+    try { raw = JSON.parse(text); } catch (_) { return { ok: false, reason: "To nie jest poprawny JSON zapisu." }; }
+    if (isObj(raw) && raw.kind === "plinko-imperium-save") {
+      if (typeof raw.payload !== "string" || saveChecksum(raw.payload) !== raw.checksum)
+        return { ok: false, reason: "Checksuma zapisu się nie zgadza: tekst ucięty albo podmieniony." };
+      try { raw = JSON.parse(raw.payload); } catch (_) { return { ok: false, reason: "Uszkodzony payload zapisu." }; }
+    }
+    if (!isObj(raw)) return { ok: false, reason: "Zapis nie jest obiektem stanu gry." };
+    return { ok: true, state: sanitizeState(raw, now || Date.now()) };
   }
 
   function maxBalls(state) {
@@ -5563,8 +5613,8 @@ button[data-cooldown] { opacity: .6; }
     return state && state.activeMutation === "slick_pegs" ? 1.18 : 1;
   }
   function pegRestitution(state, material, galaxy) {
-    const mat = MATERIALS[material] || MATERIALS.standard;
-    const gal = galaxy || GALAXIES[state && state.galaxy] || GALAXIES.none;
+    const mat = (own(MATERIALS,material)?MATERIALS[material]:undefined) || MATERIALS.standard;
+    const gal = galaxy || (own(GALAXIES,state && state.galaxy)?GALAXIES[state && state.galaxy]:undefined) || GALAXIES.none;
     return mat.restitution * gal.restitution * pegRestitutionMultiplier(state);
   }
   function spreadMultiplier(state) {
@@ -5577,19 +5627,19 @@ button[data-cooldown] { opacity: .6; }
     return m * (1 + clamp(state.heat || 0, 0, 100) / 130);
   }
   function moduleMaxHp(state, type) {
-    let hp = MODULES[type].hp;
+    let hp = ((own(MODULES,type)?MODULES[type]:undefined)||{hp:1}).hp;
     if (state.upgrades && state.upgrades.workshop === "durability") hp *= 1.7;
     if (state.doctrine === "engineer") hp *= 1.6;
     if (hasNode(state, "research", "alloys")) hp *= 1.4;
     return Math.round(hp);
   }
   function moduleCostParts(state, type) {
-    let cost = MODULES[type].costParts;
+    let cost = ((own(MODULES,type)?MODULES[type]:undefined)||{costParts:0}).costParts;
     if (state.doctrine === "engineer") cost = Math.max(1, Math.ceil(cost * 0.75));
     return cost;
   }
   function materialCraftCost(state, material) {
-    let cost = MATERIALS[material].craftParts;
+    let cost = ((own(MATERIALS,material)?MATERIALS[material]:undefined)||{craftParts:0}).craftParts;
     if (state.doctrine === "alchemist" && cost > 0) cost = Math.max(1, cost - 1);
     return cost;
   }
@@ -5600,7 +5650,7 @@ button[data-cooldown] { opacity: .6; }
     return Object.values(state.placedModules || {}).filter((p) => p.type === type).length;
   }
   function availableModuleCount(state, type) {
-    return Math.max(0, (state.ownedModules[type] || 0) - placedCount(state, type));
+    return Math.max(0, (own(state.ownedModules||{},type)&&Number.isFinite(state.ownedModules[type])?state.ownedModules[type]:0) - placedCount(state, type));
   }
 
   function contractReward(state, baseCoins, baseParts) {
@@ -5659,7 +5709,7 @@ button[data-cooldown] { opacity: .6; }
       c.sequence = sequenceForState(state, rng);
       c.target = c.sequence.length;
       c.title = boss ? "Boss: próba sekwencji" : "Sekwencja toru";
-      c.desc = "W trakcie kontraktu, w kolejności: " + c.sequence.map((x) => x === "center" ? "środek" : MODULES[x].name.toLowerCase()).join(" → ") + ".";
+      c.desc = "W trakcie kontraktu, w kolejności: " + c.sequence.map((x) => x === "center" ? "środek" : (own(MODULES,x)?MODULES[x]:undefined).name.toLowerCase()).join(" → ") + ".";
     } else if (type === "heat") {
       c.target = Math.round((boss ? 40 : 24) * Math.pow(1.16, stage - 1) * balls / 7);
       c.title = boss ? "Boss: gorący reaktor" : "Gra na granicy";
@@ -5673,7 +5723,7 @@ button[data-cooldown] { opacity: .6; }
       c.material = rng() < 0.5 ? "heavy" : "light";
       c.target = Math.round((boss ? 42 : 24) * Math.pow(1.16, stage - 1) * balls / 7);
       c.title = boss ? "Boss: materiał" : "Test materiału";
-      c.desc = `Zdobądź ${c.target} monet kulkami: ${MATERIALS[c.material].name.toLowerCase()}. Inne kulki nie liczą się do celu.`;
+      c.desc = `Zdobądź ${c.target} monet kulkami: ${(own(MATERIALS,c.material)?MATERIALS[c.material]:undefined).name.toLowerCase()}. Inne kulki nie liczą się do celu.`;
     }
     if (c.rule) {
       const rule = BOSS_RULES.find((r) => r.id === c.rule);
@@ -5793,7 +5843,7 @@ button[data-cooldown] { opacity: .6; }
       state.contractsSinceMutation = (state.contractsSinceMutation || 0) + 1;
       if (state.activeMutation && !state.permanentMutations.includes(state.activeMutation)) {
         state.permanentMutations.push(state.activeMutation);
-        message += " Mutacja przetestowana i odblokowana na stałe: " + MUTATIONS[state.activeMutation].name + ".";
+        message += " Mutacja przetestowana i odblokowana na stałe: " + (own(MUTATIONS,state.activeMutation)?MUTATIONS[state.activeMutation]:undefined).name + ".";
       }
     }
     const finishedContracts = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -5835,7 +5885,7 @@ button[data-cooldown] { opacity: .6; }
     if (outcome.slotIndex === 3) state.centerHits += 1;
     if (!state.mastery) state.mastery = { modules: {}, materials: {} };
     for (const ev of outcome.events || []) {
-      if (MODULES[ev]) state.mastery.modules[ev] = (state.mastery.modules[ev] || 0) + 1;
+      if ((own(MODULES,ev)?MODULES[ev]:undefined)) state.mastery.modules[ev] = (state.mastery.modules[ev] || 0) + 1;
     }
     if (outcome.material) state.mastery.materials[outcome.material] = (state.mastery.materials[outcome.material] || 0) + 1;
     const layers = ensureLayers(state);
@@ -5853,7 +5903,7 @@ button[data-cooldown] { opacity: .6; }
     let topologyResult=null;
     {
       const t=layers.topology;
-      const edgeIds=[...new Set((outcome.topologyEdges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))];
+      const edgeIds=[...new Set((outcome.topologyEdges||[]).filter(id=>(own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined)))];
       const nodeIds=[...new Set((outcome.topologyNodes||[]).filter(id=>SOCKETS.some(x=>x.id===id)))];
       if (t.enabled && topologyUnlocked(state) && !outcome.automated && outcome.countsForContract!==false && !(state.activeContract && state.activeContract.boss)) {
         let binderGained=0;
@@ -5863,7 +5913,7 @@ button[data-cooldown] { opacity: .6; }
         }
         let routeResult=null;
         if (t.route) {
-          const route=t.route, def=TOPOLOGY_ROUTES[route.id];
+          const route=t.route, def=(own(TOPOLOGY_ROUTES,route.id)?TOPOLOGY_ROUTES[route.id]:undefined);
           const left=nodeIds.some(id=>SOCKETS.find(x=>x.id===id).x<180);
           const right=nodeIds.some(id=>SOCKETS.find(x=>x.id===id).x>240);
           const success=route.id==="center" ? edgeIds.length>=2 && outcome.slotIndex>=1 && outcome.slotIndex<=5
@@ -5873,7 +5923,7 @@ button[data-cooldown] { opacity: .6; }
           route.ballsLeft-=1;
           if (route.progress>=def.target) {
             const lawBonus=layers.fields.law && layers.fields.law!=="sticky" ? 1 : 0;
-            const outerEdges=edgeIds.filter(id=>{const e=TOPOLOGY_EDGE_BY_ID[id];
+            const outerEdges=edgeIds.filter(id=>{const e=(own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined);
               const a=SOCKETS.find(x=>x.id===e.from),b=SOCKETS.find(x=>x.id===e.to);
               return (a.x<150&&b.x<150)||(a.x>270&&b.x>270);}).length;
             const edgeBonus=route.id==="edge"&&outerEdges>=1?1:0;
@@ -6338,7 +6388,7 @@ button[data-cooldown] { opacity: .6; }
   // wejścia wokół ostatniego emitera/mocy/materiału gracza, mediana sumy
   // przycięta do rozsądnego pasma wokół expectedPayout.
   function calibrationEstimate(state, seedBase) {
-    const material = state.lastMaterial && MATERIALS[state.lastMaterial] &&
+    const material = state.lastMaterial && (own(MATERIALS,state.lastMaterial)?MATERIALS[state.lastMaterial]:undefined) &&
       (state.lastMaterial === "standard" || (state.materials && state.materials[state.lastMaterial] > 0))
       ? state.lastMaterial : "standard";
     const power = clamp(num(state.lastEmitterPower, 0.35), 0, 1);
@@ -6382,7 +6432,7 @@ button[data-cooldown] { opacity: .6; }
     const elapsed = clamp(rawElapsed, 0, offlineCapSeconds(state));
     const ballsBefore = state.balls;
     const heatBefore = state.heat;
-    const mode = DUTY_MODES[state.dutyMode] || DUTY_MODES.safe;
+    const mode = (own(DUTY_MODES,state.dutyMode)?DUTY_MODES[state.dutyMode]:undefined) || DUTY_MODES.safe;
     const ageBefore = clamp(num(state.offlineAgeSeconds, 0), 0, 10 * 365 * 24 * 3600);
     let coins = 0, parts = 0, researchData = 0;
     let histogram = [0, 0, 0, 0, 0, 0, 0];
@@ -6439,7 +6489,7 @@ button[data-cooldown] { opacity: .6; }
       for (const id of ["heavy", "light", "copper"]) {
         if ((state.materials && state.materials[id]) > 0) materialPool.push(id);
       }
-      if (state.lastMaterial && MATERIALS[state.lastMaterial] &&
+      if (state.lastMaterial && (own(MATERIALS,state.lastMaterial)?MATERIALS[state.lastMaterial]:undefined) &&
           (state.lastMaterial === "standard" || (state.materials && state.materials[state.lastMaterial] > 0))) {
         materialPool.push(state.lastMaterial, state.lastMaterial);
       }
@@ -6502,13 +6552,14 @@ button[data-cooldown] { opacity: .6; }
   }
 
   function canDrop(state, material) {
+    if (!own(MATERIALS, material)) return { ok: false, reason: "Nieznany materiał kulki." };
     if (ensureLayers(state).recursion.pending) {
       return { ok: false, reason: "Najpierw rozlicz decyzję głębi: wypłać albo nurkuj." };
     }
     if (state.overheatLock > 0) return { ok: false, reason: "Reaktor jest zablokowany po przegrzaniu." };
     if (state.balls <= 0) return { ok: false, reason: "Brak kulek. Poczekaj na regenerację." };
     if (material !== "standard" && (state.materials[material] || 0) <= 0) {
-      return { ok: false, reason: "Brak kulek: " + MATERIALS[material].name + ". Wytwórz je za części." };
+      return { ok: false, reason: "Brak kulek: " + (own(MATERIALS,material)?MATERIALS[material]:undefined).name + ". Wytwórz je za części." };
     }
     return { ok: true };
   }
@@ -6524,7 +6575,7 @@ button[data-cooldown] { opacity: .6; }
       // Aktywna gra odbudowuje wydajność offline: ręczny zrzut cofa wiek
       // offline o 2 min (proporcjonalnie do aktywnej gry, audyt P8). Auto-zrzut i samo odebranie raportu nie.
       state.offlineAgeSeconds = Math.max(0, (state.offlineAgeSeconds || 0) - 120);
-      state.lastMaterial = MATERIALS[material] ? material : "standard";
+      state.lastMaterial = (own(MATERIALS,material)?MATERIALS[material]:undefined) ? material : "standard";
       state.lastEmitterPower = clamp(power, 0, 1);
     }
     let heatGain = 5 + clamp(power, 0, 1) * 11;
@@ -6561,7 +6612,7 @@ button[data-cooldown] { opacity: .6; }
 
   function craftMaterial(state, material) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
-    if (!MATERIALS[material] || material === "standard") return { ok: false, reason: "Tej kulki nie trzeba wytwarzać." };
+    if (!(own(MATERIALS,material)?MATERIALS[material]:undefined) || material === "standard") return { ok: false, reason: "Tej kulki nie trzeba wytwarzać." };
     if (material === "copper" && state.stage < 2) return { ok: false, reason: "Miedziana kulka odblokowuje się na etapie 2." };
     const cost = materialCraftCost(state, material);
     if (state.parts < cost) return { ok: false, reason: "Brakuje części." };
@@ -6571,7 +6622,7 @@ button[data-cooldown] { opacity: .6; }
   }
 
   function buyModule(state, type) {
-    const def = own(MODULES,type) ? MODULES[type] : null;
+    const def = own(MODULES,type) ? (own(MODULES,type)?MODULES[type]:undefined) : null;
     if (!def) return { ok: false, reason: "Nieznany moduł." };
     if (state.stage < def.unlockStage) return { ok: false, reason: `Moduł odblokowuje się na etapie ${def.unlockStage}.` };
     const cost = moduleCostParts(state, type);
@@ -6586,7 +6637,7 @@ button[data-cooldown] { opacity: .6; }
     if (!SOCKETS.some((s) => s.id === socketId)) return { ok: false, reason: "Nieznane gniazdo." };
     if (state.placedModules[socketId]) return { ok: false, reason: "Gniazdo jest zajęte. Najpierw zdejmij moduł." };
     if (!own(MODULES,type)) return { ok: false, reason: "Nieznany moduł." };
-    if (availableModuleCount(state, type) <= 0) return { ok: false, reason: "Nie masz wolnego modułu: " + MODULES[type].name + "." };
+    if (availableModuleCount(state, type) <= 0) return { ok: false, reason: "Nie masz wolnego modułu: " + (own(MODULES,type)?MODULES[type]:undefined).name + "." };
     state.placedModules[socketId] = { type, hp: moduleMaxHp(state, type) };
     return { ok: true };
   }
@@ -6660,7 +6711,7 @@ button[data-cooldown] { opacity: .6; }
   function doPrestige(state, doctrineId) {
     const gain = prestigeGain(state);
     if (gain <= 0) return { ok: false, reason: "Prestiż wymaga etapu 5 albo 20000 monet w biegu." };
-    if (!DOCTRINES[doctrineId]) return { ok: false, reason: "Wybierz doktrynę na następny bieg." };
+    if (!(own(DOCTRINES,doctrineId)?DOCTRINES[doctrineId]:undefined)) return { ok: false, reason: "Wybierz doktrynę na następny bieg." };
     if (state.activeContract) return { ok: false, reason: "Najpierw ukończ albo porzuć aktywny kontrakt." };
     if (ensureLayers(state).recursion.pending) cashOutRecursion(state, "prestige");
     const keep = {
@@ -6684,7 +6735,7 @@ button[data-cooldown] { opacity: .6; }
       seenUnlocks: state.seenUnlocks || ["contracts"],
       lastEmitterX: clamp(num(state.lastEmitterX, 210), 36, 384),
       lastEmitterPower: clamp(num(state.lastEmitterPower, 0.35), 0, 1),
-      lastMaterial: MATERIALS[state.lastMaterial] ? state.lastMaterial : "standard",
+      lastMaterial: (own(MATERIALS,state.lastMaterial)?MATERIALS[state.lastMaterial]:undefined) ? state.lastMaterial : "standard",
       activeMutation: null,
       schemaVersion: state.schemaVersion || 1,
       layers: (() => { const layers = JSON.parse(JSON.stringify(ensureLayers(state)));
@@ -6710,11 +6761,11 @@ button[data-cooldown] { opacity: .6; }
     state.balls = maxBalls(state);
     refreshOffers(state);
     checkAchievements(state);
-    return { ok: true, gain, doctrine: DOCTRINES[doctrineId] };
+    return { ok: true, gain, doctrine: (own(DOCTRINES,doctrineId)?DOCTRINES[doctrineId]:undefined) };
   }
 
   function selectGalaxy(state, galaxyId) {
-    if (!GALAXIES[galaxyId]) return { ok: false, reason: "Nieznana galaktyka." };
+    if (!(own(GALAXIES,galaxyId)?GALAXIES[galaxyId]:undefined)) return { ok: false, reason: "Nieznana galaktyka." };
     if (galaxyId !== "none" && state.prestiges < 1) return { ok: false, reason: "Galaktyki odblokowują się po pierwszym prestiżu." };
     if (state.stage !== 1 || state.signals !== 0 || state.activeContract || (state.runDrops || 0) > 0) {
       return { ok: false, reason: "Galaktykę wybierasz na początku biegu, przed kontraktami." };
@@ -6757,7 +6808,7 @@ button[data-cooldown] { opacity: .6; }
       sockets: SOCKETS,
       modules: Object.entries(state.placedModules || {}).map(([socketId, placed]) => {
         const socket = SOCKETS.find((s) => s.id === socketId);
-        return { socketId, type: placed.type, hp: placed.hp, x: socket.x, y: socket.y, r: MODULES[placed.type].radius };
+        return { socketId, type: placed.type, hp: placed.hp, x: socket.x, y: socket.y, r: (own(MODULES,placed.type)?MODULES[placed.type]:undefined).radius };
       }),
       blueprint: blueprint || null,
       topologyEdges: topologyEdgesFromConfig(blueprint && blueprint.topology ? blueprint.topology : topologyConfig(state)),
@@ -6766,7 +6817,7 @@ button[data-cooldown] { opacity: .6; }
   }
 
   function createBall(state, options) {
-    const material = MATERIALS[options.material] || MATERIALS.standard;
+    const material = (own(MATERIALS,options.material)?MATERIALS[options.material]:undefined) || MATERIALS.standard;
     const rng = options.rng || Math.random;
     const power = clamp(options.power || 0, 0, 1);
     const spread = (options.automated ? 18 : options.tableDepth === 1 ? 20 : 7) *
@@ -6859,7 +6910,7 @@ button[data-cooldown] { opacity: .6; }
     if (ball.tableDepth === 1 && ball.blueprint && ball.blueprint.field) {
       const bpField = ball.blueprint.field;
       const zoneId = bpField.zone === "left" ? "right" : bpField.zone === "right" ? "left" : "center";
-      cfg = { law: FIELD_LAWS[bpField.law], zone: FIELD_ZONES[zoneId], direction: -bpField.direction };
+      cfg = { law: (own(FIELD_LAWS,bpField.law)?FIELD_LAWS[bpField.law]:undefined), zone: (own(FIELD_ZONES,zoneId)?FIELD_ZONES[zoneId]:undefined), direction: -bpField.direction };
     }
     if (!cfg) { ball.fieldInside = false; return; }
     const z = cfg.zone;
@@ -6962,8 +7013,8 @@ button[data-cooldown] { opacity: .6; }
       }
       return events;
     }
-    const material = MATERIALS[ball.material];
-    const galaxy = GALAXIES[state.galaxy] || GALAXIES.none;
+    const material = (own(MATERIALS,ball.material)?MATERIALS[ball.material]:undefined);
+    const galaxy = (own(GALAXIES,state.galaxy)?GALAXIES[state.galaxy]:undefined) || GALAXIES.none;
     if (options && options.externalIntegrate) {
       // Natywny rdzeń WASM już policzył grawitację, ściany, kołki i pole lokalne.
       if (options.pegHits) ball.valueMult += options.pegHits * (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
@@ -7175,7 +7226,7 @@ button[data-cooldown] { opacity: .6; }
   }
 
   function expectedPayout(state, material, power) {
-    const mat = MATERIALS[material] || MATERIALS.standard;
+    const mat = (own(MATERIALS,material)?MATERIALS[material]:undefined) || MATERIALS.standard;
     const centerBias = material === "heavy" ? 0.24 : material === "light" ? 0.13 : 0.18;
     const slotAvg = 0.62 + centerBias * 1.15;
     let mult = 1;
@@ -7194,7 +7245,7 @@ button[data-cooldown] { opacity: .6; }
     const topo=ensureLayers(state).topology;
     if (topo.enabled && topologyUnlocked(state) && topo.edges.length) {
       const avgLoad=topo.edges.reduce((a,id)=>a+(topo.loads[id]||0),0)/topo.edges.length;
-      const outerCount=topo.edges.filter(id=>{const e=TOPOLOGY_EDGE_BY_ID[id];const a=SOCKETS.find(x=>x.id===e.from),b=SOCKETS.find(x=>x.id===e.to);return(a.x<150&&b.x<150)||(a.x>270&&b.x>270);}).length;
+      const outerCount=topo.edges.filter(id=>{const e=(own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined);const a=SOCKETS.find(x=>x.id===e.from),b=SOCKETS.find(x=>x.id===e.to);return(a.x<150&&b.x<150)||(a.x>270&&b.x>270);}).length;
       mult *= 1 + Math.min(0.08, topo.edges.length*0.016) + Math.min(0.05,outerCount*0.012) - Math.min(0.05, Math.max(0,avgLoad-3)*0.01);
     }
     return 5.2 * slotAvg * mat.value * (1.08 + clamp(power || 0, 0, 1) * 0.12) *
@@ -7288,13 +7339,13 @@ button[data-cooldown] { opacity: .6; }
     return ids.slice(0, 3);
   }
   function chooseMutation(state, mutationId) {
-    if (!MUTATIONS[mutationId]) return { ok: false, reason: "Nieznana mutacja." };
+    if (!(own(MUTATIONS,mutationId)?MUTATIONS[mutationId]:undefined)) return { ok: false, reason: "Nieznana mutacja." };
     if (!(state.mutationOffers || []).includes(mutationId) && !(state.permanentMutations || []).includes(mutationId)) {
       return { ok: false, reason: "Ta mutacja nie jest teraz dostępna." };
     }
     state.activeMutation = mutationId;
     state.mutationOffers = [];
-    return { ok: true, mutation: MUTATIONS[mutationId] };
+    return { ok: true, mutation: (own(MUTATIONS,mutationId)?MUTATIONS[mutationId]:undefined) };
   }
   function rerollMutations(state) {
     if ((state.researchData || 0) < 2) return { ok: false, reason: "Losowanie mutacji kosztuje 2 dane badawcze." };
@@ -7310,10 +7361,10 @@ button[data-cooldown] { opacity: .6; }
     return { ok: true, parts: 2 };
   }
   function setDutyMode(state, mode) {
-    if (!DUTY_MODES[mode]) return { ok: false, reason: "Nieznany tryb dyżuru." };
+    if (!(own(DUTY_MODES,mode)?DUTY_MODES[mode]:undefined)) return { ok: false, reason: "Nieznany tryb dyżuru." };
     if (!layerUnlocked(state, "duty")) return { ok: false, reason: "Dyżur offline odblokuje się po generatorach, w trakcie etapu 2." };
     state.dutyMode = mode;
-    return { ok: true, mode: DUTY_MODES[mode] };
+    return { ok: true, mode: (own(DUTY_MODES,mode)?DUTY_MODES[mode]:undefined) };
   }
 
   function hasNode(state, treeId, nodeId) {
@@ -7329,7 +7380,7 @@ button[data-cooldown] { opacity: .6; }
     return 0;
   }
   function generatorCost(state, id) {
-    const def = GENERATORS[id];
+    const def = (own(GENERATORS,id)?GENERATORS[id]:undefined);
     const owned = state.generators[id] || 0;
     return Math.ceil(def.baseCost * Math.pow(def.growth, owned));
   }
@@ -7356,7 +7407,7 @@ button[data-cooldown] { opacity: .6; }
   }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
-    const def = GENERATORS[id];
+    const def = (own(GENERATORS,id)?GENERATORS[id]:undefined);
     if (!def) return { ok: false, reason: "Nieznany generator." };
     if (!layerUnlocked(state, "idle")) return { ok: false, reason: "Generatory odblokują się po pierwszym kontrakcie na etapie 2." };
     if (state.stage < def.unlockStage) return { ok: false, reason: `Generator odblokowuje się na etapie ${def.unlockStage}.` };
@@ -7368,7 +7419,7 @@ button[data-cooldown] { opacity: .6; }
   }
   function buyTreeNode(state, treeId, nodeId) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
-    const tree = TREES[treeId];
+    const tree = (own(TREES,treeId)?TREES[treeId]:undefined);
     if (!tree) return { ok: false, reason: "Nieznane drzewo." };
     const node = tree.nodes.find((n) => n.id === nodeId);
     if (!node) return { ok: false, reason: "Nieznany węzeł." };
@@ -7517,7 +7568,7 @@ button[data-cooldown] { opacity: .6; }
         0, 1, "blueprint", "table", "Otwórz topologię");
     }
     if (topology.route) {
-      const def=TOPOLOGY_ROUTES[topology.route.id];
+      const def=(own(TOPOLOGY_ROUTES,topology.route.id)?TOPOLOGY_ROUTES[topology.route.id]:undefined);
       return goal("Kontrakt trasy", def.name,
         `${def.desc} Postęp ${topology.route.progress}/${def.target}, zostało ${topology.route.ballsLeft} ręcznych kulek. Nagroda: Spoiwo i części.`,
         topology.route.progress, def.target, "tras", "table", "Zobacz trasę");
@@ -7580,7 +7631,7 @@ button[data-cooldown] { opacity: .6; }
     }
     const bossRegulator=ensureLayers(state).bossRegulator;
     if(bossRegulatorUnlocked(state)&&bossRegulator.enabled&&bossRegulator.active){
-      const a=bossRegulator.active,def=REGULATOR_RULES[a.id];
+      const a=bossRegulator.active,def=(own(REGULATOR_RULES,a.id)?REGULATOR_RULES[a.id]:undefined);
       return goal("Boss Regulatora",def.name,
         `${def.condition}. Postęp ${a.progress}/35 ręcznych kulek, trafienia ${a.hits}/${a.target}. Interwencje w Kontraktach: wentylacja, kotwica, skupienie.`,
         a.hits,a.target,"trafień","contracts","Zobacz Regulatora");
@@ -7592,14 +7643,14 @@ button[data-cooldown] { opacity: .6; }
     }
     const evolution=ensureLayers(state).evolution;
     if(evolutionUnlocked(state)&&evolution.enabled&&evolution.pendingChoice){
-      const p=evolution.pendingChoice,def=EVOLUTION_TRAITS[p.trait];
+      const p=evolution.pendingChoice,def=(own(EVOLUTION_TRAITS,p.trait)?EVOLUTION_TRAITS[p.trait]:undefined);
       return goal("Ewolucja lite",`Generacja ${p.generation}: ${def.name}?`,
         `${evolution.lastOutcome} Hodowla ${p.chance}%, stabilizacja za 2 biomasę na pewno, ryzyko skoku albo odrzucenie z przerwą. Wybór w zakładce Stół.`,
         p.evidence,3,"dowodów","table","Zobacz rodowód");
     }
     const living=ensureLayers(state).liveTable;
     if(livingUnlocked(state)&&living.enabled&&living.request){
-      const def=LIVING_STANCES[living.request.stance],m=livingMood(state);
+      const def=(own(LIVING_STANCES,living.request.stance)?LIVING_STANCES[living.request.stance]:undefined),m=livingMood(state);
       return goal("Żywy stół",`Nastrój: ${m.mood.name}. ${def.request}`,
         `${living.lastOutcome} Przyczyny: ${m.causes.join("; ")}. ${m.prediction} Postawę zmienisz w zakładce Stół; ignorowanie prośby nie karze.`,
         living.request.progress,living.request.target,"sukcesów","table","Zobacz żywy stół");
@@ -7631,7 +7682,7 @@ button[data-cooldown] { opacity: .6; }
         prestigeGain(state), prestigeGain(state), "Iskier", "prestige", "Otwórz Prestiż");
     }
     if (state.galaxy !== "none" && (state.stage || 1) < 5) {
-      return goal(`Galaktyka: ${(GALAXIES[state.galaxy] || {}).name || state.galaxy}`, "Dojdź do bossa etapu 5",
+      return goal(`Galaktyka: ${((own(GALAXIES,state.galaxy)?GALAXIES[state.galaxy]:undefined) || {}).name || state.galaxy}`, "Dojdź do bossa etapu 5",
         `Etap ${state.stage}/5, sygnały ${state.signals || 0}/3. Wygrana z bossem etapu 5 daje Rdzeń.`,
         state.stage || 1, 5, "etapu", "contracts", "Otwórz kontrakty");
     }
@@ -7651,7 +7702,7 @@ button[data-cooldown] { opacity: .6; }
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
     SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, COLLAPSE_LAWS, COLLAPSE_LAW_IDS, ATLAS_ENTRIES, ATLAS_ENTRY_IDS, WEATHER_KINDS, WEATHER_KIND_IDS, WEATHER_STANCES, WEATHER_STANCE_IDS, ORBITS, ORBIT_IDS, ECHOES, ECHO_IDS, UNIVERSES, UNIVERSE_IDS, REGULATOR_RULES, REGULATOR_RULE_IDS, DECISION_DEFINITION, decisionRate,
-    clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
+    clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave, saveChecksum, exportSave, importSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
     unlockedModuleTypes, placedCount, availableModuleCount,
@@ -7705,6 +7756,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   <script>"use strict";
 (function () {
   const C = globalThis.PlinkoCore;
+  const ownCat=(o,k)=>typeof k==="string"&&Object.hasOwn(o,k)?o[k]:undefined;
   const $ = (id) => document.getElementById(id);
   const canvas = $("board");
   const ctx = canvas.getContext("2d");
@@ -7714,7 +7766,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   function fitBoard() {
     const availW = boardWrap.clientWidth || 360;
     const availH = boardWrap.clientHeight || 480;
-    const w = Math.max(180, Math.min(availW, availH * 420 / 640));
+    const w = Math.max(120, Math.min(availW, availH * 420 / 640)); // bez min 180: max-height CSS sciskal plansze w elipsy na 360x640 (SS debug3)
     canvas.style.width = w + "px";
     canvas.style.height = (w * 640 / 420) + "px";
     canvas.__cw = w; canvas.__ch = w * 640 / 420;
@@ -7754,12 +7806,22 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     let raw = null;
     try { raw = localStorage.getItem(C.SAVE_KEY); } catch (_) {}
     let state;
-    try { state = C.parseSave(raw, legacyText, Date.now()); }
-    catch (_) {
-      // Uszkodzony zapis: zachowaj kopię do odzyskania, nie kasuj po cichu.
-      if (raw) { try { localStorage.setItem(C.SAVE_KEY + "_corrupt_backup", raw); } catch (_) {} }
-      state = C.parseSave(null, legacyText, Date.now());
+    const rawValid = (() => { try { return !!raw && !!JSON.parse(raw); } catch (_) { return false; } })();
+    if (raw && !rawValid) {
+      // Uszkodzony zapis glowny: kopia do odzyskania + fallback na backup A/B,
+      // nie cicha nowa gra, jesli backup istnieje.
+      try { localStorage.setItem(C.SAVE_KEY + "_corrupt_backup", raw); } catch (_) {}
+      let backup = null;
+      try { backup = localStorage.getItem(C.SAVE_KEY + "_backup"); } catch (_) {}
+      state = C.parseSave(backup, legacyText, Date.now());
       state.saveRecoveredFromCorrupt = true;
+      state.saveRecoveredFromBackup = !!backup;
+    } else {
+      try { state = C.parseSave(raw, legacyText, Date.now()); }
+      catch (_) {
+        state = C.parseSave(null, legacyText, Date.now());
+        state.saveRecoveredFromCorrupt = true;
+      }
     }
     if (raw && raw.length > 2000000) {
       try { localStorage.setItem(C.SAVE_KEY + "_oversize_backup", raw.slice(0, 2000000)); } catch (_) {}
@@ -7772,6 +7834,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 
   let state = loadGame();
   const offlineReport = C.applyOffline(state, Date.now());
+  // Zapis od razu po offline (save zdefiniowane nizej, wywolane po definicji):
+  // kill aplikacji przed pierwszym tickiem nie rozlicza offline drugi raz.
   let board = C.createBoard(state);
   let balls = [];
   let particles = [];
@@ -7804,10 +7868,18 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     if (!force && now - saveTimer < 1500) return;
     saveTimer = now;
     state.lastSavedAt = now;
-    try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); }
-    catch (_) { if (typeof toast === "function") toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w ustawieniach.", 6000); }
+    const text = JSON.stringify(state);
+    try {
+      // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
+      // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
+      const prev = localStorage.getItem(C.SAVE_KEY);
+      if (prev && prev !== text) { try { JSON.parse(prev); localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      localStorage.setItem(C.SAVE_KEY, text);
+    }
+    catch (_) { if (typeof toast === "function" && !save._quotaToast) { save._quotaToast = true; toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w zakładce Prestiż.", 6000); } }
   }
 
+  save(true); // offline rozliczone i zapisane przed pierwszym tickiem
   // ---------- Motyw: minimalistyczny Dark / prawdziwy AMOLED (#000) ----------
   const PALETTES = {
     dark: { bg:"#0d1117", aim:"rgba(148,163,184,.45)", emitter:"#161c26", emitterLine:"#3d4a61",
@@ -7946,7 +8018,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const f32 = new Float32Array(nativeCore.memory.buffer);
     const i32 = new Int32Array(nativeCore.memory.buffer);
     const base = ballPtr >> 2;
-    const galaxy = C.GALAXIES[state.galaxy] || C.GALAXIES.none;
+    const galaxy = ownCat(C.GALAXIES,state.galaxy) || C.GALAXIES.none;
     const heavyAir = state.activeContract && state.activeContract.rule === "heavy_air" ? 1.3 : 1;
     const mutGrav = state.activeMutation === "heavy_air_rich" ? 1.25 : 1;
     let n = 0;
@@ -7955,7 +8027,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       const ball = balls[i];
       if (ball.settled || ball.captured > 0) { ball._nativeIndex = -1; continue; }
       const off = base + n * stride;
-      const mat = C.MATERIALS[ball.material];
+      const mat = ownCat(C.MATERIALS,ball.material);
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
@@ -8191,8 +8263,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     // Pole z blueprintu w odwróconej strefie.
     if (bp.field) {
       const zoneId = bp.field.zone === "left" ? "right" : bp.field.zone === "right" ? "left" : "center";
-      const z = C.FIELD_ZONES[zoneId];
-      const law = C.FIELD_LAWS[bp.field.law];
+      const z = ownCat(C.FIELD_ZONES,zoneId);
+      const law = ownCat(C.FIELD_LAWS,bp.field.law);
       ctx.strokeStyle = palette.accent;
       ctx.setLineDash(bp.field.law === "mirror" ? [8, 5] : bp.field.law === "well" ? [2, 4] : []);
       ctx.strokeRect(z.x0 + 1, z.y0, z.x1 - z.x0 - 2, z.y1 - z.y0);
@@ -8230,7 +8302,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       ctx.fillText(slot.name.toUpperCase(), i * slotW + slotW / 2, 621);
     });
     if (innerBall) {
-      const mat = C.MATERIALS[innerBall.material];
+      const mat = ownCat(C.MATERIALS,innerBall.material);
       ctx.fillStyle = mat.color;
       ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r, 0, Math.PI * 2); ctx.fill();
@@ -8275,7 +8347,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     ctx.fillStyle = palette.emitter;
     ctx.strokeStyle = palette.emitterLine;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(aimX - 24, 34, 48, 24, 9); else ctx.rect(aimX - 24, 34, 48, 24); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = C.MATERIALS[selectedMaterial].color;
+    ctx.fillStyle = ownCat(C.MATERIALS,selectedMaterial).color;
     ctx.beginPath(); ctx.arc(aimX, 46, 8 + power * 3, 0, Math.PI * 2); ctx.fill();
     if (charging) {
       ctx.fillStyle = palette.accent;
@@ -8344,7 +8416,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       ctx.setLineDash(placed ? [] : [4, 5]);
       ctx.stroke(); ctx.setLineDash([]);
       if (placed) {
-        const def = C.MODULES[placed.type];
+        const def = ownCat(C.MODULES,placed.type);
         const broken = placed.hp <= 0;
         ctx.font = "19px system-ui";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -8398,7 +8470,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 
     // Kulki
     for (const ball of balls) {
-      const mat = C.MATERIALS[ball.material];
+      const mat = ownCat(C.MATERIALS,ball.material);
       ctx.fillStyle = mat.color;
       ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
@@ -8496,11 +8568,11 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     _tabsSig = states;
     document.querySelectorAll(".tabs button").forEach((btn) => {
       const tab = btn.dataset.tab;
-      const isUnlocked = tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(TAB_LAYERS[tab]);
+      const isUnlocked = tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(ownCat(TAB_LAYERS,tab));
       btn.classList.toggle("locked", !isUnlocked);
       btn.setAttribute && btn.setAttribute("aria-disabled", isUnlocked ? "false" : "true");
-      btn.setAttribute && btn.setAttribute("aria-label", TAB_LABELS[tab] + (isUnlocked ? "" : " — zablokowane, kliknij po warunek"));
-      btn.innerHTML = `<span>${TAB_LABELS[tab]}${isUnlocked ? "" : '<span class="lock">🔒</span><small class="lock-text">zablokowane</small>'}</span>`;
+      btn.setAttribute && btn.setAttribute("aria-label", ownCat(TAB_LABELS,tab) + (isUnlocked ? "" : " — zablokowane, kliknij po warunek"));
+      btn.innerHTML = `<span>${ownCat(TAB_LABELS,tab)}${isUnlocked ? "" : '<span class="lock">🔒</span><small class="lock-text">zablokowane</small>'}</span>`;
     });
   }
 
@@ -8537,7 +8609,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     }
     const layers = C.ensureLayers(state);
     const chain = layers.chain;
-    const condition = C.CHAIN_CONDITIONS[chain.condition];
+    const condition = ownCat(C.CHAIN_CONDITIONS,chain.condition);
     const field = C.fieldConfig(state);
     const order = ["left", "center", "right"];
     const zoneIdx = field ? order.indexOf(field.zone.id) : 1;
@@ -8647,8 +8719,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     if (!fieldPreview) {
       fieldPreview = active ? { law: active.law.id, zone: active.zone.id } : { law: "sticky", zone: "center" };
     }
-    const previewLaw = C.FIELD_LAWS[fieldPreview.law] || C.FIELD_LAWS.sticky;
-    const previewZone = C.FIELD_ZONES[fieldPreview.zone] || C.FIELD_ZONES.center;
+    const previewLaw = ownCat(C.FIELD_LAWS,fieldPreview.law) || C.FIELD_LAWS.sticky;
+    const previewZone = ownCat(C.FIELD_ZONES,fieldPreview.zone) || C.FIELD_ZONES.center;
     const sig = JSON.stringify([
       active ? [active.law.id, active.zone.id, active.direction] : null,
       previewLaw.id, previewZone.id, Math.round(state.heat), state.stage,
@@ -8702,7 +8774,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <div class="card"><p><strong>▼ Głębia: ${cfg.depth}</strong> · głęboki slot: <strong>${cfg.slotChosen ? "slot " + (cfg.deepSlot + 1) + " ×" + C.BOARD.slotMultipliers[cfg.deepSlot] : "nie wybrany"}</strong>
       ${cfg.seal ? ` · <strong>pieczęć: ${cfg.seal} ręczne kulki</strong>` : ""}${cfg.echo ? " · <strong>echo gotowe +18%</strong>" : ""}<br>
       Ręczna kulka w głębokim slocie wstrzymuje wypłatę. <strong>Wypłać</strong>: monety +1 Głębia, slot zostaje otwarty, ciepło -3%.
-      <strong>Nurkuj</strong>: fizyczny mini-stół z blueprintu twojego stołu (${bp.field ? esc(C.FIELD_LAWS[bp.field.law].name) + " w odwróconej strefie" : "bez pola"}),
+      <strong>Nurkuj</strong>: fizyczny mini-stół z blueprintu twojego stołu (${bp.field ? esc(ownCat(C.FIELD_LAWS,bp.field.law).name) + " w odwróconej strefie" : "bez pola"}),
       potem wypłata albo statystyczny poziom 2. Po nurkowaniu slot jest zapieczętowany na 2 ręczne kulki, więc następny cel musi się zmienić.
       Automatyka i offline nigdy nie nurkują ani nie farmią Głębi.</p>
       <p>Mini-stół od lewej: ${bp.innerSlots.map((s) => `${s.glyph} ${esc(s.name)} ×${s.mult}`).join(" · ")}.</p>
@@ -8725,7 +8797,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const cfg=C.topologyConfig(state);
     if (!cfg.unlocked) return `<h3>Topologia stołu</h3>${lockedCard("topology","Najpierw poznaj rekurencję: głęboki slot uczy decyzji, topologia uczy projektowania przepływu.")}`;
     if (!cfg.enabled) return `<h3>Topologia stołu</h3><div class="card"><p>Warstwa jest wyłączona. Moduły działają jak zwykłe gniazda, a układ tras czeka w archiwum.</p></div>${layerToggleHtml()}`;
-    const preset=C.TOPOLOGY_PRESETS[topologyPreview]||C.TOPOLOGY_PRESETS.funnel;
+    const preset=ownCat(C.TOPOLOGY_PRESETS,topologyPreview)||C.TOPOLOGY_PRESETS.funnel;
     const sig=JSON.stringify([cfg.edges,cfg.membrane,cfg.membraneDir,preset.id,Math.round(state.heat),state.stage,state.lastEmitterX,state.lastEmitterPower,state.placedModules,state.layers.fields]);
     if (sig!==_topoHistSig) {
       _topoHistSig=sig;
@@ -8828,7 +8900,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const layers = C.ensureLayers(state);
     const active = C.fieldConfig(state);
     const chain = layers.chain;
-    const condition = C.CHAIN_CONDITIONS[chain.condition];
+    const condition = ownCat(C.CHAIN_CONDITIONS,chain.condition);
     if (!layers.fields.enabled) {
       return `<h3>Pola lokalne i Łańcuch Rezonansu</h3>
         <div class="card"><p>Warstwa pól jest wyłączona. Stół działa jak baza, a przypisanie prawa czeka w archiwum.</p></div>
@@ -8948,7 +9020,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="batch:200:${pr.id}" ${batch?"disabled":""}>Partia 200</button>
       </span></p>`;
     }).join("");
-    const batchHtml=batch?`<p><strong>Partia ${batch.size} stołów (${esc(C.FACTORY_PROFILES[batch.profile].name)})</strong> · faza ${batch.phase==="testing"?`test widmowy ${batch.progress}/${batch.need} ręcznych kulek`:`decyzja po teście, jakość ${Math.round(batch.quality||0)}${batch.defect?", wada: "+esc(batch.defectCause||""):", partia czysta"}`}${cfg.blueprintDrift?" · <strong>dryf blueprintu</strong>":""}</p>
+    const batchHtml=batch?`<p><strong>Partia ${batch.size} stołów (${esc(ownCat(C.FACTORY_PROFILES,batch.profile).name)})</strong> · faza ${batch.phase==="testing"?`test widmowy ${batch.progress}/${batch.need} ręcznych kulek`:`decyzja po teście, jakość ${Math.round(batch.quality||0)}${batch.defect?", wada: "+esc(batch.defectCause||""):", partia czysta"}`}${cfg.blueprintDrift?" · <strong>dryf blueprintu</strong>":""}</p>
       ${batch.phase==="decision"?`<span class="policy-grid">
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="ship">Wyślij partię${batch.defect?" (reklamacja)":" po Markę"}</button>
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="scrap">Złomuj z odzyskiem części</button>
@@ -9159,14 +9231,14 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 
   function mutationsHtml() {
     if (!unlocked("mutations")) return lockedCard("mutations");
-    const active = state.activeMutation ? C.MUTATIONS[state.activeMutation] : null;
-    const permanent = (state.permanentMutations || []).map((id) => C.MUTATIONS[id].name).join(", ");
+    const active = state.activeMutation ? ownCat(C.MUTATIONS,state.activeMutation) : null;
+    const permanent = (state.permanentMutations || []).map((id) => ownCat(C.MUTATIONS,id).name).join(", ");
     let html = `<h3>Mutacje</h3><div class="card"><p>${active
       ? `Aktywna: <strong>${active.icon} ${esc(active.name)}</strong> — ${esc(active.desc)}`
       : "Brak aktywnej mutacji."}${permanent ? `<br>Trwałe: ${esc(permanent)}.` : ""}</p></div>`;
     if ((state.mutationOffers || []).length) {
       html += `<p class="sub">Wybierz 1 z 3 jednym kliknięciem, bez potwierdzenia. Wybór zastąpi aktywną mutację i zamknie pozostałe karty. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>` +
-        state.mutationOffers.map((id) => { const m = C.MUTATIONS[id]; return `<div class="card"><h4>${m.icon} ${esc(m.name)}</h4><p>${esc(m.desc)}</p>
+        state.mutationOffers.map((id) => { const m = ownCat(C.MUTATIONS,id); return `<div class="card"><h4>${m.icon} ${esc(m.name)}</h4><p>${esc(m.desc)}</p>
           <button class="primary-btn" data-action="choose-mutation" data-id="${id}">Wybierz od razu: ${esc(m.name)}</button></div>`; }).join("") +
         `<button class="ghost-btn" data-action="reroll-mutations" ${(state.researchData || 0) < 2 ? "disabled" : ""}>Losuj inne mutacje od razu: -2 dane badawcze, obecne karty znikną (masz ${state.researchData || 0})</button>`;
     } else if (!active) {
@@ -9287,15 +9359,15 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
         return `<button type="button" class="socket-btn ${p ? "filled" : ""} ${selectedSocket === s.id ? "selected" : ""} ${p && p.hp <= 0 ? "broken" : ""}"
-          data-action="socket" data-id="${s.id}">${p ? C.MODULES[p.type].icon + "<br>" + esc(C.MODULES[p.type].name) + "<br>HP " + Math.ceil(p.hp) : "+<br>puste"}</button>`;
+          data-action="socket" data-id="${s.id}">${p ? ownCat(C.MODULES,p.type).icon + "<br>" + esc(ownCat(C.MODULES,p.type).name) + "<br>HP " + Math.ceil(p.hp) : "+<br>puste"}</button>`;
       }).join("")}</div>
       <div class="card"><h4>Wybrane gniazdo</h4><p>${placed
-        ? `${C.MODULES[placed.type].icon} ${esc(C.MODULES[placed.type].name)} — ${esc(C.MODULES[placed.type].desc)}`
+        ? `${ownCat(C.MODULES,placed.type).icon} ${esc(ownCat(C.MODULES,placed.type).name)} — ${esc(ownCat(C.MODULES,placed.type).desc)}`
         : "Puste. Wybierz moduł z listy i postaw go tutaj."}</p>
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
           <button class="ghost-btn" data-action="repair-module" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
-        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(C.MODULES[selectedModuleType].name)}</button>`}
+        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
       <h3>Moduły</h3>
       ${Object.values(C.MODULES).filter((m) => Math.max(state.stage, state.highestStage) + 1 >= m.unlockStage).map((m) => {
@@ -9314,7 +9386,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       ${Math.max(state.stage, state.highestStage) < 5 ? `<div class="locked-card"><h4>🔒 Kolejne moduły</h4><p>Nowe typy modułów odblokowują się na etapach 2–5. Pokazuję tylko obecne i najbliższy, żeby nie zasypywać cię przyszłością.</p></div>` : ""}
       <h3>Kulki specjalne</h3>
       ${["heavy", "light", "copper"].map((id) => {
-        const mat = C.MATERIALS[id];
+        const mat = ownCat(C.MATERIALS,id);
         const cost = C.materialCraftCost(state, id);
         return `<div class="card"><h4>${mat.icon} ${esc(mat.name)} · zapas ${state.materials[id] || 0}</h4><p>${esc(mat.desc)}</p>
           <button class="primary-btn" data-action="craft" data-id="${id}" ${state.parts < cost || (id === "copper" && state.highestStage < 2) ? "disabled" : ""}>
@@ -9349,7 +9421,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
                 ${selected || state.coins < cost || (switching && state.parts < 2) ? "disabled" : ""}>${selected ? "Wybrane" : switching ? `Zmień na ${esc(o.name)}: ${cost} monet + 2 części` : `Wybierz ${esc(o.name)} za ${cost} monet`}</button></div>`;
           }).join("")}</div>`).join("");
     } else {
-      const tree = C.TREES[activeTree];
+      const tree = ownCat(C.TREES,activeTree);
       const balance = state[tree.currency] || 0;
       const visibleNodes = tree.nodes.filter((node) => {
         if (C.hasNode(state, activeTree, node.id)) return true;
@@ -9392,7 +9464,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <p><strong>Model cyklu:</strong> średnia ${cfg.model.mean.toFixed(1)} Iskry, mediana ${cfg.model.median.toFixed(1)}, p10 ${cfg.model.p10.toFixed(1)}, p90 ${cfg.model.p90.toFixed(1)}. ${esc(cfg.model.reason)}</p>
       <p><strong>Prognoza paczki ${cfg.packSize}:</strong> ok. ${fmt(f.sparks)} Iskier, mediana ${f.medianSparks.toFixed(1)}/cykl, ok. ${f.manualBalls} ręcznych kulek, +${f.cyclesCurrency} Cykli z ukończenia.</p>
       ${cfg.queueRemaining>0?`<p><strong>Paczka działa:</strong> zostało ${cfg.queueRemaining}/${cfg.queueTotal} cykli, postęp serii ${Math.floor(cfg.progress)}/${cfg.progressNeed}. ${cfg.gate?esc(cfg.gate.reason):"Następna ręczna kulka posuwa paczkę."}</p>`:`<p>${esc(cfg.lastOutcome||"")}</p>`}
-      ${cfg.lastReport?`<p><strong>Raport imperium:</strong> ostatnia paczka ${cfg.lastReport.packSize} cykli, +${fmt(cfg.lastReport.sparks)} Iskier, mediana ${cfg.lastReport.medianSparks.toFixed(1)}/cykl, polityka ${esc(C.SCALE_POLICIES[cfg.lastReport.policy].name)}, bramki ${cfg.lastReport.gateStops}.</p>`:""}
+      ${cfg.lastReport?`<p><strong>Raport imperium:</strong> ostatnia paczka ${cfg.lastReport.packSize} cykli, +${fmt(cfg.lastReport.sparks)} Iskier, mediana ${cfg.lastReport.medianSparks.toFixed(1)}/cykl, polityka ${esc(ownCat(C.SCALE_POLICIES,cfg.lastReport.policy).name)}, bramki ${cfg.lastReport.gateStops}.</p>`:""}
       <div class="meta"><span class="pill">Cykle rozwiązane ${fmt(cfg.cyclesDone)}</span><span class="pill">Prestiże z paczek ${fmt(cfg.prestigesFromPacks)}</span><span class="pill">Iskry z paczek ${fmt(cfg.sparksFromPacks)}</span><span class="pill">Bramki ${cfg.gateStops}</span></div>
       <h4>Polityka imperium</h4><div class="policy-row">${policyButtons}</div>
       <h4>Próg modelu cyklu</h4><div class="policy-row">${thresholdButtons}</div>
@@ -9404,6 +9476,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const gain = C.prestigeGain(state);
     const resetStats = `<h3>Zapis i statystyki</h3>
       <div class="card"><p>Reset kasuje tylko zapis przebudowy. Stary zapis sprzed przebudowy zostaje.</p>
+      <button class="ghost-btn" data-action="export-save">Eksportuj zapis (kopiuj tekst)</button>
+      <button class="ghost-btn" data-action="import-save">Importuj zapis z tekstu…</button>
+      <textarea id="saveText" rows="3" style="width:100%;min-height:48px" aria-label="Tekst zapisu do eksportu/importu" placeholder="Tu pojawi się eksport; tu wklej zapis do importu"></textarea>
       <button class="danger-btn" data-action="reset-save">Resetuj zapis przebudowy…</button></div>
       <div class="card"><p>Zrzuty: ${state.drops} · środek: ${state.centerHits} · kontrakty: ${state.contractsDone} wygranych / ${state.contractsFailed} oblane<br>
       Bossowie: ${state.bossesDone} · przegrzania: ${state.overheats} · najwyższy etap: ${state.highestStage}<br>
@@ -9416,7 +9491,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <p class="sub">Prestiż resetuje etap, monety, generatory, badania i build. Zostają moduły, mistrzostwo, drzewo Iskier/Rdzeni/wyzwań, mutacje trwałe i motyw. Doktrynę wybierasz na następny bieg.</p>
       <div class="card"><h4>Prestiż teraz: ${gain > 0 ? "+" + gain + " Iskier" : "jeszcze niedostępny"}</h4>
         <p>${gain > 0 ? "Wybierz doktrynę poniżej. Przed resetem zobaczysz potwierdzenie z listą strat i zysków." : "Wymaga etapu 5 albo 20000 monet zdobytych w biegu. Teraz: etap " + state.stage + ", monety biegu " + fmt(state.runCoins) + "."}</p>
-        <div class="meta"><span class="pill">Prestiże: ${state.prestiges}</span><span class="pill">Doktryna: ${state.doctrine ? esc(C.DOCTRINES[state.doctrine].name) : "brak"}</span></div>
+        <div class="meta"><span class="pill">Prestiże: ${state.prestiges}</span><span class="pill">Doktryna: ${state.doctrine ? esc(ownCat(C.DOCTRINES,state.doctrine).name) : "brak"}</span></div>
       </div>
       ${unlocked("doctrines") ? `<div class="grid2">${Object.values(C.DOCTRINES).map((d) => `
         <div class="choice-card ${state.doctrine === d.id ? "selected" : ""}"><h4>${d.icon} ${esc(d.name)}</h4>
@@ -9534,7 +9609,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       if (!placed) { toast("Gniazdo jest puste."); return; }
       const ratio = state.upgrades && state.upgrades.workshop === "recycling" ? 0.75 : 0.45;
       const refund = Math.max(1, Math.floor(C.moduleCostParts(state, placed.type) * ratio));
-      askConfirm("Rozebrać moduł?", `<p>Rozbierzesz <strong>${esc(C.MODULES[placed.type].name)}</strong> na <strong>+${refund} części</strong>. Moduł zniknie z ekwipunku; tego nie da się cofnąć.</p>`,
+      askConfirm("Rozebrać moduł?", `<p>Rozbierzesz <strong>${esc(ownCat(C.MODULES,placed.type).name)}</strong> na <strong>+${refund} części</strong>. Moduł zniknie z ekwipunku; tego nie da się cofnąć.</p>`,
         `Rozbierz za +${refund} części`, () => {
           const r = C.removeModule(state, selectedSocket, true);
           handleResult(r, r.ok ? "Rozebrano na +" + r.refund + " części." : null);
@@ -9544,7 +9619,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     else if (action === "craft") handleResult(C.craftMaterial(state, id), "Wytworzono kulki specjalne.");
     else if (action === "tree-tab") { activeTree = id; renderPanel(); }
     else if (action === "tree-node") {
-      const tree = C.TREES[btn.dataset.tree];
+      const tree = ownCat(C.TREES,btn.dataset.tree);
       const node = tree && tree.nodes.find((n) => n.id === id);
       if (!node) return;
       const permanent = tree.currency !== "coins";
@@ -9572,7 +9647,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     }
     else if (action === "prestige") {
       const gain = C.prestigeGain(state);
-      const d = C.DOCTRINES[id];
+      const d = ownCat(C.DOCTRINES,id);
       if (!d || gain <= 0) { toast("Prestiż nie jest jeszcze dostępny."); return; }
       askConfirm("Wykonać prestiż?",
         `<p>Zyskasz <strong>+${gain} Iskier</strong> i doktrynę <strong>${esc(d.name)}</strong>: ${esc(d.desc)}</p>
@@ -9587,7 +9662,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         });
     }
     else if (action === "galaxy") {
-      const g = C.GALAXIES[id];
+      const g = ownCat(C.GALAXIES,id);
       if (!g) return;
       askConfirm("Wybrać galaktykę na ten bieg?",
         `<p><strong>${esc(g.name)}</strong>: ${esc(g.desc)}</p>
@@ -9805,7 +9880,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "choose-mutation") {
-      const m = C.MUTATIONS[id];
+      const m = ownCat(C.MUTATIONS,id);
       if (!m) return;
       handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe.");
     }
@@ -9813,9 +9888,26 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje za 2 dane badawcze.");
     }
     else if (action === "duty-mode") {
-      const m = C.DUTY_MODES[id];
+      const m = ownCat(C.DUTY_MODES,id);
       if (!m) return;
       handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + ". Działa od następnej nieobecności i możesz go zmienić przed zamknięciem gry.");
+    }
+    else if (action === "export-save") {
+      const text = C.exportSave(state, Date.now());
+      const box = $("saveText"); if (box) { box.value = text; box.select && box.select(); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+      toast("Zapis wyeksportowany z checksumą (" + text.length + " znaków).");
+    }
+    else if (action === "import-save") {
+      const box = $("saveText");
+      const r = C.importSave(box ? box.value : "", Date.now());
+      if (!r.ok) { toast("Import odrzucony: " + r.reason); return; }
+      askConfirm("Importować zapis?", "<p>Obecny postęp zostanie zastąpiony importowanym zapisem. Poprzedni zapis trafi do slotu backup.</p>",
+        "Importuj zapis", () => {
+          state = r.state; balls = []; innerBall = null; innerBoard = null;
+          applyTheme(); rebuildBoard(); save(true); refreshUI();
+          toast("Zapis zaimportowany.");
+        });
     }
     else if (action === "reset-save") $("resetBtn").click();
   });

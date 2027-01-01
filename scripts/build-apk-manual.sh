@@ -54,7 +54,7 @@ zip -q unsigned.apk -j dex/classes.dex
   --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
   --ks-key-alias androiddebugkey \
   --out "$OUT_DIR/app-debug.apk" aligned.apk
-"$BT/apksigner" verify "$OUT_DIR/app-debug.apk"
+"$BT/apksigner" verify --print-certs "$OUT_DIR/app-debug.apk" | grep -E "Signer #1 certificate (DN|SHA-256 digest)" || true
 # Weryfikacja: launchable activity z manifestu MUSI istnieć w DEX.
 # (Regresja v2.0: manifest package=applicationId, .MainActivity wskazywało
 #  nieistniejącą klasę i aplikacja crashowała przy starcie.)

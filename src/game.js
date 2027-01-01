@@ -1,6 +1,7 @@
 "use strict";
 (function () {
   const C = globalThis.PlinkoCore;
+  const ownCat=(o,k)=>typeof k==="string"&&Object.hasOwn(o,k)?o[k]:undefined;
   const $ = (id) => document.getElementById(id);
   const canvas = $("board");
   const ctx = canvas.getContext("2d");
@@ -10,7 +11,7 @@
   function fitBoard() {
     const availW = boardWrap.clientWidth || 360;
     const availH = boardWrap.clientHeight || 480;
-    const w = Math.max(180, Math.min(availW, availH * 420 / 640));
+    const w = Math.max(120, Math.min(availW, availH * 420 / 640)); // bez min 180: max-height CSS sciskal plansze w elipsy na 360x640 (SS debug3)
     canvas.style.width = w + "px";
     canvas.style.height = (w * 640 / 420) + "px";
     canvas.__cw = w; canvas.__ch = w * 640 / 420;
@@ -50,12 +51,22 @@
     let raw = null;
     try { raw = localStorage.getItem(C.SAVE_KEY); } catch (_) {}
     let state;
-    try { state = C.parseSave(raw, legacyText, Date.now()); }
-    catch (_) {
-      // Uszkodzony zapis: zachowaj kopię do odzyskania, nie kasuj po cichu.
-      if (raw) { try { localStorage.setItem(C.SAVE_KEY + "_corrupt_backup", raw); } catch (_) {} }
-      state = C.parseSave(null, legacyText, Date.now());
+    const rawValid = (() => { try { return !!raw && !!JSON.parse(raw); } catch (_) { return false; } })();
+    if (raw && !rawValid) {
+      // Uszkodzony zapis glowny: kopia do odzyskania + fallback na backup A/B,
+      // nie cicha nowa gra, jesli backup istnieje.
+      try { localStorage.setItem(C.SAVE_KEY + "_corrupt_backup", raw); } catch (_) {}
+      let backup = null;
+      try { backup = localStorage.getItem(C.SAVE_KEY + "_backup"); } catch (_) {}
+      state = C.parseSave(backup, legacyText, Date.now());
       state.saveRecoveredFromCorrupt = true;
+      state.saveRecoveredFromBackup = !!backup;
+    } else {
+      try { state = C.parseSave(raw, legacyText, Date.now()); }
+      catch (_) {
+        state = C.parseSave(null, legacyText, Date.now());
+        state.saveRecoveredFromCorrupt = true;
+      }
     }
     if (raw && raw.length > 2000000) {
       try { localStorage.setItem(C.SAVE_KEY + "_oversize_backup", raw.slice(0, 2000000)); } catch (_) {}
@@ -68,6 +79,8 @@
 
   let state = loadGame();
   const offlineReport = C.applyOffline(state, Date.now());
+  // Zapis od razu po offline (save zdefiniowane nizej, wywolane po definicji):
+  // kill aplikacji przed pierwszym tickiem nie rozlicza offline drugi raz.
   let board = C.createBoard(state);
   let balls = [];
   let particles = [];
@@ -100,10 +113,18 @@
     if (!force && now - saveTimer < 1500) return;
     saveTimer = now;
     state.lastSavedAt = now;
-    try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); }
-    catch (_) { if (typeof toast === "function") toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w ustawieniach.", 6000); }
+    const text = JSON.stringify(state);
+    try {
+      // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
+      // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
+      const prev = localStorage.getItem(C.SAVE_KEY);
+      if (prev && prev !== text) { try { JSON.parse(prev); localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      localStorage.setItem(C.SAVE_KEY, text);
+    }
+    catch (_) { if (typeof toast === "function" && !save._quotaToast) { save._quotaToast = true; toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w zakładce Prestiż.", 6000); } }
   }
 
+  save(true); // offline rozliczone i zapisane przed pierwszym tickiem
   // ---------- Motyw: minimalistyczny Dark / prawdziwy AMOLED (#000) ----------
   const PALETTES = {
     dark: { bg:"#0d1117", aim:"rgba(148,163,184,.45)", emitter:"#161c26", emitterLine:"#3d4a61",
@@ -242,7 +263,7 @@
     const f32 = new Float32Array(nativeCore.memory.buffer);
     const i32 = new Int32Array(nativeCore.memory.buffer);
     const base = ballPtr >> 2;
-    const galaxy = C.GALAXIES[state.galaxy] || C.GALAXIES.none;
+    const galaxy = ownCat(C.GALAXIES,state.galaxy) || C.GALAXIES.none;
     const heavyAir = state.activeContract && state.activeContract.rule === "heavy_air" ? 1.3 : 1;
     const mutGrav = state.activeMutation === "heavy_air_rich" ? 1.25 : 1;
     let n = 0;
@@ -251,7 +272,7 @@
       const ball = balls[i];
       if (ball.settled || ball.captured > 0) { ball._nativeIndex = -1; continue; }
       const off = base + n * stride;
-      const mat = C.MATERIALS[ball.material];
+      const mat = ownCat(C.MATERIALS,ball.material);
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
@@ -487,8 +508,8 @@
     // Pole z blueprintu w odwróconej strefie.
     if (bp.field) {
       const zoneId = bp.field.zone === "left" ? "right" : bp.field.zone === "right" ? "left" : "center";
-      const z = C.FIELD_ZONES[zoneId];
-      const law = C.FIELD_LAWS[bp.field.law];
+      const z = ownCat(C.FIELD_ZONES,zoneId);
+      const law = ownCat(C.FIELD_LAWS,bp.field.law);
       ctx.strokeStyle = palette.accent;
       ctx.setLineDash(bp.field.law === "mirror" ? [8, 5] : bp.field.law === "well" ? [2, 4] : []);
       ctx.strokeRect(z.x0 + 1, z.y0, z.x1 - z.x0 - 2, z.y1 - z.y0);
@@ -526,7 +547,7 @@
       ctx.fillText(slot.name.toUpperCase(), i * slotW + slotW / 2, 621);
     });
     if (innerBall) {
-      const mat = C.MATERIALS[innerBall.material];
+      const mat = ownCat(C.MATERIALS,innerBall.material);
       ctx.fillStyle = mat.color;
       ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r, 0, Math.PI * 2); ctx.fill();
@@ -571,7 +592,7 @@
     ctx.fillStyle = palette.emitter;
     ctx.strokeStyle = palette.emitterLine;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(aimX - 24, 34, 48, 24, 9); else ctx.rect(aimX - 24, 34, 48, 24); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = C.MATERIALS[selectedMaterial].color;
+    ctx.fillStyle = ownCat(C.MATERIALS,selectedMaterial).color;
     ctx.beginPath(); ctx.arc(aimX, 46, 8 + power * 3, 0, Math.PI * 2); ctx.fill();
     if (charging) {
       ctx.fillStyle = palette.accent;
@@ -640,7 +661,7 @@
       ctx.setLineDash(placed ? [] : [4, 5]);
       ctx.stroke(); ctx.setLineDash([]);
       if (placed) {
-        const def = C.MODULES[placed.type];
+        const def = ownCat(C.MODULES,placed.type);
         const broken = placed.hp <= 0;
         ctx.font = "19px system-ui";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -694,7 +715,7 @@
 
     // Kulki
     for (const ball of balls) {
-      const mat = C.MATERIALS[ball.material];
+      const mat = ownCat(C.MATERIALS,ball.material);
       ctx.fillStyle = mat.color;
       ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
@@ -792,11 +813,11 @@
     _tabsSig = states;
     document.querySelectorAll(".tabs button").forEach((btn) => {
       const tab = btn.dataset.tab;
-      const isUnlocked = tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(TAB_LAYERS[tab]);
+      const isUnlocked = tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(ownCat(TAB_LAYERS,tab));
       btn.classList.toggle("locked", !isUnlocked);
       btn.setAttribute && btn.setAttribute("aria-disabled", isUnlocked ? "false" : "true");
-      btn.setAttribute && btn.setAttribute("aria-label", TAB_LABELS[tab] + (isUnlocked ? "" : " — zablokowane, kliknij po warunek"));
-      btn.innerHTML = `<span>${TAB_LABELS[tab]}${isUnlocked ? "" : '<span class="lock">🔒</span><small class="lock-text">zablokowane</small>'}</span>`;
+      btn.setAttribute && btn.setAttribute("aria-label", ownCat(TAB_LABELS,tab) + (isUnlocked ? "" : " — zablokowane, kliknij po warunek"));
+      btn.innerHTML = `<span>${ownCat(TAB_LABELS,tab)}${isUnlocked ? "" : '<span class="lock">🔒</span><small class="lock-text">zablokowane</small>'}</span>`;
     });
   }
 
@@ -833,7 +854,7 @@
     }
     const layers = C.ensureLayers(state);
     const chain = layers.chain;
-    const condition = C.CHAIN_CONDITIONS[chain.condition];
+    const condition = ownCat(C.CHAIN_CONDITIONS,chain.condition);
     const field = C.fieldConfig(state);
     const order = ["left", "center", "right"];
     const zoneIdx = field ? order.indexOf(field.zone.id) : 1;
@@ -943,8 +964,8 @@
     if (!fieldPreview) {
       fieldPreview = active ? { law: active.law.id, zone: active.zone.id } : { law: "sticky", zone: "center" };
     }
-    const previewLaw = C.FIELD_LAWS[fieldPreview.law] || C.FIELD_LAWS.sticky;
-    const previewZone = C.FIELD_ZONES[fieldPreview.zone] || C.FIELD_ZONES.center;
+    const previewLaw = ownCat(C.FIELD_LAWS,fieldPreview.law) || C.FIELD_LAWS.sticky;
+    const previewZone = ownCat(C.FIELD_ZONES,fieldPreview.zone) || C.FIELD_ZONES.center;
     const sig = JSON.stringify([
       active ? [active.law.id, active.zone.id, active.direction] : null,
       previewLaw.id, previewZone.id, Math.round(state.heat), state.stage,
@@ -998,7 +1019,7 @@
       <div class="card"><p><strong>▼ Głębia: ${cfg.depth}</strong> · głęboki slot: <strong>${cfg.slotChosen ? "slot " + (cfg.deepSlot + 1) + " ×" + C.BOARD.slotMultipliers[cfg.deepSlot] : "nie wybrany"}</strong>
       ${cfg.seal ? ` · <strong>pieczęć: ${cfg.seal} ręczne kulki</strong>` : ""}${cfg.echo ? " · <strong>echo gotowe +18%</strong>" : ""}<br>
       Ręczna kulka w głębokim slocie wstrzymuje wypłatę. <strong>Wypłać</strong>: monety +1 Głębia, slot zostaje otwarty, ciepło -3%.
-      <strong>Nurkuj</strong>: fizyczny mini-stół z blueprintu twojego stołu (${bp.field ? esc(C.FIELD_LAWS[bp.field.law].name) + " w odwróconej strefie" : "bez pola"}),
+      <strong>Nurkuj</strong>: fizyczny mini-stół z blueprintu twojego stołu (${bp.field ? esc(ownCat(C.FIELD_LAWS,bp.field.law).name) + " w odwróconej strefie" : "bez pola"}),
       potem wypłata albo statystyczny poziom 2. Po nurkowaniu slot jest zapieczętowany na 2 ręczne kulki, więc następny cel musi się zmienić.
       Automatyka i offline nigdy nie nurkują ani nie farmią Głębi.</p>
       <p>Mini-stół od lewej: ${bp.innerSlots.map((s) => `${s.glyph} ${esc(s.name)} ×${s.mult}`).join(" · ")}.</p>
@@ -1021,7 +1042,7 @@
     const cfg=C.topologyConfig(state);
     if (!cfg.unlocked) return `<h3>Topologia stołu</h3>${lockedCard("topology","Najpierw poznaj rekurencję: głęboki slot uczy decyzji, topologia uczy projektowania przepływu.")}`;
     if (!cfg.enabled) return `<h3>Topologia stołu</h3><div class="card"><p>Warstwa jest wyłączona. Moduły działają jak zwykłe gniazda, a układ tras czeka w archiwum.</p></div>${layerToggleHtml()}`;
-    const preset=C.TOPOLOGY_PRESETS[topologyPreview]||C.TOPOLOGY_PRESETS.funnel;
+    const preset=ownCat(C.TOPOLOGY_PRESETS,topologyPreview)||C.TOPOLOGY_PRESETS.funnel;
     const sig=JSON.stringify([cfg.edges,cfg.membrane,cfg.membraneDir,preset.id,Math.round(state.heat),state.stage,state.lastEmitterX,state.lastEmitterPower,state.placedModules,state.layers.fields]);
     if (sig!==_topoHistSig) {
       _topoHistSig=sig;
@@ -1124,7 +1145,7 @@
     const layers = C.ensureLayers(state);
     const active = C.fieldConfig(state);
     const chain = layers.chain;
-    const condition = C.CHAIN_CONDITIONS[chain.condition];
+    const condition = ownCat(C.CHAIN_CONDITIONS,chain.condition);
     if (!layers.fields.enabled) {
       return `<h3>Pola lokalne i Łańcuch Rezonansu</h3>
         <div class="card"><p>Warstwa pól jest wyłączona. Stół działa jak baza, a przypisanie prawa czeka w archiwum.</p></div>
@@ -1244,7 +1265,7 @@
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="batch:200:${pr.id}" ${batch?"disabled":""}>Partia 200</button>
       </span></p>`;
     }).join("");
-    const batchHtml=batch?`<p><strong>Partia ${batch.size} stołów (${esc(C.FACTORY_PROFILES[batch.profile].name)})</strong> · faza ${batch.phase==="testing"?`test widmowy ${batch.progress}/${batch.need} ręcznych kulek`:`decyzja po teście, jakość ${Math.round(batch.quality||0)}${batch.defect?", wada: "+esc(batch.defectCause||""):", partia czysta"}`}${cfg.blueprintDrift?" · <strong>dryf blueprintu</strong>":""}</p>
+    const batchHtml=batch?`<p><strong>Partia ${batch.size} stołów (${esc(ownCat(C.FACTORY_PROFILES,batch.profile).name)})</strong> · faza ${batch.phase==="testing"?`test widmowy ${batch.progress}/${batch.need} ręcznych kulek`:`decyzja po teście, jakość ${Math.round(batch.quality||0)}${batch.defect?", wada: "+esc(batch.defectCause||""):", partia czysta"}`}${cfg.blueprintDrift?" · <strong>dryf blueprintu</strong>":""}</p>
       ${batch.phase==="decision"?`<span class="policy-grid">
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="ship">Wyślij partię${batch.defect?" (reklamacja)":" po Markę"}</button>
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="scrap">Złomuj z odzyskiem części</button>
@@ -1455,14 +1476,14 @@
 
   function mutationsHtml() {
     if (!unlocked("mutations")) return lockedCard("mutations");
-    const active = state.activeMutation ? C.MUTATIONS[state.activeMutation] : null;
-    const permanent = (state.permanentMutations || []).map((id) => C.MUTATIONS[id].name).join(", ");
+    const active = state.activeMutation ? ownCat(C.MUTATIONS,state.activeMutation) : null;
+    const permanent = (state.permanentMutations || []).map((id) => ownCat(C.MUTATIONS,id).name).join(", ");
     let html = `<h3>Mutacje</h3><div class="card"><p>${active
       ? `Aktywna: <strong>${active.icon} ${esc(active.name)}</strong> — ${esc(active.desc)}`
       : "Brak aktywnej mutacji."}${permanent ? `<br>Trwałe: ${esc(permanent)}.` : ""}</p></div>`;
     if ((state.mutationOffers || []).length) {
       html += `<p class="sub">Wybierz 1 z 3 jednym kliknięciem, bez potwierdzenia. Wybór zastąpi aktywną mutację i zamknie pozostałe karty. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>` +
-        state.mutationOffers.map((id) => { const m = C.MUTATIONS[id]; return `<div class="card"><h4>${m.icon} ${esc(m.name)}</h4><p>${esc(m.desc)}</p>
+        state.mutationOffers.map((id) => { const m = ownCat(C.MUTATIONS,id); return `<div class="card"><h4>${m.icon} ${esc(m.name)}</h4><p>${esc(m.desc)}</p>
           <button class="primary-btn" data-action="choose-mutation" data-id="${id}">Wybierz od razu: ${esc(m.name)}</button></div>`; }).join("") +
         `<button class="ghost-btn" data-action="reroll-mutations" ${(state.researchData || 0) < 2 ? "disabled" : ""}>Losuj inne mutacje od razu: -2 dane badawcze, obecne karty znikną (masz ${state.researchData || 0})</button>`;
     } else if (!active) {
@@ -1583,15 +1604,15 @@
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
         return `<button type="button" class="socket-btn ${p ? "filled" : ""} ${selectedSocket === s.id ? "selected" : ""} ${p && p.hp <= 0 ? "broken" : ""}"
-          data-action="socket" data-id="${s.id}">${p ? C.MODULES[p.type].icon + "<br>" + esc(C.MODULES[p.type].name) + "<br>HP " + Math.ceil(p.hp) : "+<br>puste"}</button>`;
+          data-action="socket" data-id="${s.id}">${p ? ownCat(C.MODULES,p.type).icon + "<br>" + esc(ownCat(C.MODULES,p.type).name) + "<br>HP " + Math.ceil(p.hp) : "+<br>puste"}</button>`;
       }).join("")}</div>
       <div class="card"><h4>Wybrane gniazdo</h4><p>${placed
-        ? `${C.MODULES[placed.type].icon} ${esc(C.MODULES[placed.type].name)} — ${esc(C.MODULES[placed.type].desc)}`
+        ? `${ownCat(C.MODULES,placed.type).icon} ${esc(ownCat(C.MODULES,placed.type).name)} — ${esc(ownCat(C.MODULES,placed.type).desc)}`
         : "Puste. Wybierz moduł z listy i postaw go tutaj."}</p>
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
           <button class="ghost-btn" data-action="repair-module" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
-        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(C.MODULES[selectedModuleType].name)}</button>`}
+        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
       <h3>Moduły</h3>
       ${Object.values(C.MODULES).filter((m) => Math.max(state.stage, state.highestStage) + 1 >= m.unlockStage).map((m) => {
@@ -1610,7 +1631,7 @@
       ${Math.max(state.stage, state.highestStage) < 5 ? `<div class="locked-card"><h4>🔒 Kolejne moduły</h4><p>Nowe typy modułów odblokowują się na etapach 2–5. Pokazuję tylko obecne i najbliższy, żeby nie zasypywać cię przyszłością.</p></div>` : ""}
       <h3>Kulki specjalne</h3>
       ${["heavy", "light", "copper"].map((id) => {
-        const mat = C.MATERIALS[id];
+        const mat = ownCat(C.MATERIALS,id);
         const cost = C.materialCraftCost(state, id);
         return `<div class="card"><h4>${mat.icon} ${esc(mat.name)} · zapas ${state.materials[id] || 0}</h4><p>${esc(mat.desc)}</p>
           <button class="primary-btn" data-action="craft" data-id="${id}" ${state.parts < cost || (id === "copper" && state.highestStage < 2) ? "disabled" : ""}>
@@ -1645,7 +1666,7 @@
                 ${selected || state.coins < cost || (switching && state.parts < 2) ? "disabled" : ""}>${selected ? "Wybrane" : switching ? `Zmień na ${esc(o.name)}: ${cost} monet + 2 części` : `Wybierz ${esc(o.name)} za ${cost} monet`}</button></div>`;
           }).join("")}</div>`).join("");
     } else {
-      const tree = C.TREES[activeTree];
+      const tree = ownCat(C.TREES,activeTree);
       const balance = state[tree.currency] || 0;
       const visibleNodes = tree.nodes.filter((node) => {
         if (C.hasNode(state, activeTree, node.id)) return true;
@@ -1688,7 +1709,7 @@
       <p><strong>Model cyklu:</strong> średnia ${cfg.model.mean.toFixed(1)} Iskry, mediana ${cfg.model.median.toFixed(1)}, p10 ${cfg.model.p10.toFixed(1)}, p90 ${cfg.model.p90.toFixed(1)}. ${esc(cfg.model.reason)}</p>
       <p><strong>Prognoza paczki ${cfg.packSize}:</strong> ok. ${fmt(f.sparks)} Iskier, mediana ${f.medianSparks.toFixed(1)}/cykl, ok. ${f.manualBalls} ręcznych kulek, +${f.cyclesCurrency} Cykli z ukończenia.</p>
       ${cfg.queueRemaining>0?`<p><strong>Paczka działa:</strong> zostało ${cfg.queueRemaining}/${cfg.queueTotal} cykli, postęp serii ${Math.floor(cfg.progress)}/${cfg.progressNeed}. ${cfg.gate?esc(cfg.gate.reason):"Następna ręczna kulka posuwa paczkę."}</p>`:`<p>${esc(cfg.lastOutcome||"")}</p>`}
-      ${cfg.lastReport?`<p><strong>Raport imperium:</strong> ostatnia paczka ${cfg.lastReport.packSize} cykli, +${fmt(cfg.lastReport.sparks)} Iskier, mediana ${cfg.lastReport.medianSparks.toFixed(1)}/cykl, polityka ${esc(C.SCALE_POLICIES[cfg.lastReport.policy].name)}, bramki ${cfg.lastReport.gateStops}.</p>`:""}
+      ${cfg.lastReport?`<p><strong>Raport imperium:</strong> ostatnia paczka ${cfg.lastReport.packSize} cykli, +${fmt(cfg.lastReport.sparks)} Iskier, mediana ${cfg.lastReport.medianSparks.toFixed(1)}/cykl, polityka ${esc(ownCat(C.SCALE_POLICIES,cfg.lastReport.policy).name)}, bramki ${cfg.lastReport.gateStops}.</p>`:""}
       <div class="meta"><span class="pill">Cykle rozwiązane ${fmt(cfg.cyclesDone)}</span><span class="pill">Prestiże z paczek ${fmt(cfg.prestigesFromPacks)}</span><span class="pill">Iskry z paczek ${fmt(cfg.sparksFromPacks)}</span><span class="pill">Bramki ${cfg.gateStops}</span></div>
       <h4>Polityka imperium</h4><div class="policy-row">${policyButtons}</div>
       <h4>Próg modelu cyklu</h4><div class="policy-row">${thresholdButtons}</div>
@@ -1700,6 +1721,9 @@
     const gain = C.prestigeGain(state);
     const resetStats = `<h3>Zapis i statystyki</h3>
       <div class="card"><p>Reset kasuje tylko zapis przebudowy. Stary zapis sprzed przebudowy zostaje.</p>
+      <button class="ghost-btn" data-action="export-save">Eksportuj zapis (kopiuj tekst)</button>
+      <button class="ghost-btn" data-action="import-save">Importuj zapis z tekstu…</button>
+      <textarea id="saveText" rows="3" style="width:100%;min-height:48px" aria-label="Tekst zapisu do eksportu/importu" placeholder="Tu pojawi się eksport; tu wklej zapis do importu"></textarea>
       <button class="danger-btn" data-action="reset-save">Resetuj zapis przebudowy…</button></div>
       <div class="card"><p>Zrzuty: ${state.drops} · środek: ${state.centerHits} · kontrakty: ${state.contractsDone} wygranych / ${state.contractsFailed} oblane<br>
       Bossowie: ${state.bossesDone} · przegrzania: ${state.overheats} · najwyższy etap: ${state.highestStage}<br>
@@ -1712,7 +1736,7 @@
       <p class="sub">Prestiż resetuje etap, monety, generatory, badania i build. Zostają moduły, mistrzostwo, drzewo Iskier/Rdzeni/wyzwań, mutacje trwałe i motyw. Doktrynę wybierasz na następny bieg.</p>
       <div class="card"><h4>Prestiż teraz: ${gain > 0 ? "+" + gain + " Iskier" : "jeszcze niedostępny"}</h4>
         <p>${gain > 0 ? "Wybierz doktrynę poniżej. Przed resetem zobaczysz potwierdzenie z listą strat i zysków." : "Wymaga etapu 5 albo 20000 monet zdobytych w biegu. Teraz: etap " + state.stage + ", monety biegu " + fmt(state.runCoins) + "."}</p>
-        <div class="meta"><span class="pill">Prestiże: ${state.prestiges}</span><span class="pill">Doktryna: ${state.doctrine ? esc(C.DOCTRINES[state.doctrine].name) : "brak"}</span></div>
+        <div class="meta"><span class="pill">Prestiże: ${state.prestiges}</span><span class="pill">Doktryna: ${state.doctrine ? esc(ownCat(C.DOCTRINES,state.doctrine).name) : "brak"}</span></div>
       </div>
       ${unlocked("doctrines") ? `<div class="grid2">${Object.values(C.DOCTRINES).map((d) => `
         <div class="choice-card ${state.doctrine === d.id ? "selected" : ""}"><h4>${d.icon} ${esc(d.name)}</h4>
@@ -1830,7 +1854,7 @@
       if (!placed) { toast("Gniazdo jest puste."); return; }
       const ratio = state.upgrades && state.upgrades.workshop === "recycling" ? 0.75 : 0.45;
       const refund = Math.max(1, Math.floor(C.moduleCostParts(state, placed.type) * ratio));
-      askConfirm("Rozebrać moduł?", `<p>Rozbierzesz <strong>${esc(C.MODULES[placed.type].name)}</strong> na <strong>+${refund} części</strong>. Moduł zniknie z ekwipunku; tego nie da się cofnąć.</p>`,
+      askConfirm("Rozebrać moduł?", `<p>Rozbierzesz <strong>${esc(ownCat(C.MODULES,placed.type).name)}</strong> na <strong>+${refund} części</strong>. Moduł zniknie z ekwipunku; tego nie da się cofnąć.</p>`,
         `Rozbierz za +${refund} części`, () => {
           const r = C.removeModule(state, selectedSocket, true);
           handleResult(r, r.ok ? "Rozebrano na +" + r.refund + " części." : null);
@@ -1840,7 +1864,7 @@
     else if (action === "craft") handleResult(C.craftMaterial(state, id), "Wytworzono kulki specjalne.");
     else if (action === "tree-tab") { activeTree = id; renderPanel(); }
     else if (action === "tree-node") {
-      const tree = C.TREES[btn.dataset.tree];
+      const tree = ownCat(C.TREES,btn.dataset.tree);
       const node = tree && tree.nodes.find((n) => n.id === id);
       if (!node) return;
       const permanent = tree.currency !== "coins";
@@ -1868,7 +1892,7 @@
     }
     else if (action === "prestige") {
       const gain = C.prestigeGain(state);
-      const d = C.DOCTRINES[id];
+      const d = ownCat(C.DOCTRINES,id);
       if (!d || gain <= 0) { toast("Prestiż nie jest jeszcze dostępny."); return; }
       askConfirm("Wykonać prestiż?",
         `<p>Zyskasz <strong>+${gain} Iskier</strong> i doktrynę <strong>${esc(d.name)}</strong>: ${esc(d.desc)}</p>
@@ -1883,7 +1907,7 @@
         });
     }
     else if (action === "galaxy") {
-      const g = C.GALAXIES[id];
+      const g = ownCat(C.GALAXIES,id);
       if (!g) return;
       askConfirm("Wybrać galaktykę na ten bieg?",
         `<p><strong>${esc(g.name)}</strong>: ${esc(g.desc)}</p>
@@ -2101,7 +2125,7 @@
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "choose-mutation") {
-      const m = C.MUTATIONS[id];
+      const m = ownCat(C.MUTATIONS,id);
       if (!m) return;
       handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe.");
     }
@@ -2109,9 +2133,26 @@
       handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje za 2 dane badawcze.");
     }
     else if (action === "duty-mode") {
-      const m = C.DUTY_MODES[id];
+      const m = ownCat(C.DUTY_MODES,id);
       if (!m) return;
       handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + ". Działa od następnej nieobecności i możesz go zmienić przed zamknięciem gry.");
+    }
+    else if (action === "export-save") {
+      const text = C.exportSave(state, Date.now());
+      const box = $("saveText"); if (box) { box.value = text; box.select && box.select(); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+      toast("Zapis wyeksportowany z checksumą (" + text.length + " znaków).");
+    }
+    else if (action === "import-save") {
+      const box = $("saveText");
+      const r = C.importSave(box ? box.value : "", Date.now());
+      if (!r.ok) { toast("Import odrzucony: " + r.reason); return; }
+      askConfirm("Importować zapis?", "<p>Obecny postęp zostanie zastąpiony importowanym zapisem. Poprzedni zapis trafi do slotu backup.</p>",
+        "Importuj zapis", () => {
+          state = r.state; balls = []; innerBall = null; innerBoard = null;
+          applyTheme(); rebuildBoard(); save(true); refreshUI();
+          toast("Zapis zaimportowany.");
+        });
     }
     else if (action === "reset-save") $("resetBtn").click();
   });

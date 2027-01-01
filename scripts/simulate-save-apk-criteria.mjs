@@ -25,5 +25,19 @@ for (const [index, item] of CHECKLIST.entries()) {
   const back=C.parseSave(JSON.stringify(s),0);
   assert.equal(back.parts,7,"save/reload bez utraty");
   assert.equal(C.parseSave("{zepsuty",0).parts,C.defaultState(0).parts,"zepsuty zapis -> swiezy stan");
-  console.log("SAVE/APK AUTOMATED OK (install-over i telefon: blocker finalu)");
+  // Eksport/import z checksuma + odrzucenie podmienionego/oversize.
+  const exp=C.exportSave(s,1000);
+  const imp=C.importSave(exp,2000);
+  assert.equal(imp.ok,true,"import eksportu ok"); assert.equal(imp.state.parts,7,"import bez utraty");
+  const tampered=exp.replace("7","9");
+  assert.equal(C.importSave(tampered,2000).ok,false,"podmieniony zapis odrzucony checksuma");
+  assert.equal(C.importSave("x".repeat(2000001),2000).ok,false,"oversize odrzucony");
+  assert.equal(C.importSave("{zepsuty",2000).ok,false,"zepsuty JSON odrzucony");
+  assert.equal(C.importSave(JSON.stringify({parts:5,coins:10}),2000).state.parts,5,"surowy stan tez importowalny po sanityzacji");
+  // Offline idempotentne po zapisie: drugie rozliczenie w tym samym czasie = 0.
+  const off=C.defaultState(0); off.lastSavedAt=0;
+  const r1=C.applyOffline(off,3600*1000); const coins1=off.coins;
+  const r2=C.applyOffline(off,3600*1000);
+  assert.equal(off.coins,coins1,"offline po zapisie nie dubluje"); assert.equal(r2.coins,0,"drugie offline 0 monet");
+  console.log("SAVE/APK AUTOMATED OK eksport/import/checksuma/offline-idempotent (install-over i telefon: blocker finalu)");
 }

@@ -32,3 +32,28 @@ button[data-cooldown] { opacity: .6; }
 .panel-section > summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; overflow-wrap: anywhere; }
 .panel-section .card { max-width: 100%; overflow-wrap: anywhere; }
 .panel button { max-width: 100%; overflow-wrap: anywhere; }
+
+/* SS debug3: zwiniety banner nie tnie linii w polowie. */
+.contract-banner.ui-banner-collapsed .banner-inner p {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contract-banner.ui-banner-collapsed .progress,
+.contract-banner.ui-banner-collapsed .next-unlock,
+.contract-banner.ui-banner-collapsed .goal-progress,
+.contract-banner.ui-banner-collapsed .goal-btn { display: none; }
+@media (max-height: 700px) {
+  .contract-banner { height: 4.4rem; flex-basis: 4.4rem; }
+  .contract-banner .banner-inner { max-height: 4.4rem; }
+}
+/* SS debug3: 360x640 plansza byla 133px szeroka; chrome kompaktowo na niskich. */
+@media (max-height: 700px) {
+  #app { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: calc(4px + env(safe-area-inset-bottom)); gap: 4px; }
+  .resources > div { padding: 2px; }
+  .resources strong { font-size: 14px; }
+  .heat-head { font-size: 11px; }
+  .heat-track { margin-top: 2px; }
+  .contract-banner { height: 4.1rem; flex-basis: 4.1rem; }
+  .contract-banner .banner-inner { max-height: 4.1rem; }
+  .material-btn { min-height: 44px; }
+  .secondary-btn, .drop-btn { min-height: 48px; }
+  .tabs button { min-height: 48px; }
+}

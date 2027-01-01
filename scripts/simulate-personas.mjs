@@ -1729,7 +1729,7 @@ function runMarketPersona(personaId,strategyId,seed,balls=70,layersEnabled=true)
   if(ctx===0){s.parts=10;s.coins=600;}
   if(!layersEnabled){C.setLayerEnabled(s,"market",false);C.setLayerEnabled(s,"weather",false);}
   let decisions=0,interventions=0;
-  const start={coins:s.coins,parts:s.parts};
+  const start={coins:s.coins,parts:s.parts,shards:s.layers.fields.shards};
   const step=()=>{
     if(!layersEnabled)return;
     const pv=C.previewMarket(s),wv=C.previewWeather(s);
@@ -1762,7 +1762,7 @@ function runMarketPersona(personaId,strategyId,seed,balls=70,layersEnabled=true)
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
   }
   const partsValue=ctx===0?40:25; // niedobor: czesc warta wiecej niz cena rynku
-  const net=(s.coins-start.coins)+(s.parts-start.parts)*partsValue;
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*partsValue+(s.layers.fields.shards-start.shards)*8; // odlamki kotwicy wycenione
   const score=net/balls-s.layers.market.failures*0.4-s.layers.weather.failures*0.4
     +s.layers.market.recoveries*0.2+s.layers.weather.recoveries*0.2;
   return{persona:personaId,strategy:strategyId,score,decisions,interventions,
@@ -1794,7 +1794,8 @@ p13On/=P13_SEEDS;p13Off/=P13_SEEDS;p13DecOn/=P13_SEEDS;p13DecOff/=P13_SEEDS;
 console.log(`Ablacja rynku/pogody: wynik ${p13On.toFixed(2)} vs bez ${p13Off.toFixed(2)}, decyzje/35 ${C.decisionRate(p13DecOn,70).toFixed(1)} vs ${C.decisionRate(p13DecOff,70).toFixed(1)}`);
 assert.ok(p13Within130.length>=4,"co najmniej 4 strategie P13 w 130% optimum");
 assert.ok(Math.max(...Object.values(p13Wins))/80<=0.6,"jedna strategia P13 nie dominuje ponad 60%");
-assert.ok(p13Wins.refuse>0,"trzymanie/brak rynku wygrywa część z 80 seedów");
+assert.ok(p13Wins.refuse>=5,"trzymanie/brak rynku wygrywa >=5/80 seedów");
+assert.ok(p13Within130.length===6,"wszystkie strategie P13 w 130% optimum");
 assert.ok(p13DecOn>p13DecOff+1,"ablacja P13 zmienia decyzje");
 console.log("PERSONY P13 OK — KEEP warunkowy rynku i pogody (nie final product)");
 
@@ -2014,6 +2015,8 @@ console.log(`Ablacja boss seed80: n=${bossAblN}`);
 console.log(`Ablacja Regulatora: wynik ${bossOn.toFixed(2)} vs bez ${bossOff.toFixed(2)}, decyzje/35 ${C.decisionRate(bossDecOn,70).toFixed(1)} vs ${C.decisionRate(bossDecOff,70).toFixed(1)}`);
 assert.ok(bossWithin130.length>=4,"co najmniej 4 strategie bossa w 130% optimum");
 assert.ok(Math.max(...Object.values(bossWins))/80<=0.6,"jedna strategia bossa nie dominuje ponad 60%");
-assert.ok(bossWins.refuse>0,"odmowa Regulatora wygrywa część z 80 seedów");
+assert.ok(bossWins.refuse>=5,"odmowa Regulatora wygrywa >=5/80 seedów");
+assert.ok(bossWithin130.length===6,"wszystkie strategie bossa w 130% optimum");
+assert.ok(bossAvg.adaptive>=bossOptimum/1.1,"adaptacyjna bossa srednia w 110% optimum (remisy wygranych z centrum)");
 assert.ok(bossDecOn>bossDecOff+1,"ablacja bossa zmienia decyzje");
 console.log("PERSONY BOSS OK — KEEP warunkowy Regulatora (nie final product)");
