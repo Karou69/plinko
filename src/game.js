@@ -813,9 +813,23 @@
   rebuildBoard();
   refreshUI();
   updateAimLabel();
-  if (offlineReport.seconds > 120 && (offlineReport.coins > 0 || offlineReport.parts > 0 || offlineReport.balls > 0)) {
+  if (offlineReport.seconds > 120 && (offlineReport.coins > 0 || offlineReport.parts > 0 || offlineReport.balls > 0 || offlineReport.researchData > 0)) {
     const mins = Math.round(offlineReport.seconds / 60);
-    toast(`Offline ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.`, 6500);
+    const hist = offlineReport.histogram && offlineReport.histogram.some((n) => n > 0)
+      ? " Sloty: " + offlineReport.histogram.join("/") + "." : "";
+    const seq = offlineReport.bestSequence ? ` Najlepsza sekwencja: slot ${offlineReport.bestSequence.slot + 1} ×${offlineReport.bestSequence.length}.` : "";
+    const anomaly = offlineReport.anomaly ? " Anomalia: " + offlineReport.anomaly + "." : "";
+    toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly} Mutacje czekają w Kontraktach.`, 12000);
+    if (offlineReport.calibrationTarget > 0 && !state.activeContract) {
+      state.offers.unshift({
+        id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
+        title: "Seria kalibracyjna", desc: `Pobij wynik dyżuru: zarób ${offlineReport.calibrationTarget} monet w 5 kulkach.`,
+        stake: 0, rewardCoins: Math.round(offlineReport.calibrationTarget * 0.5), rewardParts: 2,
+        ballsLeft: 5, ballsTotal: 5, progress: 0, target: offlineReport.calibrationTarget,
+        material: null, sequence: null, zone: null, edges: 0, edgeLimit: 99, stage: state.stage
+      });
+      refreshUI();
+    }
   } else if (state.migratedFrom && state.drops === 0) {
     toast("Przeniesiono część postępu ze starego zapisu. Stary zapis został zachowany.", 5200);
   } else if (state.drops === 0) {

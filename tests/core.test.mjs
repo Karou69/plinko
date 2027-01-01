@@ -158,3 +158,49 @@ test("fizyka: kulka spada do slotu i buduje wartość", () => {
   assert.ok(ball.slotIndex >= 0 && ball.slotIndex <= 6);
   assert.ok(C.payoutForBall(s, ball) >= 0);
 });
+
+test("mutacje: oferta 1 z 3, wybór i odblokowanie po kontrakcie", () => {
+  const state = C.defaultState(1700000000000);
+  state.mutationOffers = C.generateMutationOffers(state);
+  assert.equal(state.mutationOffers.length, 3);
+  assert.equal(new Set(state.mutationOffers).size, 3);
+  const picked = state.mutationOffers[0];
+  assert.equal(C.chooseMutation(state, picked).ok, true);
+  assert.equal(state.activeMutation, picked);
+  const offer = state.offers[0];
+  C.startContract(state, offer.id);
+  C.finishContract(state, true);
+  assert.ok(state.permanentMutations.includes(picked));
+});
+
+test("dyżur offline: tryby dają różne nagrody i histogram", () => {
+  function run(mode) {
+    const state = C.defaultState(1700000000000);
+    state.stage = 4;
+    state.generators = { feeder: 20, sorter: 10 };
+    C.setDutyMode(state, mode);
+    state.lastSavedAt = 1700000000000;
+    return C.applyOffline(state, 1700000000000 + 4 * 3600 * 1000);
+  }
+  const safe = run("safe");
+  const experimental = run("experimental");
+  const risky = run("risky");
+  assert.ok(safe.coins > experimental.coins);
+  assert.ok(experimental.researchData > safe.researchData);
+  assert.ok(risky.parts >= safe.parts);
+  assert.equal(safe.histogram.length, 7);
+  assert.ok(safe.histogram.reduce((a, b) => a + b, 0) > 0);
+  assert.ok(safe.calibrationTarget > 0);
+});
+
+test("kontrakt zakładu na rozkład liczy strefę slotów", () => {
+  const state = C.defaultState(1700000000000);
+  state.activeContract = {
+    id: "bet1", type: "bet", boss: false, rule: null, title: "Zakład", desc: "",
+    stake: 0, rewardCoins: 10, rewardParts: 1, ballsLeft: 7, ballsTotal: 7,
+    progress: 0, target: 3, material: null, sequence: null, zone: "center", edges: 0, edgeLimit: 99, stage: 1
+  };
+  C.settleBall(state, { coins: 5, slotIndex: 3, material: "standard", heatAtSettle: 10, events: [] });
+  C.settleBall(state, { coins: 5, slotIndex: 0, material: "standard", heatAtSettle: 10, events: [] });
+  assert.equal(state.activeContract.progress, 1);
+});

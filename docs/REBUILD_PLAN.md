@@ -240,3 +240,19 @@ w osobny roguelike:
 - Odrzucamy eventy FOMO, osiągnięcia za klikanie i waluty bez decyzji.
   Automatyzacja nie może usuwać oglądania fizyki: auto-zrzut jest wolny,
   słabszy i nie wykonuje kontraktów sekwencji.
+
+## Dyżur maszyny offline
+
+Offline jest symulacją ostatniej konfiguracji stołu, nie osobnym generatorem.
+Gracz wybiera tryb dyżuru w zakładce Idle:
+
+- **Bezpieczny**: stabilne monety i części.
+- **Eksperymentalny**: mniej monet, dużo danych badawczych, szansa na anomalię.
+- **Ryzykowny**: więcej części i danych, ale część serii przepada.
+
+Wydajność maleje po dwóch godzinach, limit zależy od drzew offline, dłuższa
+nieobecność nie jest karana. Raport powrotu pokazuje histogram slotów,
+najlepszą sekwencję i anomalię. Po dłuższej nieobecności gra przygotowuje
+3 karty mutacji oraz serię kalibracyjną z celem wynikającym z dyżuru.
+Mutacja odblokowuje się na stałe dopiero po wygraniu kontraktu z aktywną
+mutacją, więc offline zbiera hipotezy, ale nie wygrywa gry za gracza.

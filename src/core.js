@@ -183,6 +183,12 @@
       challengeTokens: 0,
       mastery: { modules: {}, materials: {} },
       doctrineRuns: {},
+      researchData: 0,
+      dutyMode: "safe",
+      activeMutation: null,
+      mutationOffers: [],
+      permanentMutations: [],
+      contractsSinceMutation: 0,
       migratedFrom: null,
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
@@ -265,6 +271,12 @@
     for (const k of Object.keys(s.mastery.materials)) s.mastery.materials[k] = clamp(int(s.mastery.materials[k], 0), 0, 1000000);
     s.doctrineRuns = isObj(s.doctrineRuns) ? { ...s.doctrineRuns } : {};
     for (const k of Object.keys(s.doctrineRuns)) s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999);
+    s.researchData = Math.max(0, int(s.researchData, 0));
+    if (!DUTY_MODES[s.dutyMode]) s.dutyMode = "safe";
+    if (!MUTATIONS[s.activeMutation]) s.activeMutation = null;
+    s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => MUTATIONS[id]) : [];
+    s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => MUTATIONS[id]) : [];
+    s.contractsSinceMutation = clamp(int(s.contractsSinceMutation, 0), 0, 99);
     s.lastSavedAt = int(s.lastSavedAt, now || Date.now());
     if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
     return s;
@@ -326,6 +338,7 @@
     if (state.doctrine === "controller") rate *= 1.15;
     if (hasNode(state, "research", "heat_pipes")) rate *= 1.35;
     if (hasNode(state, "research", "overclock")) rate *= 0.8;
+    if (state.activeMutation === "cool_reactor") rate *= 1.8;
     if (masteryLevel(state, "modules", "cooler") >= 2) rate *= 1.15;
     return rate;
   }
@@ -335,6 +348,7 @@
     if (state.doctrine === "gambler") per *= 1.9;
     if (state.doctrine === "controller") per *= 0.55;
     if (hasNode(state, "challenges", "hot_blood")) per *= 1.25;
+    if (state.activeMutation === "cool_reactor") per *= 0.25;
     return 1 + clamp(heat, 0, 100) * per;
   }
   function spreadMultiplier(state) {
@@ -343,6 +357,7 @@
     if (state.doctrine === "controller") m *= 0.45;
     if (state.doctrine === "gambler") m *= 1.35;
     if (hasNode(state, "research", "gyro")) m *= 0.75;
+    if (state.activeMutation === "slick_pegs") m *= 1.25;
     return m * (1 + clamp(state.heat || 0, 0, 100) / 130);
   }
   function moduleMaxHp(state, type) {
@@ -379,6 +394,7 @@
     if (state.doctrine === "controller") coins = Math.round(coins * 1.1);
     if (hasNode(state, "sparks", "gold_contracts")) coins = Math.round(coins * 1.2);
     if (hasNode(state, "challenges", "boss_hunter")) parts += 1;
+    if (state.activeMutation === "magnetic_drift") coins = Math.round(coins * 1.15);
     return { coins, parts };
   }
 
@@ -432,6 +448,11 @@
       c.target = boss ? 40 : 24;
       c.title = boss ? "Boss: gorący reaktor" : "Gra na granicy";
       c.desc = `Zdobądź ${c.target} monet, kończąc kulki przy cieple co najmniej 30%. Przegrzanie kończy kontrakt.`;
+    } else if (type === "bet") {
+      c.zone = ["left", "center", "right"][Math.floor(rng() * 3)];
+      c.target = boss ? 4 : 3;
+      c.title = boss ? "Boss: zakład na rozkład" : "Zakład na rozkład";
+      c.desc = `Przewidujesz strefę: ${c.zone === "left" ? "lewa" : c.zone === "right" ? "prawa" : "środek"}. Traf ją ${c.target} razy w limicie kulek.`;
     } else {
       c.material = rng() < 0.5 ? "heavy" : "light";
       c.target = Math.round((boss ? 42 : 24) * Math.pow(1.3, stage - 1));
@@ -447,7 +468,7 @@
 
   function generateOffers(state) {
     const rng = mulberry32((state.contractSeed || 1) + (state.stage || 1) * 7919 + (state.contractsDone || 0) * 104729);
-    const pool = ["precision", "sequence", "heat", "material"];
+    const pool = ["precision", "sequence", "heat", "material", "bet"];
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -516,6 +537,7 @@
       }
     } else {
       state.contractsFailed += 1;
+      state.researchData = (state.researchData || 0) + 1;
       let refund = 0;
       if (state.upgrades && state.upgrades.contract === "insurance") {
         refund = Math.floor(c.stake / 2);
@@ -529,6 +551,18 @@
         consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;
       }
       message = `Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}.${consolation}`;
+    }
+    if (success) {
+      state.contractsSinceMutation = (state.contractsSinceMutation || 0) + 1;
+      if (state.activeMutation && !state.permanentMutations.includes(state.activeMutation)) {
+        state.permanentMutations.push(state.activeMutation);
+        message += " Mutacja przetestowana i odblokowana na stałe: " + MUTATIONS[state.activeMutation].name + ".";
+      }
+      if (c.boss || state.contractsSinceMutation >= 3) {
+        state.contractsSinceMutation = 0;
+        state.mutationOffers = generateMutationOffers(state);
+        message += " Przygotowano 3 karty mutacji do wyboru.";
+      }
     }
     refreshOffers(state);
     checkAchievements(state);
@@ -557,6 +591,10 @@
       if (c.type === "precision") c.progress += outcome.slotIndex === 3 ? 2 : (outcome.slotIndex === 2 || outcome.slotIndex === 4) ? 1 : 0;
       if (c.type === "heat" && (outcome.heatAtSettle || 0) >= 30) c.progress += coins;
       if (c.type === "material" && outcome.material === c.material) c.progress += coins;
+      if (c.type === "bet") {
+        const zone = outcome.slotIndex <= 1 ? "left" : outcome.slotIndex >= 5 ? "right" : "center";
+        if (zone === c.zone) c.progress += 1;
+      }
       if (c.type === "sequence") {
         const seq = [...(outcome.events || [])];
         if (outcome.slotIndex === 3) seq.push("center");
@@ -658,24 +696,61 @@
     const elapsed = clamp(rawElapsed, 0, offlineCapSeconds(state));
     const ballsBefore = state.balls;
     const heatBefore = state.heat;
-    let coins = 0, parts = 0;
+    const mode = DUTY_MODES[state.dutyMode] || DUTY_MODES.safe;
+    let coins = 0, parts = 0, researchData = 0;
+    let histogram = [0, 0, 0, 0, 0, 0, 0];
+    let anomaly = null;
+    let bestSequence = null;
     if (elapsed > 5) {
       const rates = idleRates(state);
-      const eff = offlineEfficiency(state);
-      coins = Math.floor(rates.coinsPerSec * elapsed * eff);
-      parts = Math.floor((rates.partsPerMin / 60) * elapsed * eff);
+      let eff = offlineEfficiency(state);
+      // Malejąca wydajność: pierwsze 2 h pełna, potem coraz słabsza, bez kary.
+      const decay = elapsed <= 7200 ? 1 : Math.max(0.45, 1 - (elapsed - 7200) / 36000);
+      eff *= decay;
+      let coinMult = 1, partMult = 1, dataRate = 0.4;
+      if (mode.id === "experimental") { coinMult = 0.55; partMult = 0.8; dataRate = 1.6; }
+      if (mode.id === "risky") { coinMult = 0.75; partMult = 2.1; dataRate = 0.9; eff *= 0.78; }
+      coins = Math.floor(rates.coinsPerSec * elapsed * eff * coinMult);
+      parts = Math.floor((rates.partsPerMin / 60) * elapsed * eff * partMult);
+      researchData = Math.floor((elapsed / 3600) * dataRate * eff) + (elapsed > 1800 ? 1 : 0);
       state.coins += coins;
       state.runCoins += coins;
       state.lifetimeCoins += coins;
       state.parts += parts;
+      state.researchData = (state.researchData || 0) + researchData;
+      // Symulacja rozkładu slotów ostatniej konfiguracji (deterministyczna).
+      const rng = mulberry32(Math.floor(last / 1000) + (state.stage || 1) * 101);
+      const samples = clamp(Math.floor(elapsed / 240), 0, 180);
+      const centerBias = state.activeMutation === "gravity_well" ? 0.2 : state.doctrine === "controller" ? 0.17 : 0.13;
+      const edgeBias = state.activeMutation === "edge_jackpot" ? 0.2 : 0.13;
+      const weights = [edgeBias, 0.15, 0.17, centerBias, 0.17, 0.15, edgeBias];
+      const totalW = weights.reduce((a, b) => a + b, 0);
+      let bestRun = 0, run = 0, lastSlot = -1;
+      for (let i = 0; i < samples; i++) {
+        let roll = rng() * totalW, slot = 0;
+        while (roll > weights[slot]) { roll -= weights[slot]; slot++; }
+        histogram[slot]++;
+        if (slot === lastSlot) run++; else { run = 1; lastSlot = slot; }
+        if (run > bestRun) { bestRun = run; bestSequence = { slot, length: run }; }
+      }
+      if ((mode.id === "experimental" && rng() < 0.55) || (mode.id === "risky" && rng() < 0.4)) {
+        anomaly = ["dryf magnetyczny", "gorący środek", "kruche kołki", "echo podziału"][Math.floor(rng() * 4)];
+        state.researchData += 2;
+        researchData += 2;
+      }
       tick(state, elapsed, { idle: false });
+      if (elapsed > 1800 && (!state.mutationOffers || state.mutationOffers.length === 0)) {
+        state.mutationOffers = generateMutationOffers(state);
+      }
     }
     state.lastSavedAt = now || Date.now();
     return {
       seconds: Math.floor(elapsed), capped: rawElapsed > elapsed,
-      coins, parts, balls: Math.max(0, state.balls - ballsBefore),
+      coins, parts, researchData, balls: Math.max(0, state.balls - ballsBefore),
       heatCooled: Math.max(0, Math.round(heatBefore - state.heat)),
-      efficiency: offlineEfficiency(state)
+      efficiency: offlineEfficiency(state), mode: mode.id,
+      histogram, bestSequence, anomaly,
+      calibrationTarget: elapsed > 1800 ? Math.max(28, Math.round(coins * 0.08)) : 0
     };
   }
 
@@ -828,6 +903,11 @@
       challengeTokens: state.challengeTokens || 0,
       mastery: state.mastery || { modules: {}, materials: {} },
       doctrineRuns: { ...(state.doctrineRuns || {}), [doctrineId]: ((state.doctrineRuns || {})[doctrineId] || 0) + 1 },
+      researchData: state.researchData || 0,
+      dutyMode: state.dutyMode || "safe",
+      permanentMutations: state.permanentMutations || [],
+      activeMutation: null,
+      mutationOffers: generateMutationOffers(state),
       migratedFrom: state.migratedFrom
     };
     const fresh = defaultState(Date.now());
@@ -926,6 +1006,7 @@
     if (!placed) return;
     let dmg = amount;
     if (state.galaxy === "glass") dmg *= 1.45;
+    if (state.activeMutation === "fragile_rich") dmg *= 2;
     placed.hp = Math.max(0, placed.hp - dmg);
   }
 
@@ -955,12 +1036,15 @@
     const galaxy = GALAXIES[state.galaxy] || GALAXIES.none;
     if (options && options.externalIntegrate) {
       // Natywny rdzeń WASM już policzył grawitację, ściany i kołki.
-      if (options.pegHits) ball.valueMult += options.pegHits * (ball.material === "light" ? 0.018 : 0.011);
+      if (options.pegHits) ball.valueMult += options.pegHits * (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
     } else {
     let gravity = 620 * material.gravity * galaxy.gravity;
+    if (state.activeMutation === "heavy_air_rich") gravity *= 1.25;
     if (state.activeContract && state.activeContract.rule === "heavy_air") gravity *= 1.3;
     ball.vy += gravity * dt;
     if (state.galaxy === "magnetic") ball.vx += ((state.stage % 2) ? 34 : -34) * dt;
+    if (state.activeMutation === "magnetic_drift") ball.vx += 42 * dt;
+    if (state.activeMutation === "gravity_well" && ball.y > 400) ball.vx += (BOARD.width / 2 - ball.x) * 1.1 * dt;
     if (ball.material === "light") ball.vx += Math.sin(ball.age * 5.1) * 18 * dt;
     ball.vx *= Math.pow(0.999, dt * 60);
     ball.x += ball.vx * dt;
@@ -979,7 +1063,7 @@
         ball.x = peg.x + nx * min;
         ball.y = peg.y + ny * min;
         reflect(ball, nx, ny, material.restitution * galaxy.restitution);
-        ball.valueMult += ball.material === "light" ? 0.018 : 0.011;
+        ball.valueMult += (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
         events.push("peg");
       }
     }
@@ -1113,6 +1197,13 @@
 
   function payoutForBall(state, ball) {
     let slotMult = BOARD.slotMultipliers[ball.slotIndex];
+    if (state.activeMutation === "edge_jackpot") {
+      if (ball.slotIndex === 0 || ball.slotIndex === 6) slotMult = 1.15;
+      if (ball.slotIndex === 3) slotMult *= 0.62;
+    }
+    if (state.activeMutation === "gravity_well") slotMult *= 0.88;
+    if (state.activeMutation === "fragile_rich") slotMult *= 1.3;
+    if (state.activeMutation === "heavy_air_rich") slotMult *= ball.material === "light" ? 0.85 : 1.18;
     const rule = state.activeContract && state.activeContract.rule;
     if (rule === "narrow_center") {
       if (ball.slotIndex === 3) slotMult *= 1.45;
@@ -1138,6 +1229,24 @@
     return 5.2 * slotAvg * mat.value * (1.08 + clamp(power || 0, 0, 1) * 0.12) *
       heatPayoutMultiplier(state, state.heat || 0) * (1 + (state.stage - 1) * 0.16);
   }
+
+
+  const MUTATIONS = Object.freeze({
+    gravity_well: { id: "gravity_well", name: "Studnia grawitacyjna", icon: "🕳️", desc: "Dolna strefa przyciąga kulki do środka, ale wypłata -12%." },
+    slick_pegs: { id: "slick_pegs", name: "Śliskie kołki", icon: "⚡", desc: "Odbicia mocniejsze, wartość z kołków rośnie szybciej, rozrzut większy." },
+    fragile_rich: { id: "fragile_rich", name: "Kruche bogactwo", icon: "💎", desc: "Wypłata +30%, moduły zużywają się dwa razy szybciej." },
+    magnetic_drift: { id: "magnetic_drift", name: "Dryf magnetyczny", icon: "🧲", desc: "Stały dryf boczny zmienia rozkład slotów. Kontrakty płacą +15%." },
+    cool_reactor: { id: "cool_reactor", name: "Chłodny reaktor", icon: "❄️", desc: "Chłodzenie +80%, premia za ciepło prawie znika." },
+    edge_jackpot: { id: "edge_jackpot", name: "Jackpot krawędzi", icon: "🎰", desc: "Krawędzie płacą jak sąsiednie sloty, środek płaci mniej." },
+    heavy_air_rich: { id: "heavy_air_rich", name: "Ciężkie powietrze", icon: "🌫️", desc: "Grawitacja +25%, wypłata +18%, lekkie kulki cierpią." },
+    splitter_echo: { id: "splitter_echo", name: "Echo podziału", icon: "🌿", desc: "Co piąta kulka dzieli się na słabszego bliźniaka, ciepło rośnie szybciej." }
+  });
+
+  const DUTY_MODES = Object.freeze({
+    safe: { id: "safe", name: "Bezpieczny dyżur", icon: "🛡️", desc: "Stabilne monety i próbki z ostatniej konfiguracji stołu." },
+    experimental: { id: "experimental", name: "Eksperymentalny", icon: "🔬", desc: "Mniej monet, dużo danych badawczych i szansa na anomalię." },
+    risky: { id: "risky", name: "Ryzykowny", icon: "🎲", desc: "Więcej części i rzadkich próbek, ale część serii przepada." }
+  });
 
   const GENERATORS = Object.freeze({
     feeder: { id: "feeder", name: "Podajnik", icon: "🎛️", baseCost: 180, growth: 1.22, coinsPerSec: 0.16, partsPerMin: 0, unlockStage: 2, desc: "Powoli zarabia monety bez zużywania kulek." },
@@ -1196,6 +1305,44 @@
       ]
     }
   });
+
+
+  function generateMutationOffers(state) {
+    const rng = mulberry32((state.contractSeed || 1) + (state.contractsDone || 0) * 331 + (state.stage || 1) * 17);
+    const ids = Object.keys(MUTATIONS).filter((id) => id !== state.activeMutation);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    return ids.slice(0, 3);
+  }
+  function chooseMutation(state, mutationId) {
+    if (!MUTATIONS[mutationId]) return { ok: false, reason: "Nieznana mutacja." };
+    if (!(state.mutationOffers || []).includes(mutationId) && !(state.permanentMutations || []).includes(mutationId)) {
+      return { ok: false, reason: "Ta mutacja nie jest teraz dostępna." };
+    }
+    state.activeMutation = mutationId;
+    state.mutationOffers = [];
+    return { ok: true, mutation: MUTATIONS[mutationId] };
+  }
+  function rerollMutations(state) {
+    if ((state.researchData || 0) < 2) return { ok: false, reason: "Losowanie mutacji kosztuje 2 dane badawcze." };
+    state.researchData -= 2;
+    state.contractSeed = (state.contractSeed || 1) + 13;
+    state.mutationOffers = generateMutationOffers(state);
+    return { ok: true };
+  }
+  function exchangeResearchData(state) {
+    if ((state.researchData || 0) < 3) return { ok: false, reason: "Wymiana kosztuje 3 dane badawcze." };
+    state.researchData -= 3;
+    state.parts += 2;
+    return { ok: true, parts: 2 };
+  }
+  function setDutyMode(state, mode) {
+    if (!DUTY_MODES[mode]) return { ok: false, reason: "Nieznany tryb dyżuru." };
+    state.dutyMode = mode;
+    return { ok: true, mode: DUTY_MODES[mode] };
+  }
 
   function hasNode(state, treeId, nodeId) {
     return !!(state.trees && Array.isArray(state.trees[treeId]) && state.trees[treeId].includes(nodeId));
@@ -1270,7 +1417,7 @@
 
   const api = {
     SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
-    DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES,
+    DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -1279,7 +1426,7 @@
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, createPegs, createBoard, createBall,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout
   };
   global.PlinkoCore = api;
