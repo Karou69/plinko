@@ -30,5 +30,14 @@ check("locked całe czarne + kłódka, bez wyszarzenia",
 check("brak angielskiego Idle w UI", !/>Idle</.test(html) && !js.includes('idle: "Idle"'));
 check("AMOLED #000", css.includes("--bg:#000") || html.includes('data-theme="amoled"'));
 check("cele ≥48px", css.includes("min-height:48px") || css.includes("min-height: 48px"));
+check("panele: sekcje zwijane domyślnie zamknięte (SS-P10)",
+  js.includes('class="panel-section"') && !js.includes('panel-section" open') &&
+  (js.match(/wrapSection\(/g) || []).length >= 12);
+check("panele: summary sekcji ≥48px",
+  /\.panel-section > summary \{ min-height: 48px/.test(css));
+check("overflow 380: panel bez poziomego scrolla, łamanie słów",
+  /\.panel \{ overflow-x: hidden; \}/.test(css) && css.includes("overflow-wrap: anywhere"));
+check("overflow 380: brak sztywnej szerokości >380px w CSS paneli",
+  ![...css.matchAll(/(?:^|[;{]\s*)width:\s*(\d+)px/g)].some((m) => Number(m[1]) > 380));
 if (failed) { console.log(`SCREENSHOT HARNESS FAIL ${failed}`); process.exit(1); }
 console.log("SCREENSHOT HARNESS OK 32 warianty (asercje geometryczne, nie ocena wzrokowa)");

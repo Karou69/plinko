@@ -257,6 +257,33 @@ function spend() {
       if (C.applyWeatherChoice(s, stance).ok) { decisions++; mark("pogoda: postawa " + stance); }
     }
   }
+  // P14: orbity/echa/wszechświaty — prawa z najlepszą prognozą.
+  if (C.orbitsUnlocked(s)) {
+    mark("orbity, echa i wszechświaty odblokowane");
+    const ob = s.layers.orbits, ec = s.layers.echoes, un = s.layers.universes;
+    if (un.decisions === 0 && s.parts >= 12 && s.layers.contractClauses.precedent >= 4) {
+      const universe = s.heat > 70 ? "cold" : s.layers.topology.edges.length >= 3 ? "route" : "inverted";
+      if (C.applyUniverse(s, universe).ok) { decisions++; mark("wszechświat: " + universe); }
+    }
+    if (!ob.active && ob.completed + ob.failures < 2 && s.parts >= 10 && s.layers.contractClauses.precedent >= 3) {
+      let best = null;
+      for (const id of C.ORBIT_IDS) {
+        const pv = C.previewOrbit(s, id);
+        if (pv.ok && pv.canAfford && (!best || pv.forecast > best.forecast)) best = { id, forecast: pv.forecast };
+      }
+      if (best && C.applyOrbit(s, best.id).ok) { decisions++; mark("orbita: " + best.id); }
+    } else if (ob.decisions === 0 && C.applyOrbit(s, "refuse").ok) {
+      decisions++; mark("orbita: odmowa jako strategia");
+    }
+    if (!ec.active && ec.completed + ec.failures < 2 && s.parts >= 10 && s.layers.contractClauses.precedent >= 3) {
+      let best = null;
+      for (const id of C.ECHO_IDS) {
+        const pv = C.previewEcho(s, id);
+        if (pv.ok && pv.canAfford && (!best || pv.forecast > best.forecast)) best = { id, forecast: pv.forecast };
+      }
+      if (best && C.applyEcho(s, best.id).ok) { decisions++; mark("echo: " + best.id); }
+    }
+  }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -462,6 +489,9 @@ while (activeSec < maxActive) {
   if (s.layers.market.decisions >= 3 && s.layers.weather.decisions >= 3 &&
       s.layers.market.epoch >= 2)
     mark("checklista rynku/pogody P13 ukończona");
+  if (s.layers.orbits.decisions >= 2 && s.layers.echoes.decisions >= 2 &&
+      s.layers.universes.decisions >= 1 && (s.layers.orbits.completed + s.layers.echoes.completed) >= 1)
+    mark("checklista orbit/ech/wszechświatów P14 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -492,6 +522,8 @@ while (activeSec < maxActive) {
     s.layers.atlas.applied >= 1 &&
     s.layers.market.decisions >= 3 && s.layers.weather.decisions >= 3 &&
     s.layers.market.epoch >= 2 &&
+    s.layers.orbits.decisions >= 2 && s.layers.echoes.decisions >= 2 &&
+    s.layers.universes.decisions >= 1 && (s.layers.orbits.completed + s.layers.echoes.completed) >= 1 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -633,6 +665,30 @@ console.log(JSON.stringify({
     forecast: C.previewWeather(s).forecast, decisions: s.layers.weather.decisions,
     interventions: s.layers.weather.interventions, failures: s.layers.weather.failures,
     recoveries: s.layers.weather.recoveries, refused: s.layers.weather.refused },
+  orbity: { active: s.layers.orbits.active?.id || null, completed: s.layers.orbits.completed,
+    decisions: s.layers.orbits.decisions, interventions: s.layers.orbits.interventions,
+    failures: s.layers.orbits.failures, recoveries: s.layers.orbits.recoveries },
+  echa: { active: s.layers.echoes.active?.id || null, completed: s.layers.echoes.completed,
+    decisions: s.layers.echoes.decisions, interventions: s.layers.echoes.interventions,
+    failures: s.layers.echoes.failures, recoveries: s.layers.echoes.recoveries },
+  wszechswiaty: { active: s.layers.universes.active, changes: s.layers.universes.changes,
+    decisions: s.layers.universes.decisions, interventions: s.layers.universes.interventions,
+    failures: s.layers.universes.failures, recoveries: s.layers.universes.recoveries },
+  audytP14: (() => { const chk = milestonesRaw["checklista orbit/ech/wszechświatów P14 ukończona"];
+    const prevActive = 6.82 * 3600;
+    const ext = Math.max(1, activeSec - prevActive);
+    const manual = Math.max(1, drops - autoDrops);
+    return { aktywneDecyzje: decisions, interwencje: interventions,
+      negocjacjeKlauzulOsobno: negotiatedContracts.size,
+      aktywneKulki: manual, autoKulki: autoDrops,
+      udzialRecznychKulek: Math.round(manual / Math.max(1, drops) * 1000) / 10 + "%",
+      bramkiEpizodow: s.layers.scale.gateStops,
+      checklistaP14AktywnyCzas: chk ? fmtT(chk.activeSec) : null,
+      aktywnyCzasH: Math.round(activeSec / 360) / 10,
+      przyrostVsP13H: Math.round((activeSec - prevActive) / 360) / 10,
+      decyzjeNaGodzineAktywna: Math.round(decisions / Math.max(0.01, activeSec / 3600)),
+      udzialChecklistyWWydluzeniuVsP13: chk ? Math.round(Math.max(0, chk.activeSec - prevActive) / ext * 1000) / 10 + "%" : null };
+  })(),
   audytP13: (() => { const chk = milestonesRaw["checklista rynku/pogody P13 ukończona"];
     const prevActive = 6.44 * 3600;
     const ext = Math.max(1, activeSec - prevActive);

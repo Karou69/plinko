@@ -1797,3 +1797,112 @@ assert.ok(Math.max(...Object.values(p13Wins))/80<=0.6,"jedna strategia P13 nie d
 assert.ok(p13Wins.refuse>0,"trzymanie/brak rynku wygrywa część z 80 seedów");
 assert.ok(p13DecOn>p13DecOff+1,"ablacja P13 zmienia decyzje");
 console.log("PERSONY P13 OK — KEEP warunkowy rynku i pogody (nie final product)");
+
+
+// ---------- Persony P14: orbity + echa + wszechświaty ----------
+// 16 seedów × 5 person = 80, prawdziwe API, 70 ręcznych kulek.
+console.log("\nPersony P14 orbity+echa+wszechświaty (16 seedów × 5 person = 80, 70 ręcznych kulek):");
+const P14_STRATEGIES={
+  refuse:{label:"odmowa/domowy",orbit:null,echo:null,universe:"home"},
+  cool:{label:"niska+chłód+zimny",orbit:"low_orbit",echo:"cool_echo",universe:"cold"},
+  edge:{label:"krawędź+różnorodność+odwrócony",orbit:"edge_orbit",echo:"diversity_echo",universe:"inverted"},
+  route:{label:"trasy+łańcuch+tras",orbit:"route_orbit",echo:"chain_echo",universe:"route"},
+  hot:{label:"gorąca+powtórzenie+kruchy",orbit:"hot_orbit",echo:"repeat_echo",universe:"fragile"},
+  adaptive:{label:"adaptacyjna",orbit:"adaptive",echo:"adaptive",universe:"adaptive"}
+};
+function runOrbitsPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
+  const strat=P14_STRATEGIES[strategyId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=70;s.mutationOffers=[];s.prestiges=12;s.sparks=4500;
+  s.stage=5;s.highestStage=5;s.coins=20000;s.parts=80;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};
+  const heats=[30,55,88],ctx=Math.abs(seed)%9;s.heat=heats[ctx%3];
+  s.layers.market.trades=1;s.layers.contractClauses.precedent=60;
+  s.layers.constitution.legitimacy=3;
+  if(ctx===0){s.parts=10;s.layers.contractClauses.precedent=2;s.layers.constitution.legitimacy=99;}
+  s.layers.topology.edges=ctx%3===0?["a","b","c"]:ctx%3===1?["a"]:[];
+  if(!layersEnabled){C.setLayerEnabled(s,"orbits",false);C.setLayerEnabled(s,"echoes",false);C.setLayerEnabled(s,"universes",false);}
+  let decisions=0,interventions=0;
+  const start={coins:s.coins,parts:s.parts,precedent:s.layers.contractClauses.precedent,legitimacy:s.layers.constitution.legitimacy};
+  const step=(first)=>{
+    if(!layersEnabled)return;
+    if(!strat.orbit){
+      if(C.applyOrbit(s,"refuse").ok)decisions++;
+      if(C.applyEcho(s,"refuse").ok)decisions++;
+      if(first&&C.applyUniverse(s,"refuse").ok)decisions++;
+      return;
+    }
+    if(first){
+      let universe=strat.universe;
+      if(universe==="adaptive")universe=s.heat>70?"cold":s.layers.topology.edges.length>=3?"route":s.heat<40?"fragile":"inverted";
+      if(C.applyUniverse(s,universe).ok)decisions++;
+    }
+    let orbit=strat.orbit,echo=strat.echo;
+    if(orbit==="adaptive")orbit=C.ORBIT_IDS.slice().sort((a,b)=>C.previewOrbit(s,b).forecast-C.previewOrbit(s,a).forecast)[0];
+    if(echo==="adaptive")echo=C.ECHO_IDS.slice().sort((a,b)=>C.previewEcho(s,b).forecast-C.previewEcho(s,a).forecast)[0];
+    if(C.applyOrbit(s,orbit).ok)decisions++;
+    if(C.applyEcho(s,echo).ok)decisions++;
+  };
+  const slotWeights={fast:[.06,.12,.2,.24,.2,.12,.06],safe:[.04,.12,.22,.24,.22,.12,.04],
+    economic:[.07,.13,.2,.2,.2,.13,.07],experiment:[.16,.14,.14,.12,.14,.14,.16],
+    optimal:[.05,.12,.21,.24,.21,.12,.05]}[personaId];
+  for(let i=0;i<balls;i++){
+    if(i%35===0)step(i===0);
+    let aimSlot=3,roll=rand(),acc=0;
+    for(let sl=0;sl<7;sl++){acc+=slotWeights[sl];if(roll<=acc){aimSlot=sl;break;}}
+    const ob=s.layers.orbits.active,ec=s.layers.echoes.active,un=s.layers.universes.active;
+    if(layersEnabled&&rand()<0.5){
+      if((ob&&ob.id==="edge_orbit")||un==="inverted")aimSlot=rand()<0.5?0:6;
+      else if(ec&&ec.id==="diversity_echo")aimSlot=i%7;
+      else if(ec&&ec.id==="repeat_echo"&&s.layers.echoes.lastSlot!=null)aimSlot=s.layers.echoes.lastSlot;
+      else if(ob&&ob.id==="route_orbit")aimSlot=rand()<0.5?1:5;
+    }
+    const heatTarget=(ob&&ob.id==="hot_orbit")||un==="fragile"?72:
+      (ob&&ob.id==="low_orbit")||(ec&&ec.id==="cool_echo")||un==="cold"?28:heats[ctx%3];
+    s.heat=Math.max(5,Math.min(95,s.heat+(heatTarget-s.heat)*0.18+(rand()*2-1)*5));
+    const edges=s.layers.topology.edges.length>=2&&rand()<0.55?["a","b"]:[];
+    const before=s.layers.orbits.interventions+s.layers.echoes.interventions+s.layers.universes.interventions;
+    C.settleBall(s,{coins:(4+C.BOARD.slotMultipliers[aimSlot]*3)*C.heatPayoutMultiplier(s,s.heat)*(s.heat>=88?0.35:1),
+      slotIndex:aimSlot,events:[],material:"standard",heatAtSettle:s.heat,automated:false,
+      countsForContract:true,topologyEdges:edges,fieldCrossings:rand()<0.3?1:0});
+    interventions+=s.layers.orbits.interventions+s.layers.echoes.interventions+s.layers.universes.interventions-before;
+    if(s.coins<300)s.coins=300;
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
+  }
+  const partsValue=ctx===0?14:6;
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*partsValue
+    +(s.layers.contractClauses.precedent-start.precedent)*8
+    +(s.layers.constitution.legitimacy-start.legitimacy)*8;
+  const failures=s.layers.orbits.failures+s.layers.echoes.failures+s.layers.universes.failures;
+  const score=net/balls-failures*0.4+(s.layers.orbits.recoveries+s.layers.echoes.recoveries)*0.2;
+  return{persona:personaId,strategy:strategyId,score,decisions,interventions,failures,
+    completed:s.layers.orbits.completed+s.layers.echoes.completed};
+}
+const P14_SEEDS=16,p14Wins={},p14Scores={};
+for(const id of Object.keys(P14_STRATEGIES)){p14Wins[id]=0;p14Scores[id]=[];}
+for(let seed=1;seed<=P14_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P14_STRATEGIES)){
+    const r=runOrbitsPersona(personaId,strategyId,seed*31337+personaId.length*7919);
+    p14Scores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  p14Wins[best.strategy]++;
+}
+const p14Avg=Object.fromEntries(Object.entries(p14Scores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const p14Optimum=Math.max(...Object.values(p14Avg));
+const p14Within130=Object.entries(p14Avg).filter(([,v])=>v>=p14Optimum/1.3).map(([k])=>k);
+console.log("Strategie P14 per seed×persona:",JSON.stringify(p14Wins),"/",P14_SEEDS*5,
+  "średnie",JSON.stringify(Object.fromEntries(Object.entries(p14Avg).map(([k,v])=>[k,+v.toFixed(2)]))));
+console.log(`Strategie w 130% optimum: ${p14Within130.join(", ")} (${p14Within130.length}/6); odmowa wygrywa ${p14Wins.refuse}/80`);
+let p14On=0,p14Off=0,p14DecOn=0,p14DecOff=0;
+for(let seed=1;seed<=P14_SEEDS;seed++){
+  const on=runOrbitsPersona("economic","adaptive",seed*1234567,70,true);
+  const off=runOrbitsPersona("economic","adaptive",seed*1234567,70,false);
+  p14On+=on.score;p14Off+=off.score;p14DecOn+=on.decisions;p14DecOff+=off.decisions;
+}
+p14On/=P14_SEEDS;p14Off/=P14_SEEDS;p14DecOn/=P14_SEEDS;p14DecOff/=P14_SEEDS;
+console.log(`Ablacja orbit/ech/wszechświatów: wynik ${p14On.toFixed(2)} vs bez ${p14Off.toFixed(2)}, decyzje/35 ${C.decisionRate(p14DecOn,70).toFixed(1)} vs ${C.decisionRate(p14DecOff,70).toFixed(1)}`);
+assert.ok(p14Within130.length>=4,"co najmniej 4 strategie P14 w 130% optimum");
+assert.ok(Math.max(...Object.values(p14Wins))/80<=0.6,"jedna strategia P14 nie dominuje ponad 60%");
+assert.ok(p14Wins.refuse>0,"odmowa/domowy wszechświat wygrywa część z 80 seedów");
+assert.ok(p14DecOn>p14DecOff+1,"ablacja P14 zmienia decyzje");
+console.log("PERSONY P14 OK — KEEP warunkowy orbit, ech i wszechświatów (nie final product)");

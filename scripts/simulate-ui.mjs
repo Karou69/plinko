@@ -612,6 +612,37 @@ check("ponowne włączenie rynku przywraca epokę bez duplikacji",
 check("viewport 360x640: przyciski P13 co najmniej 48px w CSS",
   /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
 
+// --- P14: orbity + echa + wszechświaty + panele SS-P10 ---
+T.state.layers.market.trades = 1;
+T.state.parts = 80; T.state.layers.contractClauses.precedent = 30;
+T.refresh();
+check("orbity, echa i wszechświaty odblokowane po rynku",
+  T.unlocks().find((l) => l.id === "orbits").unlocked &&
+  T.unlocks().find((l) => l.id === "echoes").unlocked &&
+  T.unlocks().find((l) => l.id === "universes").unlocked);
+let orbitsPanel = T.openPanel("contracts");
+check("panel orbit/ech/wszechświatów: prawo, koszt, prognoza, cooldown, brak undefined",
+  /Orbity, echa i wszechświaty/.test(orbitsPanel) && /PRAWO/.test(orbitsPanel) &&
+  /Prognoza/.test(orbitsPanel) && /cooldown/.test(orbitsPanel) &&
+  !/undefined|NaN|Infinity/.test(orbitsPanel));
+const sectionCount = (orbitsPanel.match(/class="panel-section"/g) || []).length;
+check("panele Kontrakty: sekcje zwijane domyślnie zamknięte (SS-P10)",
+  sectionCount >= 8 && !orbitsPanel.includes('panel-section" open'),
+  sectionCount + " sekcji, " + orbitsPanel.length + " znaków HTML");
+click("universe-apply", "inverted");
+check("wszechświat zmieniony z panelu", T.universes().active === "inverted");
+click("orbit-apply", "low_orbit");
+check("orbita wybrana z panelu", T.orbits().active && T.orbits().active.id === "low_orbit");
+click("echo-apply", "cool_echo");
+check("echo wybrane z panelu", T.echoes().active && T.echoes().active.id === "cool_echo");
+let tablePanelP14 = T.openPanel("table");
+check("panele Stół: sekcje zwijane domyślnie zamknięte (SS-P10)",
+  (tablePanelP14.match(/class="panel-section"/g) || []).length >= 3 &&
+  !tablePanelP14.includes('panel-section" open'),
+  (tablePanelP14.match(/class="panel-section"/g) || []).length + " sekcji, " + tablePanelP14.length + " znaków HTML");
+check("viewport 360x640: przyciski P14 co najmniej 48px w CSS",
+  /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

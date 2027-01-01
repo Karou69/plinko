@@ -464,6 +464,59 @@
     anchor:{id:"anchor",name:"Kotwica",glyph:"⚓",cost:{parts:3},effect:"-1% ciepła / kulkę i +1 Odłamek Prawa co 10 kulek"}
   });
   const WEATHER_STANCE_IDS = Object.freeze(Object.keys(WEATHER_STANCES));
+  // P14 orbity/echa/wszechswiaty: prawa zmieniaja fizyke, ryzyko albo
+  // dostepne akcje serii, nie sam mnoznik. Odmowa = obecny wszechswiat.
+  const ORBITS = Object.freeze({
+    low_orbit:{id:"low_orbit",name:"Niska orbita",glyph:"◔",target:14,
+      condition:"kulka ląduje w slotach 3–5 przy cieple poniżej 70%",
+      effect:"-1% ciepła / kulkę",desc:"Orbita blisko stołu: chłodna precyzja środka."},
+    edge_orbit:{id:"edge_orbit",name:"Orbita krawędzi",glyph:"◐",target:8,
+      condition:"kulka ląduje w skrajnym slocie",
+      effect:"+1% ciepła / kulkę, +1 Odłamek co 3 krawędzie",desc:"Orbita skrajna: krawędzie karmią pole, seria grzeje."},
+    route_orbit:{id:"route_orbit",name:"Orbita tras",glyph:"⌁",target:10,
+      condition:"kulka przechodzi co najmniej 2 krawędzie",
+      effect:"+1 Spoiwo co 5 kulek z trasą",desc:"Orbita przepływu: blueprint prowadzi serię."},
+    hot_orbit:{id:"hot_orbit",name:"Gorąca orbita",glyph:"♨",target:12,
+      condition:"kulka rozlicza się przy cieple co najmniej 55%",
+      effect:"+2% ciepła / kulkę, +1 część co 10 kulek",desc:"Orbita blisko reaktora: tempo za ryzyko przegrzania."}
+  });
+  const ORBIT_IDS = Object.freeze(Object.keys(ORBITS));
+  const ECHOES = Object.freeze({
+    repeat_echo:{id:"repeat_echo",name:"Echo powtórzenia",glyph:"↺",target:8,
+      condition:"kulka ląduje w tym samym slocie co poprzednia",
+      desc:"Echo pamięta poprzedni slot: powtarzalność jest celem."},
+    diversity_echo:{id:"diversity_echo",name:"Echo różnorodności",glyph:"✦",target:6,
+      condition:"różne sloty w serii (cel 6 z 7)",
+      desc:"Echo odwiedza cały stół, monokultura nie wraca."},
+    chain_echo:{id:"chain_echo",name:"Echo łańcucha",glyph:"⛓",target:12,
+      condition:"kulka spełnia warunek Łańcucha Rezonansu",
+      desc:"Echo rezonansu: seria trzyma warunek łańcucha."},
+    cool_echo:{id:"cool_echo",name:"Echo chłodu",glyph:"✚",target:18,
+      condition:"kulka rozlicza się przy cieple poniżej 60%",
+      desc:"Echo chłodnego świata: spokój wraca jako zasada."}
+  });
+  const ECHO_IDS = Object.freeze(Object.keys(ECHOES));
+  const UNIVERSES = Object.freeze({
+    home:{id:"home",name:"Wszechświat domowy",glyph:"○",
+      law:"obecne prawa bez zmian",effect:"brak efektu",desc:"Punkt odniesienia i realna strategia odmowy."},
+    inverted:{id:"inverted",name:"Wszechświat odwrócony",glyph:"⇋",
+      law:"krawędź jest centrum, środek grzeje",
+      effect:"krawędź +1 część co 3, środek +2% ciepła",
+      desc:"Prawa odwrócone: celuj w krawędzie, środek jest podatkiem."},
+    cold:{id:"cold",name:"Wszechświat zimny",glyph:"❄",
+      law:"reaktor oddaje ciepło każdej kulce",
+      effect:"-2% ciepła / kulkę, +1 część co 14 chłodnych kulek",
+      desc:"Zimne prawa: bezpieczeństwo kosztem premii za ciepło."},
+    route:{id:"route",name:"Wszechświat tras",glyph:"⌁",
+      law:"przepływ przez krawędzie buduje stół",
+      effect:"+1 Spoiwo co 5 kulek z trasą, środek bez trasy +1% ciepła",
+      desc:"Prawa przepływu: blueprint jest fizyką świata."},
+    fragile:{id:"fragile",name:"Wszechświat kruchy",glyph:"◇",
+      law:"tempo płaci częściami, ciepło rośnie szybciej",
+      effect:"+2% ciepła / kulkę, +1 część co 12 kulek",
+      desc:"Kruche prawa: części z tempa, ryzyko przegrzania."}
+  });
+  const UNIVERSE_IDS = Object.freeze(Object.keys(UNIVERSES));
   const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
@@ -564,7 +617,16 @@
       weather:{enabled:true,unlockedEver:false,forecast:null,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Pogoda otworzy się z rynkiem: prognoza epoki i następnej przed serią, postawa zmienia ryzyko, odmowa bez kary.",
         archived:null,epoch:0,ballsLeft:35,stance:"none",refused:0,epochFailed:false,
-        manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false}
+        manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
+      orbits:{enabled:true,unlockedEver:false,active:null,decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Orbity otworzą się po transakcji rynku, 2 decyzjach pogody, po 12 prestiżach albo przy 4000 Iskrach. Orbita zmienia ryzyko serii na 35 ręcznych kulek.",
+        archived:null,completed:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
+      echoes:{enabled:true,unlockedEver:false,active:null,decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Echa otworzą się z orbitami: echo pamięta serię i nagradza powtarzalność albo różnorodność, odmowa bez kary.",
+        archived:null,completed:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastSlot:null},
+      universes:{enabled:true,unlockedEver:false,active:"home",decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Wszechświaty otworzą się z orbitami: prawa świata zmieniają fizykę i ryzyko, obecny wszechświat jest strategią.",
+        archived:null,changes:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastChangeManualBalls:-999}
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -606,7 +668,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && id !== "market" && id !== "weather" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && id !== "market" && id !== "weather" && id !== "orbits" && id !== "echoes" && id !== "universes" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -1044,14 +1106,45 @@
       ballsLeft:clamp(int(wt.archived.ballsLeft,35),1,35),
       stance:own(WEATHER_STANCES,wt.archived.stance)?wt.archived.stance:"none"}:null;
     out.weather.lastOutcome=typeof wt.lastOutcome==="string"?wt.lastOutcome.slice(0,340):base.weather.lastOutcome;
+    const cleanSeries=(catalog)=>a=>isObj(a)&&own(catalog,a.id)?{id:a.id,
+      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
+      forecast:clamp(num(a.forecast,50),0,100)}:null;
+    const cleanOrbit=cleanSeries(ORBITS),cleanEcho=cleanSeries(ECHOES);
+    for(const [key,clean] of [["orbits",cleanOrbit],["echoes",cleanEcho]]){
+      const rawL=isObj(raw&&raw[key])?raw[key]:{};
+      out[key]={...base[key],...rawL};
+      out[key].enabled=rawL.enabled!==false;out[key].unlockedEver=!!rawL.unlockedEver;
+      out[key].active=out[key].enabled?clean(rawL.active):null;
+      for(const k of ["decisions","interventions","failures","recoveries","completed","refused","manualBalls"])
+        out[key][k]=clamp(int(rawL[k],0),0,1000000000);
+      out[key].manualBallsAtRefuse=clamp(int(rawL.manualBallsAtRefuse,-999),-999,1000000000);
+      out[key].awaitingRecovery=!!rawL.awaitingRecovery;
+      out[key].archived=isObj(rawL.archived)?{active:clean(rawL.archived.active)}:null;
+      out[key].lastOutcome=typeof rawL.lastOutcome==="string"?rawL.lastOutcome.slice(0,340):base[key].lastOutcome;
+    }
+    out.echoes.lastSlot=isObj(raw&&raw.echoes)&&raw.echoes.lastSlot!=null?
+      clamp(int(raw.echoes.lastSlot,3),0,6):null;
+    const un=isObj(raw&&raw.universes)?raw.universes:{};
+    out.universes={...base.universes,...un};
+    out.universes.enabled=un.enabled!==false;out.universes.unlockedEver=!!un.unlockedEver;
+    out.universes.active=out.universes.enabled&&own(UNIVERSES,un.active)?un.active:"home";
+    for(const k of ["decisions","interventions","failures","recoveries","changes","refused","manualBalls"])
+      out.universes[k]=clamp(int(un[k],0),0,1000000000);
+    out.universes.manualBallsAtRefuse=clamp(int(un.manualBallsAtRefuse,-999),-999,1000000000);
+    out.universes.lastChangeManualBalls=clamp(int(un.lastChangeManualBalls,-999),-999,1000000000);
+    out.universes.awaitingRecovery=!!un.awaitingRecovery;
+    out.universes.archived=isObj(un.archived)?{active:own(UNIVERSES,un.archived.active)?un.archived.active:"home",
+      lastChangeManualBalls:clamp(int(un.archived.lastChangeManualBalls,-999),-999,1000000000)}:null;
+    out.universes.lastOutcome=typeof un.lastOutcome==="string"?un.lastOutcome.slice(0,340):base.universes.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler || !state.layers.constitution || !state.layers.time || !state.layers.collapse || !state.layers.atlas || !state.layers.market || !state.layers.weather) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler || !state.layers.constitution || !state.layers.time || !state.layers.collapse || !state.layers.atlas || !state.layers.market || !state.layers.weather || !state.layers.orbits || !state.layers.echoes || !state.layers.universes) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163, constitution: 179, time: 191, collapse: 199, atlas: 211, market: 223, weather: 227 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163, constitution: 179, time: 191, collapse: 199, atlas: 211, market: 223, weather: 227, orbits: 229, echoes: 233, universes: 239 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
@@ -1068,6 +1161,9 @@
     if (!Number.isFinite(Number(state.rngStreams.atlas))) state.rngStreams.atlas = 211;
     if (!Number.isFinite(Number(state.rngStreams.market))) state.rngStreams.market = 223;
     if (!Number.isFinite(Number(state.rngStreams.weather))) state.rngStreams.weather = 227;
+    if (!Number.isFinite(Number(state.rngStreams.orbits))) state.rngStreams.orbits = 229;
+    if (!Number.isFinite(Number(state.rngStreams.echoes))) state.rngStreams.echoes = 233;
+    if (!Number.isFinite(Number(state.rngStreams.universes))) state.rngStreams.universes = 239;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -3518,6 +3614,275 @@
   }
 
 
+  // P14: orbity + echa + wszechswiaty. Serie 35 recznych kulek, prawa
+  // jawne przed wyborem, porazka miekka, offline/automatyka nie farmia.
+  function orbitsUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.orbits.unlockedEver||layers.market.trades>=1||
+      layers.weather.decisions>=2||(state.prestiges||0)>=12||(state.sparks||0)>=4000;
+  }
+  function echoesUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.echoes.unlockedEver||orbitsUnlocked(state);
+  }
+  function universesUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.universes.unlockedEver||orbitsUnlocked(state);
+  }
+  function seriesForecast(state,kind,id){
+    const layers=ensureLayers(state),heat=state.heat||0;
+    const table=kind==="orbit"
+      ?{low_orbit:heat<55?62:34,edge_orbit:28,
+        route_orbit:layers.topology.edges.length>=3?46:layers.topology.edges.length?26:2,
+        hot_orbit:heat>55?64:30}
+      :{repeat_echo:34,diversity_echo:56,chain_echo:44,cool_echo:heat<45?72:heat>80?18:48};
+    return clamp(Math.round(table[id]||40),2,92);
+  }
+  function orbitCost(){return{parts:4,precedent:1};}
+  function echoCost(){return{parts:3,precedent:1};}
+  function universeCost(){return{parts:5,precedent:2};}
+  function orbitsConfig(state){
+    const ob=ensureLayers(state).orbits;
+    if(ob.enabled&&orbitsUnlocked(state))ob.unlockedEver=true;
+    return{enabled:ob.enabled,unlocked:orbitsUnlocked(state),
+      active:ob.active?{...ob.active,slots:[...ob.active.slots],def:ORBITS[ob.active.id]}:null,
+      decisions:ob.decisions,interventions:ob.interventions,failures:ob.failures,
+      recoveries:ob.recoveries,completed:ob.completed,refused:ob.refused,
+      awaitingRecovery:ob.awaitingRecovery,lastOutcome:ob.lastOutcome,
+      catalog:ORBIT_IDS.map(id=>({...ORBITS[id],active:!!(ob.active&&ob.active.id===id),
+        forecast:seriesForecast(state,"orbit",id),cost:orbitCost()}))};
+  }
+  function previewOrbit(state,orbitId){
+    const layers=ensureLayers(state),ob=layers.orbits;
+    if(!ob.enabled)return{ok:false,reason:"Warstwa orbit jest wyłączona w prototypie."};
+    if(!orbitsUnlocked(state))return{ok:false,reason:"Orbity otworzą się po transakcji rynku, 2 decyzjach pogody, po 12 prestiżach albo przy 4000 Iskrach."};
+    const id=typeof orbitId==="string"?orbitId.replace(/^orbit:/,""):orbitId&&(orbitId.id||orbitId.orbit);
+    const def=own(ORBITS,id)?ORBITS[id]:null;
+    if(!def)return{ok:false,reason:"Nieznana orbita."};
+    const cost=orbitCost(),forecast=seriesForecast(state,"orbit",id);
+    return{ok:true,orbit:id,def,cost,forecast,
+      canAfford:state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent,
+      active:!!(ob.active&&ob.active.id===id),
+      detail:`${def.glyph} ${def.name}: ${def.desc} Efekt przez 35 ręcznych kulek: ${def.effect}. `+
+        `Warunek: ${def.condition}, cel ${def.target} trafień. Prognoza ok. ${forecast}%. `+
+        `Koszt: ${cost.parts} części i ${cost.precedent} Precedens. Sukces: +7 części. `+
+        `Porażka bez kasowania buildu; brak orbity i odmowa zostają strategią.`};
+  }
+  function applyOrbit(state,orbitId){
+    const layers=ensureLayers(state),ob=layers.orbits;
+    if(!ob.enabled)return{ok:false,reason:"Warstwa orbit jest wyłączona w prototypie."};
+    if(!orbitsUnlocked(state))return{ok:false,reason:"Orbity otworzą się po transakcji rynku, 2 decyzjach pogody, po 12 prestiżach albo przy 4000 Iskrach."};
+    const raw=typeof orbitId==="string"?orbitId:orbitId&&orbitId.action?orbitId.action+(orbitId.id?":"+orbitId.id:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(ob.active)return{ok:false,reason:"Orbita jest aktywna: dokończ serię. Odmowa dotyczy braku orbity."};
+      if(ob.manualBalls-ob.manualBallsAtRefuse<35&&ob.refused>0)
+        return{ok:false,reason:"Odmowa orbity już zapisana na tę serię: bez spamu decyzji."};
+      ob.decisions++;ob.refused++;ob.unlockedEver=true;ob.manualBallsAtRefuse=ob.manualBalls;
+      ob.lastOutcome="Odmowa orbity: seria na obecnych prawach, bez kary.";
+      emitEvent(state,"orbits.refused","player",ob.lastOutcome);
+      return{ok:true,action:"refuse",detail:ob.lastOutcome};
+    }
+    const preview=previewOrbit(state,raw);
+    if(!preview.ok)return preview;
+    if(ob.active)return{ok:false,reason:`${ORBITS[ob.active.id].name} już trwa: ${ob.active.progress}/35 ręcznych kulek.`};
+    if(!preview.canAfford)return{ok:false,reason:`Orbita kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedens. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
+    state.parts-=preview.cost.parts;layers.contractClauses.precedent-=preview.cost.precedent;
+    ob.active={id:preview.orbit,progress:0,hits:0,slots:[],forecast:preview.forecast};
+    ob.decisions++;ob.unlockedEver=true;
+    ob.lastOutcome=`Orbita wybrana: ${preview.detail}`;
+    emitEvent(state,"orbits.started","player",ob.lastOutcome);
+    return{ok:true,action:"orbit",orbit:preview.orbit,cost:preview.cost,forecast:preview.forecast,detail:ob.lastOutcome};
+  }
+  function echoesConfig(state){
+    const ec=ensureLayers(state).echoes;
+    if(ec.enabled&&echoesUnlocked(state))ec.unlockedEver=true;
+    return{enabled:ec.enabled,unlocked:echoesUnlocked(state),
+      active:ec.active?{...ec.active,slots:[...ec.active.slots],def:ECHOES[ec.active.id]}:null,
+      decisions:ec.decisions,interventions:ec.interventions,failures:ec.failures,
+      recoveries:ec.recoveries,completed:ec.completed,refused:ec.refused,
+      awaitingRecovery:ec.awaitingRecovery,lastOutcome:ec.lastOutcome,
+      catalog:ECHO_IDS.map(id=>({...ECHOES[id],active:!!(ec.active&&ec.active.id===id),
+        forecast:seriesForecast(state,"echo",id),cost:echoCost()}))};
+  }
+  function previewEcho(state,echoId){
+    const layers=ensureLayers(state),ec=layers.echoes;
+    if(!ec.enabled)return{ok:false,reason:"Warstwa ech jest wyłączona w prototypie."};
+    if(!echoesUnlocked(state))return{ok:false,reason:"Echa otworzą się z orbitami po rynku/pogodzie, po 12 prestiżach albo przy 4000 Iskrach."};
+    const id=typeof echoId==="string"?echoId.replace(/^echo:/,""):echoId&&(echoId.id||echoId.echo);
+    const def=own(ECHOES,id)?ECHOES[id]:null;
+    if(!def)return{ok:false,reason:"Nieznane echo."};
+    const cost=echoCost(),forecast=seriesForecast(state,"echo",id);
+    return{ok:true,echo:id,def,cost,forecast,
+      canAfford:state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent,
+      active:!!(ec.active&&ec.active.id===id),
+      detail:`${def.glyph} ${def.name}: ${def.desc} Warunek przez 35 ręcznych kulek: ${def.condition}, cel ${def.target} trafień. `+
+        `Prognoza ok. ${forecast}%. Koszt: ${cost.parts} części i ${cost.precedent} Precedens. `+
+        `Sukces: +7 części i +1 Legitymacji. Porażka bez kasowania buildu; brak echa i odmowa zostają strategią.`};
+  }
+  function applyEcho(state,echoId){
+    const layers=ensureLayers(state),ec=layers.echoes;
+    if(!ec.enabled)return{ok:false,reason:"Warstwa ech jest wyłączona w prototypie."};
+    if(!echoesUnlocked(state))return{ok:false,reason:"Echa otworzą się z orbitami po rynku/pogodzie, po 12 prestiżach albo przy 4000 Iskrach."};
+    const raw=typeof echoId==="string"?echoId:echoId&&echoId.action?echoId.action+(echoId.id?":"+echoId.id:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(ec.active)return{ok:false,reason:"Echo jest aktywne: dokończ serię. Odmowa dotyczy braku echa."};
+      if(ec.manualBalls-ec.manualBallsAtRefuse<35&&ec.refused>0)
+        return{ok:false,reason:"Odmowa echa już zapisana na tę serię: bez spamu decyzji."};
+      ec.decisions++;ec.refused++;ec.unlockedEver=true;ec.manualBallsAtRefuse=ec.manualBalls;
+      ec.lastOutcome="Odmowa echa: seria bez pamięci echa, bez kary.";
+      emitEvent(state,"echoes.refused","player",ec.lastOutcome);
+      return{ok:true,action:"refuse",detail:ec.lastOutcome};
+    }
+    const preview=previewEcho(state,raw);
+    if(!preview.ok)return preview;
+    if(ec.active)return{ok:false,reason:`${ECHOES[ec.active.id].name} już trwa: ${ec.active.progress}/35 ręcznych kulek.`};
+    if(!preview.canAfford)return{ok:false,reason:`Echo kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedens. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
+    state.parts-=preview.cost.parts;layers.contractClauses.precedent-=preview.cost.precedent;
+    ec.active={id:preview.echo,progress:0,hits:0,slots:[],forecast:preview.forecast};
+    ec.decisions++;ec.unlockedEver=true;
+    ec.lastOutcome=`Echo wybrane: ${preview.detail}`;
+    emitEvent(state,"echoes.started","player",ec.lastOutcome);
+    return{ok:true,action:"echo",echo:preview.echo,cost:preview.cost,forecast:preview.forecast,detail:ec.lastOutcome};
+  }
+  function universesConfig(state){
+    const un=ensureLayers(state).universes;
+    if(un.enabled&&universesUnlocked(state))un.unlockedEver=true;
+    return{enabled:un.enabled,unlocked:universesUnlocked(state),active:un.active,
+      activeDef:UNIVERSES[un.active],decisions:un.decisions,interventions:un.interventions,
+      failures:un.failures,recoveries:un.recoveries,changes:un.changes,refused:un.refused,
+      awaitingRecovery:un.awaitingRecovery,lastOutcome:un.lastOutcome,
+      cooldownLeft:Math.max(0,35-(un.manualBalls-un.lastChangeManualBalls)),
+      catalog:UNIVERSE_IDS.map(id=>({...UNIVERSES[id],active:un.active===id,
+        cost:id==="home"?{parts:0,precedent:0}:universeCost()}))};
+  }
+  function previewUniverse(state,universeId){
+    const layers=ensureLayers(state),un=layers.universes;
+    if(!un.enabled)return{ok:false,reason:"Warstwa wszechświatów jest wyłączona w prototypie."};
+    if(!universesUnlocked(state))return{ok:false,reason:"Wszechświaty otworzą się z orbitami po rynku/pogodzie, po 12 prestiżach albo przy 4000 Iskrach."};
+    const id=typeof universeId==="string"?universeId.replace(/^universe:/,""):universeId&&(universeId.id||universeId.universe);
+    const def=own(UNIVERSES,id)?UNIVERSES[id]:null;
+    if(!def)return{ok:false,reason:"Nieznany wszechświat."};
+    const cost=id==="home"?{parts:0,precedent:0}:universeCost();
+    const cooldownLeft=Math.max(0,35-(un.manualBalls-un.lastChangeManualBalls));
+    return{ok:true,universe:id,def,cost,cooldownLeft,active:un.active===id,
+      canAfford:state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent,
+      detail:`${def.glyph} ${def.name}: PRAWO ${def.law}. Efekt: ${def.effect}. ${def.desc} `+
+        `Koszt zmiany: ${cost.parts} części i ${cost.precedent} Precedensów; kolejna zmiana po 35 ręcznych kulkach`+
+        `${cooldownLeft?` (zostało ${cooldownLeft})`:""}. Prawa zmieniają fizykę/ryzyko/akcje, nie tylko liczby. `+
+        `Obecny wszechświat i odmowa zostają strategią; powrót do domowego jest darmowy po cooldownie.`};
+  }
+  function applyUniverse(state,universeId){
+    const layers=ensureLayers(state),un=layers.universes;
+    if(!un.enabled)return{ok:false,reason:"Warstwa wszechświatów jest wyłączona w prototypie."};
+    if(!universesUnlocked(state))return{ok:false,reason:"Wszechświaty otworzą się z orbitami po rynku/pogodzie, po 12 prestiżach albo przy 4000 Iskrach."};
+    const raw=typeof universeId==="string"?universeId:universeId&&universeId.action?universeId.action+(universeId.id?":"+universeId.id:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(un.active!=="home")return{ok:false,reason:"Jesteś w innym wszechświecie: wróć do domowego po cooldownie albo graj na jego prawach."};
+      if(un.manualBalls-un.manualBallsAtRefuse<35&&un.refused>0)
+        return{ok:false,reason:"Odmowa wszechświata już zapisana na tę serię: domowe prawa bez spamu decyzji."};
+      un.decisions++;un.refused++;un.unlockedEver=true;un.manualBallsAtRefuse=un.manualBalls;
+      un.lastOutcome="Odmowa wszechświata: domowe prawa zostają, bez kary.";
+      emitEvent(state,"universes.refused","player",un.lastOutcome);
+      return{ok:true,action:"refuse",universe:"home",detail:un.lastOutcome};
+    }
+    const preview=previewUniverse(state,raw);
+    if(!preview.ok)return preview;
+    if(preview.active)return{ok:false,reason:`${preview.def.name} już obowiązuje.`};
+    if(preview.cooldownLeft>0)return{ok:false,reason:`Zmiana wszechświata ma cooldown 35 ręcznych kulek: zostało ${preview.cooldownLeft}. Obecne prawa działają dalej.`};
+    if(!preview.canAfford)return{ok:false,reason:`Zmiana wszechświata kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedensów. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
+    state.parts-=preview.cost.parts;layers.contractClauses.precedent-=preview.cost.precedent;
+    un.active=preview.universe;un.decisions++;un.changes++;un.unlockedEver=true;
+    un.lastChangeManualBalls=un.manualBalls;
+    let recovered=false;
+    if(un.awaitingRecovery){un.recoveries++;un.awaitingRecovery=false;recovered=true;}
+    un.lastOutcome=`Wszechświat zmieniony: ${preview.detail}${recovered?" Powrót po złym wszechświecie zaliczony.":""}`;
+    emitEvent(state,"universes.changed","player",un.lastOutcome);
+    return{ok:true,action:"universe",universe:preview.universe,cost:preview.cost,detail:un.lastOutcome};
+  }
+  function advanceOrbitsEchoesUniverses(state,outcome,ctx){
+    const layers=ensureLayers(state),ob=layers.orbits,ec=layers.echoes,un=layers.universes;
+    if(!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
+    const edges=(outcome.topologyEdges||[]).length;
+    let detail=null;
+    if(un.enabled&&universesUnlocked(state)){
+      un.manualBalls++;
+      if(un.active==="inverted"){
+        if(slot===0||slot===6){un.interventions++;if(un.manualBalls%3===0)state.parts+=1;}
+        else if(slot===3)state.heat=clamp(state.heat+2,0,100);
+      }else if(un.active==="cold"){state.heat=clamp(state.heat-2,0,100);un.interventions++;
+        if(heat<60&&un.manualBalls%14===0)state.parts+=1;}
+      else if(un.active==="route"){
+        if(edges>=2){un.interventions++;if(un.manualBalls%5===0&&layers.topology.enabled)
+          layers.topology.binder=clamp(layers.topology.binder+1,0,999);}
+        else if(slot===3)state.heat=clamp(state.heat+1,0,100);
+      }else if(un.active==="fragile"){state.heat=clamp(state.heat+2,0,100);un.interventions++;
+        if(un.manualBalls%12===0)state.parts+=1;
+        if(heat>=95&&!un.awaitingRecovery){un.failures++;un.awaitingRecovery=true;
+          un.lastOutcome="Wszechświat kruchy przegrzał serię. Build i atlas bez strat; powrót to zmiana wszechświata po cooldownie.";
+          detail=un.lastOutcome;emitEvent(state,"universes.failed","universes",detail);}}
+    }
+    if(ob.enabled&&orbitsUnlocked(state)){
+      ob.manualBalls++;
+      if(ob.active){
+        const a=ob.active,def=ORBITS[a.id];
+        if(!a.slots.includes(slot))a.slots.push(slot);
+        let hit=false;
+        if(a.id==="low_orbit"){hit=slot>=2&&slot<=4&&heat<70;state.heat=clamp(state.heat-1,0,100);ob.interventions++;}
+        else if(a.id==="edge_orbit"){hit=slot===0||slot===6;state.heat=clamp(state.heat+1,0,100);ob.interventions++;
+          if(hit&&a.hits%3===2&&layers.fields.enabled)layers.fields.shards=clamp(layers.fields.shards+1,0,999);}
+        else if(a.id==="route_orbit"){hit=edges>=2;
+          if(hit&&a.hits%5===4&&layers.topology.enabled)layers.topology.binder=clamp(layers.topology.binder+1,0,999);}
+        else if(a.id==="hot_orbit"){hit=heat>=55;state.heat=clamp(state.heat+2,0,100);ob.interventions++;
+          if(a.progress%10===9)state.parts+=1;}
+        if(hit)a.hits++;
+        a.progress++;
+        if(a.progress>=35){
+          ob.active=null;
+          if(a.hits>=def.target){ob.completed++;state.parts+=7;
+            let recovered=false;
+            if(ob.awaitingRecovery){ob.recoveries++;ob.awaitingRecovery=false;recovered=true;}
+            ob.lastOutcome=`${def.name} spełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +7 części.${recovered?" Powrót po złej orbicie zaliczony.":""}`;
+            emitEvent(state,"orbits.fulfilled","orbits",ob.lastOutcome);
+          }else{ob.failures++;ob.awaitingRecovery=true;
+            ob.lastOutcome=`${def.name} niespełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). Build bez strat; powrót to kolejna orbita albo odmowa.`;
+            emitEvent(state,"orbits.failed","orbits",ob.lastOutcome);}
+          detail=ob.lastOutcome;
+        }
+      }
+    }
+    if(ec.enabled&&echoesUnlocked(state)){
+      ec.manualBalls++;
+      if(ec.active){
+        const a=ec.active,def=ECHOES[a.id];
+        if(!a.slots.includes(slot))a.slots.push(slot);
+        let hit=false;
+        if(a.id==="repeat_echo")hit=ec.lastSlot===slot;
+        else if(a.id==="chain_echo")hit=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="success");
+        else if(a.id==="cool_echo")hit=heat<60;
+        if(hit)a.hits++;
+        if(a.id==="diversity_echo")a.hits=a.slots.length;
+        a.progress++;
+        if(a.progress>=35){
+          ec.active=null;
+          if(a.hits>=def.target){ec.completed++;state.parts+=7;
+            if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+1,0,99);
+            let recovered=false;
+            if(ec.awaitingRecovery){ec.recoveries++;ec.awaitingRecovery=false;recovered=true;}
+            ec.lastOutcome=`${def.name} spełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +7 części, +1 Legitymacji.${recovered?" Powrót po złym echu zaliczony.":""}`;
+            emitEvent(state,"echoes.fulfilled","echoes",ec.lastOutcome);
+          }else{ec.failures++;ec.awaitingRecovery=true;
+            ec.lastOutcome=`${def.name} niespełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). Build bez strat; powrót to kolejne echo albo odmowa.`;
+            emitEvent(state,"echoes.failed","echoes",ec.lastOutcome);}
+          detail=ec.lastOutcome;
+        }
+      }
+      ec.lastSlot=slot;
+    }
+    return detail?{ok:true,detail}:null;
+  }
+
+
   // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
   // statystyczne cykle imperium rozwiązują się aktywną serią gracza,
   // a polityka decyduje o progach, bramkach i zachowaniu wcześniejszych warstw.
@@ -3949,7 +4314,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler" && layerId !== "constitution" && layerId !== "time" && layerId !== "collapse" && layerId !== "atlas" && layerId !== "market" && layerId !== "weather")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler" && layerId !== "constitution" && layerId !== "time" && layerId !== "collapse" && layerId !== "atlas" && layerId !== "market" && layerId !== "weather" && layerId !== "orbits" && layerId !== "echoes" && layerId !== "universes")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -4197,6 +4562,25 @@
       if(layer.archived){layer.epoch=layer.archived.epoch;layer.ballsLeft=layer.archived.ballsLeft;
         layer.stance=layer.archived.stance;layer.archived=null;}
       emitEvent(state,"layer.enabled","prototype","Pogoda włączona; epoka i postawa wróciły z archiwum bez duplikacji.");
+    }
+    else if (!enabled && (layerId === "orbits" || layerId === "echoes")) {
+      layer.archived={active:layer.active?{...layer.active,slots:[...layer.active.slots]}:null};
+      const active=layer.active?layer.active.id:null;layer.active=null;
+      conversion={active,rate:"aktywna seria do archiwum, bez konwersji walut"};
+      emitEvent(state,"layer.disabled","prototype",`Warstwa ${layerId} wyłączona; seria ${active||"brak"} zarchiwizowana.`);
+    } else if (enabled && (layerId === "orbits" || layerId === "echoes")) {
+      if(layer.archived){layer.active=layer.archived.active||null;layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype",`Warstwa ${layerId} włączona; seria wróciła z archiwum bez duplikacji.`);
+    }
+    else if (!enabled && layerId === "universes") {
+      layer.archived={active:layer.active,lastChangeManualBalls:layer.lastChangeManualBalls};
+      const active=layer.active;layer.active="home";
+      conversion={active,rate:"aktywny wszechświat do archiwum, bez konwersji walut; prawa domowe"};
+      emitEvent(state,"layer.disabled","prototype",`Wszechświaty wyłączone; ${active} zarchiwizowany, prawa domowe.`);
+    } else if (enabled && layerId === "universes") {
+      if(layer.archived){layer.active=layer.archived.active||"home";
+        layer.lastChangeManualBalls=layer.archived.lastChangeManualBalls;layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype","Wszechświaty włączone; aktywne prawa wróciły z archiwum bez duplikacji.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -5081,11 +5465,13 @@
     if(collapseResult)messages.push(collapseResult.detail);
     const marketResult=advanceMarketWeather(state,outcome,{chainResult});
     if(marketResult)messages.push(marketResult.detail);
+    const orbitsResult=advanceOrbitsEchoesUniverses(state,outcome,{chainResult});
+    if(orbitsResult)messages.push(orbitsResult.detail);
     const evolutionResult=updateEvolution(state,outcome,{coins});
     if(evolutionResult&&(evolutionResult.pendingChoice&&evolutionResult.detail.includes("może się utrwalić")||evolutionResult.bonusCoins>0))
       messages.push(evolutionResult.detail);
     checkAchievements(state);
-    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult, constitutionResult, collapseResult, marketResult };
+    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult, constitutionResult, collapseResult, marketResult, orbitsResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -6472,7 +6858,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -6513,6 +6899,9 @@
       ["atlas", "Atlas", atlasUnlocked(state), "Odblokuje się z kolapsem. Odkrycia i blueprinty wracają jako wybory na serię, nie automatyczna premia."],
       ["market", "Rynek", marketUnlocked(state), "Odblokuje się po kolapsie, wpisie atlasu, po 11 prestiżach albo przy 3200 Iskrach. Ceny epoki i następnej zobaczysz przed serią; offline daje raport, nie transakcje."],
       ["weather", "Pogoda", weatherUnlocked(state), "Odblokuje się z rynkiem. Prognoza epoki i następnej przed serią; postawa zmienia ryzyko i fizykę serii, odmowa bez kary."],
+      ["orbits", "Orbity", orbitsUnlocked(state), "Odblokują się po transakcji rynku, 2 decyzjach pogody, po 12 prestiżach albo przy 4000 Iskrach. Orbita zmienia ryzyko serii na 35 ręcznych kulek."],
+      ["echoes", "Echa", echoesUnlocked(state), "Odblokują się z orbitami. Echo nagradza powtarzalność, różnorodność, łańcuch albo chłód serii; odmowa bez kary."],
+      ["universes", "Wszechświaty", universesUnlocked(state), "Odblokują się z orbitami. Prawa wszechświata zmieniają fizykę i ryzyko, nie tylko liczby; obecny wszechświat jest strategią."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -6644,6 +7033,12 @@
         (pv.ok?pv.detail+" ":"")+(wv.ok?wv.detail:""),
         0,1,"decyzja","contracts","Zobacz rynek i pogodę");
     }
+    const orbits=ensureLayers(state).orbits;
+    if(orbitsUnlocked(state)&&orbits.enabled&&orbits.decisions===0&&!state.activeContract){
+      return goal("Orbity, echa i wszechświaty","Wybierz prawa serii albo zostań w domowym świecie",
+        "W Kontraktach zobaczysz orbity, echa i wszechświaty z prawem, kosztem i prognozą na 35 ręcznych kulek. Odmowa i domowy wszechświat są strategią.",
+        0,1,"decyzja","contracts","Zobacz orbity i wszechświaty");
+    }
     const evolution=ensureLayers(state).evolution;
     if(evolutionUnlocked(state)&&evolution.enabled&&evolution.pendingChoice){
       const p=evolution.pendingChoice,def=EVOLUTION_TRAITS[p.trait];
@@ -6704,7 +7099,7 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
-    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, COLLAPSE_LAWS, COLLAPSE_LAW_IDS, ATLAS_ENTRIES, ATLAS_ENTRY_IDS, WEATHER_KINDS, WEATHER_KIND_IDS, WEATHER_STANCES, WEATHER_STANCE_IDS, DECISION_DEFINITION, decisionRate,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, COLLAPSE_LAWS, COLLAPSE_LAW_IDS, ATLAS_ENTRIES, ATLAS_ENTRY_IDS, WEATHER_KINDS, WEATHER_KIND_IDS, WEATHER_STANCES, WEATHER_STANCE_IDS, ORBITS, ORBIT_IDS, ECHOES, ECHO_IDS, UNIVERSES, UNIVERSE_IDS, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -6740,6 +7135,9 @@
     atlasUnlocked, atlasConfig, previewAtlasEntry, applyAtlasEntry, advanceCollapseAtlas,
     marketUnlocked, marketConfig, previewMarket, applyMarketChoice,
     weatherUnlocked, weatherConfig, previewWeather, applyWeatherChoice, advanceMarketWeather,
+    orbitsUnlocked, orbitsConfig, previewOrbit, applyOrbit,
+    echoesUnlocked, echoesConfig, previewEcho, applyEcho,
+    universesUnlocked, universesConfig, previewUniverse, applyUniverse, advanceOrbitsEchoesUniverses,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };

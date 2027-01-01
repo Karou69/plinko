@@ -890,7 +890,13 @@
       ["market", "Rynek", layers.market.enabled,
         "Wyłączenie: epoka, transakcje i zabezpieczenie rynku trafiają do archiwum bez konwersji walut."],
       ["weather", "Pogoda", layers.weather.enabled,
-        "Wyłączenie: epoka i postawa pogodowa trafiają do archiwum bez konwersji walut."]
+        "Wyłączenie: epoka i postawa pogodowa trafiają do archiwum bez konwersji walut."],
+      ["orbits", "Orbity", layers.orbits.enabled,
+        "Wyłączenie: aktywna orbita trafia do archiwum bez konwersji walut."],
+      ["echoes", "Echa", layers.echoes.enabled,
+        "Wyłączenie: aktywne echo trafia do archiwum bez konwersji walut."],
+      ["universes", "Wszechświaty", layers.universes.enabled,
+        "Wyłączenie: aktywny wszechświat trafia do archiwum, prawa wracają do domowych."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
@@ -906,7 +912,10 @@
       (id !== "collapse" || unlocked("collapse") || layers.collapse.archived) &&
       (id !== "atlas" || unlocked("atlas") || layers.atlas.archived) &&
       (id !== "market" || unlocked("market") || layers.market.archived) &&
-      (id !== "weather" || unlocked("weather") || layers.weather.archived));
+      (id !== "weather" || unlocked("weather") || layers.weather.archived) &&
+      (id !== "orbits" || unlocked("orbits") || layers.orbits.archived) &&
+      (id !== "echoes" || unlocked("echoes") || layers.echoes.archived) &&
+      (id !== "universes" || unlocked("universes") || layers.universes.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1362,6 +1371,41 @@
       <details class="layer-details"><summary>Pogoda: postawy i ryzyko serii</summary>${weatherRows}</details>
     </div>`;
   }
+
+  // Audyt SS-P10: sekcje paneli zwijane, domyslnie zamkniete — panel
+  // Kontrakty/Stol nie jest sciana kart; tytul h3 staje sie summary.
+  function wrapSection(html) {
+    if (!html) return "";
+    const m = html.match(/^\s*<h3>([\s\S]*?)<\/h3>([\s\S]*)$/);
+    if (!m) return html;
+    return `<details class="panel-section"><summary>${m[1]}</summary>${m[2]}</details>`;
+  }
+  function orbitsHtml() {
+    const cfg=C.orbitsConfig(state),ecfg=C.echoesConfig(state),ucfg=C.universesConfig(state);
+    if(!cfg.unlocked)return `<h3>Orbity, echa i wszechświaty</h3>${lockedCard("orbits","Najpierw rynek albo pogoda: prawa serii zmienią fizykę i ryzyko.")}`;
+    if(!cfg.enabled&&!ecfg.enabled&&!ucfg.enabled)return `<h3>Orbity, echa i wszechświaty</h3><div class="card"><p>Warstwy są wyłączone. Serie i prawa czekają w archiwum.</p></div>${layerToggleHtml()}`;
+    const layers=C.ensureLayers(state);
+    const orbitActive=cfg.active?`<p><strong>${cfg.active.def.glyph} ${esc(cfg.active.def.name)}</strong> · ${cfg.active.progress}/35 ręcznych kulek · trafienia ${cfg.active.hits}/${cfg.active.def.target} · prognoza ${Math.round(cfg.active.forecast)}%</p>`
+      :`<button type="button" class="ghost-btn" data-action="orbit-apply" data-id="refuse">Brak orbity: seria bez orbity</button>`;
+    const orbitRows=cfg.catalog.map(d=>{const pv=C.previewOrbit(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · trwa":""}</strong> · prognoza ${d.forecast}%<br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="orbit-apply" data-id="${d.id}" ${cfg.active||!(pv.ok&&pv.canAfford)?"disabled":""}>Orbita: ${esc(d.name)}</button></p>`;}).join("");
+    const echoActive=ecfg.active?`<p><strong>${ecfg.active.def.glyph} ${esc(ecfg.active.def.name)}</strong> · ${ecfg.active.progress}/35 ręcznych kulek · trafienia ${ecfg.active.hits}/${ecfg.active.def.target} · prognoza ${Math.round(ecfg.active.forecast)}%</p>`
+      :`<button type="button" class="ghost-btn" data-action="echo-apply" data-id="refuse">Brak echa: seria bez echa</button>`;
+    const echoRows=ecfg.catalog.map(d=>{const pv=C.previewEcho(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · trwa":""}</strong> · prognoza ${d.forecast}%<br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="echo-apply" data-id="${d.id}" ${ecfg.active||!(pv.ok&&pv.canAfford)?"disabled":""}>Echo: ${esc(d.name)}</button></p>`;}).join("");
+    const universeRows=ucfg.catalog.map(d=>{const pv=C.previewUniverse(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · obowiązuje":""}</strong><br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="universe-apply" data-id="${d.id}" ${d.active||pv.cooldownLeft>0||!(pv.ok&&pv.canAfford)?"disabled":""}>Wszechświat: ${esc(d.name)}</button></p>`;}).join("");
+    return `<h3>Orbity, echa i wszechświaty</h3><div class="card">
+      <p><strong>Wszechświat: ${ucfg.activeDef.glyph} ${esc(ucfg.activeDef.name)}</strong>${ucfg.cooldownLeft?` · zmiana za ${ucfg.cooldownLeft} ręcznych kulek`:""} · części ${state.parts} · Precedensy ${layers.contractClauses.precedent}</p>
+      <p>${esc(cfg.lastOutcome)}</p>${orbitActive}
+      <p>${esc(ecfg.lastOutcome)}</p>${echoActive}
+      <p>${esc(ucfg.lastOutcome)}</p>
+      <button type="button" class="ghost-btn" data-action="universe-apply" data-id="refuse">Obecny wszechświat zostaje</button>
+      <details class="layer-details"><summary>Orbity: efekt, warunek, koszt, prognoza</summary>${orbitRows}</details>
+      <details class="layer-details"><summary>Echa: warunek, koszt, prognoza</summary>${echoRows}</details>
+      <details class="layer-details"><summary>Wszechświaty: prawa, efekt, koszt, cooldown</summary>${universeRows}</details>
+    </div>`;
+  }
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -1370,7 +1414,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${marketHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
+        ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}${wrapSection(masteryHtml())}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -1380,9 +1424,9 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
-      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${marketHtml()}${fieldsHtml()}${mutationsHtml()}
+      ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
-      ${masteryHtml()}`;
+      ${wrapSection(masteryHtml())}`;
   }
 
   function mutationsHtml() {
@@ -1506,11 +1550,11 @@
   }
   function panelTable() {
     if (!unlocked("table")) {
-      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}${livingHtml()}${evolutionHtml()}`;
+      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${wrapSection(recursionHtml())}${wrapSection(topologyHtml())}${wrapSection(livingHtml())}${wrapSection(evolutionHtml())}`;
     }
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
-      ${recursionHtml()}${topologyHtml()}${livingHtml()}${evolutionHtml()}
+      ${wrapSection(recursionHtml())}${wrapSection(topologyHtml())}${wrapSection(livingHtml())}${wrapSection(evolutionHtml())}
       <p class="sub">Wybierz moduł, potem gniazdo na planszy albo poniżej. Przestawianie jest darmowe między kontraktami; podczas bossa stół jest zablokowany. Moduły zużywają się i trzeba je naprawiać.</p>
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
@@ -1838,7 +1882,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite", collapse: "Kolaps", atlas: "Atlas", market: "Rynek", weather: "Pogoda" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite", collapse: "Kolaps", atlas: "Atlas", market: "Rynek", weather: "Pogoda", orbits: "Orbity", echoes: "Echa", universes: "Wszechświaty" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1876,7 +1920,10 @@
         collapse: "<p>Aktywne prawo kolapsu trafi do archiwum bez konwersji walut. Atlas, build i konto zostają.</p>",
         atlas: "<p>Wpisy i aktywny wpis atlasu trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>",
         market: "<p>Epoka, transakcje i zabezpieczenie rynku trafią do archiwum bez konwersji walut.</p>",
-        weather: "<p>Epoka i postawa pogodowa trafią do archiwum bez konwersji walut.</p>"
+        weather: "<p>Epoka i postawa pogodowa trafią do archiwum bez konwersji walut.</p>",
+        orbits: "<p>Aktywna orbita trafi do archiwum bez konwersji walut.</p>",
+        echoes: "<p>Aktywne echo trafi do archiwum bez konwersji walut.</p>",
+        universes: "<p>Aktywny wszechświat trafi do archiwum, prawa wrócą do domowych.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -2007,6 +2054,15 @@
     }
     else if (action === "weather-apply") {
       const r=C.applyWeatherChoice(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "orbit-apply") {
+      const r=C.applyOrbit(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "echo-apply") {
+      const r=C.applyEcho(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "universe-apply") {
+      const r=C.applyUniverse(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
@@ -2251,6 +2307,9 @@
     atlas: () => C.atlasConfig(state),
     market: () => C.marketConfig(state),
     weather: () => C.weatherConfig(state),
+    orbits: () => C.orbitsConfig(state),
+    echoes: () => C.echoesConfig(state),
+    universes: () => C.universesConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

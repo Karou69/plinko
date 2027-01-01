@@ -2420,3 +2420,91 @@ test("P13: flaga archiwizuje rynek/pogodę bez duplikacji, uszkodzony zapis bez 
   assert.equal(m.layers.weather.stance, "none");
   assert.ok(m.layers.weather.ballsLeft >= 1);
 });
+
+// ---- P14: orbity + echa + wszechświaty ----
+function orbitsState() {
+  const s = marketState();
+  s.layers.market.trades = 1; s.parts = 80; s.layers.contractClauses.precedent = 30;
+  return s;
+}
+test("P14: migracja P13, odblokowanie i pola kryteriów Puszka", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.orbitsUnlocked(s), false);
+  assert.equal(C.echoesUnlocked(s), false);
+  assert.equal(C.universesUnlocked(s), false);
+  const d = orbitsState();
+  assert.equal(C.orbitsUnlocked(d), true);
+  assert.equal(C.echoesUnlocked(d), true);
+  assert.equal(C.universesUnlocked(d), true);
+  for (const key of ["orbits", "echoes", "universes"])
+    for (const f of ["enabled","unlockedEver","active","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+      assert.ok(f in d.layers[key], key + "." + f);
+  const legacy = JSON.parse(JSON.stringify(d));
+  delete legacy.layers.orbits; delete legacy.layers.echoes; delete legacy.layers.universes;
+  const m = C.parseSave(JSON.stringify(legacy), null, 1000);
+  assert.ok(m.layers.orbits && m.layers.echoes && m.layers.universes);
+  assert.equal(m.layers.universes.active, "home");
+});
+test("P14: prawa jawne przed wyborem, sukces serii, odmowa i cooldown wszechświata", () => {
+  const s = orbitsState();
+  const pv = C.previewUniverse(s, "inverted");
+  assert.equal(pv.ok, true); assert.match(pv.detail, /PRAWO/); assert.match(pv.detail, /cooldown/);
+  assert.equal(C.applyUniverse(s, "inverted").ok, true);
+  assert.equal(C.applyUniverse(s, "cold").ok, false, "cooldown zmiany wszechświata");
+  assert.equal(C.applyOrbit(s, "low_orbit").ok, true);
+  assert.equal(C.applyOrbit(s, "hot_orbit").ok, false, "druga orbita w serii blokowana");
+  assert.equal(C.applyEcho(s, "cool_echo").ok, true);
+  for (let i = 0; i < 35; i++) { s.heat = 30; dreamBall(s, 2 + (i % 3)); }
+  assert.equal(s.layers.orbits.completed, 1);
+  assert.equal(s.layers.echoes.completed, 1);
+  assert.equal(C.applyUniverse(s, "home").ok, true, "powrót do domowego po 35 kulkach");
+  const r = orbitsState();
+  assert.equal(C.applyOrbit(r, "refuse").ok, true);
+  assert.equal(C.applyOrbit(r, "refuse").ok, false, "spam odmów orbity blokowany");
+  assert.equal(C.applyEcho(r, "refuse").ok, true);
+  assert.equal(C.applyEcho(r, "refuse").ok, false, "spam odmów echa blokowany");
+  assert.equal(C.applyUniverse(r, "refuse").ok, true);
+  assert.equal(C.applyUniverse(r, "refuse").ok, false, "spam odmów wszechświata blokowany");
+});
+test("P14: porażka orbity/echa bez kasowania buildu, automatyka nie farmi, powrót", () => {
+  const s = orbitsState();
+  C.applyOrbit(s, "edge_orbit");
+  C.applyEcho(s, "cool_echo");
+  for (let i = 0; i < 35; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 95, automated: true, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.orbits.active.progress, 0, "automatyka nie posuwa orbity");
+  const coins = s.coins;
+  for (let i = 0; i < 35; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 95, automated: false, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.orbits.failures, 1);
+  assert.equal(s.layers.echoes.failures, 1);
+  assert.ok(s.coins >= coins, "porażka bez kary dla buildu");
+  C.applyOrbit(s, "low_orbit");
+  for (let i = 0; i < 35; i++) { s.heat = 30; dreamBall(s, 3); }
+  assert.ok(s.layers.orbits.recoveries >= 1, "powrót po złej orbicie");
+});
+test("P14: flaga archiwizuje orbity/echa/wszechświaty bez duplikacji, zły zapis bez NaN", () => {
+  const s = orbitsState();
+  C.applyUniverse(s, "cold");
+  C.applyOrbit(s, "low_orbit");
+  C.applyEcho(s, "diversity_echo");
+  const parts = s.parts;
+  for (const id of ["orbits", "echoes", "universes"])
+    assert.equal(C.setLayerEnabled(s, id, false).ok, true);
+  assert.equal(s.layers.universes.active, "home");
+  for (let i = 0; i < 20; i++) { C.setLayerEnabled(s, "universes", true); C.setLayerEnabled(s, "universes", false); }
+  assert.equal(s.parts, parts, "toggle wszechświatów bez farmy części");
+  for (const id of ["orbits", "echoes", "universes"])
+    assert.equal(C.setLayerEnabled(s, id, true).ok, true);
+  assert.equal(s.layers.orbits.active.id, "low_orbit");
+  assert.equal(s.layers.echoes.active.id, "diversity_echo");
+  assert.equal(s.layers.universes.active, "cold");
+  const bad = JSON.parse(JSON.stringify(s));
+  bad.layers.orbits.active = { id: "nope", progress: 999 };
+  bad.layers.universes.active = "nope";
+  const m = C.parseSave(JSON.stringify(bad), null, 1000);
+  assert.equal(m.layers.orbits.active, null);
+  assert.equal(m.layers.universes.active, "home");
+});
