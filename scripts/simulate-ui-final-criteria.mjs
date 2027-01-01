@@ -1,0 +1,20 @@
+// Kryteria UI przed finalem Plinko (baza 4fb9a72).
+const CHECKLIST = [
+  "late banner zwiniety, nie zjada planszy",
+  "scroll panelu zachowany po akcji i powrocie",
+  "Kontrakty i Stol maja podzakladki",
+  "cooldown zrzutu widoczny",
+  "AMOLED true black domyslnie, bez smuzenia kulek",
+  "hamulec wydatkow przy spamie, brak double spend",
+  "kolejka toastow bez nadpisywania bez sladu",
+  "sheet, backdrop i back przewidywalne",
+  "pierwsza sciana kulek czytelna",
+  "przyciski co najmniej 48 dp",
+  "male ekrany 360x640 bez ucinania glownej akcji",
+  "test Aleksandry na fizycznym telefonie"
+];
+
+console.log("Kryteria UI przed finalem:");
+for (const [index, item] of CHECKLIST.entries()) {
+  console.log(`${index + 1}. ${item}`);
+}
