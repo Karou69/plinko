@@ -495,6 +495,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
     if (state.doctrine === "gambler") rate *= 0.85;
     if (state.doctrine === "controller") rate *= 1.15;
     if (hasNode(state, "research", "heat_pipes")) rate *= 1.35;
+    if (hasNode(state, "research", "overclock")) rate *= 0.8;
     if (masteryLevel(state, "modules", "cooler") >= 2) rate *= 1.15;
     return rate;
   }
@@ -571,14 +572,14 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
       Math.round(stake * (boss ? 2.4 : 1.9) + stage * 8),
       boss ? 5 + Math.floor(stage / 2) : 2 + Math.floor(rng() * 2)
     );
-    const anomaly = !boss && rng() < 0.28
+    const anomaly = !boss && rng() < (hasNode(state, "challenges", "contract_chain") ? 0.45 : 0.28)
       ? ["edge_tax", "hot_start", "narrow_center"][Math.floor(rng() * 3)]
       : null;
     if (anomaly) { reward.coins = Math.round(reward.coins * 1.45); reward.parts += 1; }
     const c = {
       id: "c" + state.contractSeed + "_" + index + "_" + Math.floor(rng() * 1e9),
       type, boss: !!boss, stage, stake, ballsLeft: balls, totalBalls: balls,
-      progress: 0, edges: 0, edgeLimit: boss ? 2 : 3,
+      progress: 0, edges: 0, edgeLimit: (boss ? 2 : 3) + (hasNode(state, "challenges", "edge_insurance") ? 1 : 0),
       target: 0, sequence: [], seqIndex: 0, material: "standard",
       heatLimit: 85, rewardCoins: reward.coins, rewardParts: reward.parts,
       anomaly, rule: boss ? BOSS_RULES[(stage - 1) % BOSS_RULES.length].id : anomaly,
@@ -735,7 +736,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
         c.progress = c.seqIndex;
       }
       if (c.rule === "edge_tax" && isEdge) {
-        const tax = Math.min(state.coins, 8 + c.stage * 2);
+        const tax = Math.min(state.coins, Math.ceil((8 + c.stage * 2) * (hasNode(state, "challenges", "edge_insurance") ? 0.5 : 1)));
         state.coins -= tax;
         if (c.type === "earn" || c.type === "heat" || c.type === "material") c.progress = Math.max(0, c.progress - tax);
         messages.push(`Podatek od krawędzi: -${tax} monet.`);
@@ -1154,6 +1155,9 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
     }
 
     }
+    if (hasNode(state, "cores", "gravity_lens") && ball.y > 420 && ball.captured <= 0) {
+      ball.vx += (BOARD.width / 2 - ball.x) * 0.55 * dt;
+    }
     for (const mod of board.modules) {
       const placed = state.placedModules[mod.socketId];
       if (!placed || placed.hp <= 0) continue;
@@ -1197,7 +1201,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
         reflect(ball, nx, ny, 0.92 * galaxy.restitution);
         ball.vx += nx * 105;
         ball.vy += ny * 105 - 28;
-        ball.valueMult += ball.material === "heavy" ? 0.18 : 0.34;
+        ball.valueMult += (ball.material === "heavy" ? 0.18 : 0.34) * (1 + masteryLevel(state, "modules", "bumper") * 0.08);
         if (ball.material === "copper") ball.vx *= 0.62;
         state.heat = clamp(state.heat + 0.7, 0, 100);
         damageModule(state, mod.socketId, 1);
@@ -1233,7 +1237,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
         ball.captured = 0.85;
         ball.captureX = mod.x + (BOARD.width / 2 - mod.x) * 0.28;
         ball.vx = 0; ball.vy = 0;
-        ball.valueMult += 0.38;
+        ball.valueMult += 0.38 * (1 + masteryLevel(state, "modules", "pocket") * 0.1);
         damageModule(state, mod.socketId, 1);
       } else if (mod.type === "portal") {
         const portals = board.modules.filter((m) => m.type === "portal" && m.socketId !== mod.socketId && state.placedModules[m.socketId] && state.placedModules[m.socketId].hp > 0);
@@ -1292,7 +1296,8 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
     const heatMult = heatPayoutMultiplier(state, Math.max(ball.heatAtDrop, state.heat * 0.65));
     const automationMult = ball.automated ? 0.72 : 1;
     const stageMult = 1 + (state.stage - 1) * 0.16;
-    const coins = Math.round(5.2 * slotMult * value * heatMult * automationMult * stageMult + ball.bonusCoins);
+    const masteryMult = 1 + masteryLevel(state, "materials", ball.material) * 0.03;
+    const coins = Math.round(5.2 * slotMult * value * heatMult * automationMult * stageMult * masteryMult + ball.bonusCoins);
     return Math.max(ball.slotIndex === 0 || ball.slotIndex === 6 ? 0 : 1, coins);
   }
 
@@ -1397,7 +1402,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
     if (hasNode(state, "research", "idle_synergy")) mult *= 1.6;
     if (hasNode(state, "research", "overclock")) mult *= 1.8;
     if (hasNode(state, "research", "heat_battery")) mult *= 1 + clamp(state.heat || 0, 0, 100) / 160;
-    if (state.doctrine === "engineer") mult *= 1.2;
+    if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
     return { coinsPerSec: coins * mult, partsPerMin: parts * mult };
   }
   function buyGenerator(state, id) {
