@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Ręczny build APK bez Gradle: aapt2 + javac + d8 + zipalign + apksigner.
+# Shell aplikacji to jeden Activity WebView bez zależności, więc ten build jest
+# kompletny. Używany, gdy daemon Gradle nie działa w środowisku; normalnie
+# ./gradlew :app:assembleDebug buduje ten sam asset.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SDK="${ANDROID_HOME:-$HOME/workspace/android-sdk}"
+BT="$SDK/build-tools/36.0.0"
+ANDROID_JAR="$SDK/platforms/android-36/android.jar"
+JAVA_HOME="${JAVA_HOME:-$HOME/workspace/android-build-tools/jdk21}"
+JAVAC="$JAVA_HOME/bin/javac"
+export PATH="$JAVA_HOME/bin:$PATH"
+KEYSTORE="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+OUT_DIR="${1:-$ROOT/app/build/outputs/apk/debug}"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+mkdir -p "$WORK/compiled" "$WORK/gen" "$WORK/classes" "$WORK/dex" "$OUT_DIR"
+
+sed 's/<manifest /<manifest package="com.aistudio.plinkoimperium.xkmpzq" /' \
+  "$ROOT/app/src/main/AndroidManifest.xml" > "$WORK/AndroidManifest.xml"
+"$BT/aapt2" compile --dir "$ROOT/app/src/main/res" -o "$WORK/compiled/res.zip"
+"$BT/aapt2" link \
+  -o "$WORK/unsigned.apk" \
+  -I "$ANDROID_JAR" \
+  --manifest "$WORK/AndroidManifest.xml" \
+  -A "$ROOT/app/src/main/assets" \
+  --java "$WORK/gen" \
+  --min-sdk-version 24 \
+  --target-sdk-version 36 \
+  --version-code 2 \
+  --version-name 2.0 \
+  "$WORK/compiled/res.zip"
+
+"$JAVAC" -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
+  -d "$WORK/classes" \
+  "$ROOT/app/src/main/java/com/example/MainActivity.java" \
+  $(find "$WORK/gen" -name '*.java')
+
+"$BT/d8" --lib "$ANDROID_JAR" --min-api 24 --output "$WORK/dex" \
+  $(find "$WORK/classes" -name '*.class')
+
+cd "$WORK"
+zip -q unsigned.apk -j dex/classes.dex
+"$BT/zipalign" -f 4 unsigned.apk aligned.apk
+"$BT/apksigner" sign \
+  --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
+  --ks-key-alias androiddebugkey \
+  --out "$OUT_DIR/app-debug.apk" aligned.apk
+"$BT/apksigner" verify "$OUT_DIR/app-debug.apk"
+echo "APK: $OUT_DIR/app-debug.apk"
+ls -lh "$OUT_DIR/app-debug.apk"
+sha256sum "$OUT_DIR/app-debug.apk"
