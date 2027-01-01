@@ -550,6 +550,40 @@ check("ponowne włączenie konstytucji przywraca resztę Legitymacji bez duplika
 check("viewport 360x640: przyciski P11 co najmniej 48px w CSS",
   /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
 
+// --- P12: kolaps + atlas ---
+T.state.layers.constitution.fulfilled = 1;
+T.state.layers.constitution.legitimacy = 3;
+T.state.parts = 80; T.state.layers.contractClauses.precedent = 30;
+T.refresh();
+check("kolaps i atlas odblokowane po artykule",
+  T.unlocks().find((l) => l.id === "collapse").unlocked &&
+  T.unlocks().find((l) => l.id === "atlas").unlocked);
+let collapsePanel = T.openPanel("contracts");
+check("panel kolapsu/atlasu: zostaje/znika/prawo/koszt/prognoza, zwijane katalogi, brak undefined",
+  /Kolaps i atlas/.test(collapsePanel) && /ZOSTAJE/.test(collapsePanel) &&
+  /ZNIKA/.test(collapsePanel) && /PRAWO/.test(collapsePanel) &&
+  /Prognoza spełnienia/.test(collapsePanel) && /Wpisy atlasu/.test(collapsePanel) &&
+  /layer-details/.test(collapsePanel) && !/undefined|NaN|Infinity/.test(collapsePanel));
+click("collapse-apply", "cool_collapse");
+check("kolaps wymaga potwierdzenia nieodwracalnej części", T.confirmOpen() && /nieodwracalna/.test(T.confirmHtml()));
+T.confirm(true);
+check("kolaps rozpoczęty z panelu po potwierdzeniu", T.collapse().active && T.collapse().active.id === "cool_collapse");
+T.state.layers.atlas.entries = ["atlas_cool"];
+T.openPanel("contracts");
+click("atlas-apply", "atlas_cool");
+check("wpis atlasu włączony z panelu", T.atlas().active && T.atlas().active.id === "atlas_cool");
+T.openPanel("contracts");
+click("layer-toggle", "atlas");
+check("flaga atlasu pokazuje archiwum bez konwersji", T.confirmOpen() && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie atlasu archiwizuje wpisy", !T.atlas().enabled && T.atlas().entries.length === 0);
+T.openPanel("contracts");
+click("layer-toggle", "atlas");
+check("ponowne włączenie atlasu przywraca wpisy bez duplikacji",
+  T.atlas().enabled && T.atlas().entries.length === 1 && !!T.atlas().active);
+check("viewport 360x640: przyciski P12 co najmniej 48px w CSS",
+  /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

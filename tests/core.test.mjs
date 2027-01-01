@@ -2246,3 +2246,95 @@ test("P11/GPT: fabryka rozlicza snapshot partii, nie zmieniony stół", () => {
   const expected = Math.round(snapCoins * (quality / Math.max(1, pv.forecast.qualityMean)) * (defect ? 0.45 : 1));
   assert.equal(s.coins - coins, expected, "wysyłka ze snapshotu prognozy testu");
 });
+
+// ---- P12: kolaps + atlas ----
+function collapseState() {
+  const s = constitutionState();
+  s.layers.constitution.fulfilled = 1; s.layers.constitution.legitimacy = 3;
+  s.parts = 80; s.layers.contractClauses.precedent = 30;
+  return s;
+}
+test("P12: migracja P11, odblokowanie i pola kryteriów Puszka", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.collapseUnlocked(s), false);
+  assert.equal(C.atlasUnlocked(s), false);
+  const d = collapseState();
+  assert.equal(C.collapseUnlocked(d), true);
+  assert.equal(C.atlasUnlocked(d), true);
+  for (const f of ["enabled","unlockedEver","collapses","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.collapse, "collapse." + f);
+  for (const f of ["enabled","unlockedEver","entries","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.atlas, "atlas." + f);
+  const legacy = JSON.parse(JSON.stringify(d));
+  delete legacy.layers.collapse; delete legacy.layers.atlas;
+  const m = C.parseSave(JSON.stringify(legacy), null, 1000);
+  assert.ok(m.layers.collapse && m.layers.atlas);
+  assert.equal(C.collapseConfig(m).catalog.length, 4);
+  assert.equal(C.atlasConfig(m).catalog.length, 4);
+});
+test("P12: kolaps jawny zostaje/znika/prawo/koszt, sukces odkrywa atlas jako wybór", () => {
+  const s = collapseState();
+  const pv = C.previewCollapse(s, "cool_collapse");
+  assert.equal(pv.ok, true);
+  assert.match(pv.detail, /ZOSTAJE/); assert.match(pv.detail, /ZNIKA/);
+  assert.match(pv.detail, /PRAWO/); assert.match(pv.detail, /Prognoza/);
+  assert.equal(C.applyAtlasEntry(s, "atlas_cool").ok, false, "wpis bez odkrycia nie działa");
+  const parts = s.parts;
+  assert.equal(C.applyCollapse(s, "cool_collapse").ok, true);
+  assert.equal(s.parts, parts - pv.cost.parts);
+  assert.equal(s.heat, 35);
+  assert.equal(C.applyCollapse(s, "edge_collapse").ok, false, "drugi kolaps w serii blokowany");
+  for (let i = 0; i < 35; i++) { s.heat = 30; dreamBall(s, 2 + (i % 3)); }
+  assert.equal(s.layers.collapse.collapses, 1);
+  assert.deepEqual(s.layers.atlas.entries, ["atlas_cool"]);
+  assert.equal(C.applyAtlasEntry(s, "atlas_cool").ok, true);
+  assert.equal(C.applyAtlasEntry(s, "atlas_cool").ok, false, "duplikat wpisu blokowany");
+  const r = collapseState();
+  assert.equal(C.applyCollapse(r, "refuse").ok, true);
+  assert.equal(C.applyCollapse(r, "refuse").ok, false, "spam odmów kolapsu blokowany");
+  assert.equal(C.applyAtlasEntry(r, "refuse").ok, true);
+  assert.equal(C.applyAtlasEntry(r, "refuse").ok, false, "spam odmów atlasu blokowany");
+});
+test("P12: zły kolaps bez kasowania buildu/atlasu, powrót kolejną serią, automatyka nie farmi", () => {
+  const s = collapseState();
+  s.layers.atlas.entries = ["atlas_edge"];
+  C.applyCollapse(s, "cool_collapse");
+  for (let i = 0; i < 35; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 95, automated: true, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.collapse.active.progress, 0, "automatyka nie posuwa kolapsu");
+  const coins = s.coins;
+  for (let i = 0; i < 35; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 95, automated: false, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.collapse.failures, 1);
+  assert.deepEqual(s.layers.atlas.entries, ["atlas_edge"], "atlas przetrwał porażkę");
+  assert.ok(s.coins >= coins, "porażka bez kary dla buildu");
+  C.applyCollapse(s, "diversity_collapse");
+  for (let i = 0; i < 35; i++) { s.heat = 30; dreamBall(s, i % 7); }
+  assert.equal(s.layers.collapse.collapses, 1);
+  assert.ok(s.layers.collapse.recoveries >= 1, "powrót po złym kolapsie");
+});
+test("P12: flaga archiwizuje kolaps/atlas bez duplikacji, uszkodzony zapis bez NaN", () => {
+  const s = collapseState();
+  C.applyCollapse(s, "edge_collapse");
+  s.layers.atlas.entries = ["atlas_cool", "atlas_cool", "nope"];
+  const parts = s.parts;
+  assert.equal(C.setLayerEnabled(s, "collapse", false).ok, true);
+  assert.equal(C.setLayerEnabled(s, "atlas", false).ok, true);
+  assert.equal(s.parts, parts, "archiwum bez konwersji walut (brak farmy toggle)");
+  for (let i = 0; i < 20; i++) { C.setLayerEnabled(s, "collapse", true); C.setLayerEnabled(s, "collapse", false); }
+  assert.equal(s.parts, parts);
+  assert.equal(C.setLayerEnabled(s, "collapse", true).ok, true);
+  assert.equal(C.setLayerEnabled(s, "atlas", true).ok, true);
+  assert.equal(s.layers.collapse.active.id, "edge_collapse");
+  assert.deepEqual(s.layers.atlas.entries, ["atlas_cool"]);
+  const bad = JSON.parse(JSON.stringify(s));
+  bad.layers.collapse.active = { id: "nope", progress: 999 };
+  bad.layers.atlas.entries = ["atlas_cool", "atlas_cool", 42];
+  bad.layers.atlas.active = { id: "atlas_route", progress: 999 };
+  const m = C.parseSave(JSON.stringify(bad), null, 1000);
+  assert.equal(m.layers.collapse.active, null);
+  assert.deepEqual(m.layers.atlas.entries, ["atlas_cool"]);
+  assert.equal(m.layers.atlas.active, null, "aktywny wpis spoza odkryć kasowany");
+});

@@ -218,6 +218,27 @@ function spend() {
       if (C.applyTimeChange(s, mode).ok) { decisions++; mark("czas: tryb " + mode); }
     }
   }
+  // P12: kolaps + atlas — prawo z najlepszą prognozą, wpis po odkryciu.
+  if (C.collapseUnlocked(s)) {
+    mark("kolaps odblokowany");
+    const cl = s.layers.collapse, at = s.layers.atlas;
+    if (at.entries.length && !at.active && at.applied < 2 && s.parts >= 8) {
+      if (C.applyAtlasEntry(s, at.entries[at.entries.length - 1]).ok) {
+        decisions++; mark("atlas: wpis " + at.entries[at.entries.length - 1]);
+      }
+    } else if (!cl.active && cl.collapses < 2 && s.parts >= 10 && s.layers.contractClauses.precedent >= 3) {
+      let best = null;
+      for (const id of C.COLLAPSE_LAW_IDS) {
+        const pv = C.previewCollapse(s, id);
+        if (pv.ok && pv.canAfford && (!best || pv.forecast > best.forecast)) best = { id, forecast: pv.forecast };
+      }
+      if (best && C.applyCollapse(s, best.id).ok) {
+        decisions++; mark("kolaps: prawo " + best.id);
+      }
+    } else if (cl.decisions === 0 && C.applyCollapse(s, "refuse").ok) {
+      decisions++; mark("kolaps: odmowa jako strategia");
+    }
+  }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -417,6 +438,9 @@ while (activeSec < maxActive) {
   if (s.layers.constitution.adopted >= 2 && s.layers.constitution.decisions >= 3 &&
       s.layers.time.changes >= 2)
     mark("checklista konstytucji/czasu P11 ukończona");
+  if (s.layers.collapse.collapses >= 1 && s.layers.collapse.decisions >= 2 &&
+      s.layers.atlas.applied >= 1)
+    mark("checklista kolapsu/atlasu P12 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -443,6 +467,8 @@ while (activeSec < maxActive) {
     s.layers.policyCompiler.activated >= 2 && s.layers.policyCompiler.triggers >= 1 &&
     s.layers.constitution.adopted >= 2 && s.layers.constitution.decisions >= 3 &&
     s.layers.time.changes >= 2 &&
+    s.layers.collapse.collapses >= 1 && s.layers.collapse.decisions >= 2 &&
+    s.layers.atlas.applied >= 1 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -569,6 +595,28 @@ console.log(JSON.stringify({
     rewinds: s.layers.time.rewinds, partsFromFast: s.layers.time.partsFromFast,
     decisions: s.layers.time.decisions, interventions: s.layers.time.interventions,
     failures: s.layers.time.failures, recoveries: s.layers.time.recoveries },
+  kolaps: { collapses: s.layers.collapse.collapses, active: s.layers.collapse.active?.id || null,
+    decisions: s.layers.collapse.decisions, interventions: s.layers.collapse.interventions,
+    failures: s.layers.collapse.failures, recoveries: s.layers.collapse.recoveries,
+    refused: s.layers.collapse.refused },
+  atlas: { entries: s.layers.atlas.entries, applied: s.layers.atlas.applied,
+    decisions: s.layers.atlas.decisions, interventions: s.layers.atlas.interventions,
+    failures: s.layers.atlas.failures, recoveries: s.layers.atlas.recoveries },
+  audytP12: (() => { const chk = milestonesRaw["checklista kolapsu/atlasu P12 ukończona"];
+    const prevActive = 6.82 * 3600;
+    const ext = Math.max(1, activeSec - prevActive);
+    const manual = Math.max(1, drops - autoDrops);
+    return { aktywneDecyzje: decisions, interwencje: interventions,
+      negocjacjeKlauzulOsobno: negotiatedContracts.size,
+      aktywneKulki: manual, autoKulki: autoDrops,
+      udzialRecznychKulek: Math.round(manual / Math.max(1, drops) * 1000) / 10 + "%",
+      bramkiEpizodow: s.layers.scale.gateStops,
+      checklistaP12AktywnyCzas: chk ? fmtT(chk.activeSec) : null,
+      aktywnyCzasH: Math.round(activeSec / 360) / 10,
+      przyrostVsP11H: Math.round((activeSec - prevActive) / 360) / 10,
+      decyzjeNaGodzineAktywna: Math.round(decisions / Math.max(0.01, activeSec / 3600)),
+      udzialChecklistyWWydluzeniuVsP11: chk ? Math.round(Math.max(0, chk.activeSec - prevActive) / ext * 1000) / 10 + "%" : null };
+  })(),
   audytP11: (() => { const chk = milestonesRaw["checklista konstytucji/czasu P11 ukończona"];
     const prevActive = 6.78 * 3600;
     const ext = Math.max(1, activeSec - prevActive);

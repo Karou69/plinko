@@ -44,7 +44,7 @@ html[data-theme="amoled"] .theme-btn{color:var(--accent);border-color:rgba(232,1
 .contract-banner .progress{height:3px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:6px}
 .contract-banner .progress i{display:block;height:100%;background:var(--accent)}
 .board-wrap{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--board)}
-#board{display:block;aspect-ratio:420/640;max-width:100%;max-height:100%;touch-action:none}
+#board{display:block;flex:0 0 auto;aspect-ratio:420/640;max-width:100%;max-height:100%;touch-action:none}
 .toast{position:absolute;left:12px;right:12px;top:12px;background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.4;opacity:0;transform:translateY(-4px);pointer-events:none;transition:.2s}
 html[data-theme="amoled"] .toast{background:#000}
 .toast.show{opacity:1;transform:none}
@@ -129,8 +129,9 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
 
 .resources>div[hidden]{display:none}
 .contract-banner .next-unlock{color:var(--faint);font-size:11px;margin-top:3px}
-.tabs button.locked{background:#000;color:#3f4756;opacity:1;border:1px solid #141a24}
-.tabs button.locked .lock{font-size:13px;filter:grayscale(1)}
+.tabs button.locked{background:#000;color:#000;opacity:1;border:1px solid #141a24}
+.tabs button.locked .lock{font-size:19px;filter:none;color:#e8a93d}
+.tabs button.locked .lock-text{display:none}
 .tabs button .lock{font-size:10px;margin-left:3px}
 .locked-card{border:1px dashed var(--line2);border-radius:14px;padding:14px;margin:12px 0}
 .locked-card h4{margin:0 0 5px;font-size:15px}

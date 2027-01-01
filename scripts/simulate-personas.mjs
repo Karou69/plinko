@@ -1599,3 +1599,107 @@ assert.ok(Math.max(...Object.values(p11Wins))/80<=0.6,"jedna strategia P11 nie d
 assert.ok(p11Wins.refuse>0,"odmowa/brak konstytucji wygrywa część z 80 seedów");
 assert.ok(p11DecOn>p11DecOff+1,"ablacja P11 zmienia decyzje");
 console.log("PERSONY P11 OK — KEEP warunkowy konstytucji i czasu lite (nie final product)");
+
+
+// ---------- Persony P12: kolaps + atlas ----------
+// 16 seedów × 5 person = 80, prawdziwe API, 70 ręcznych kulek (2 serie).
+console.log("\nPersony P12 kolaps+atlas (16 seedów × 5 person = 80, 70 ręcznych kulek):");
+const P12_STRATEGIES={
+  refuse:{label:"odmowa/obecny świat",law:null},
+  cool:{label:"kolaps chłodu+wpis",law:"cool_collapse"},
+  route:{label:"kolaps tras+wpis",law:"route_collapse"},
+  edge:{label:"kolaps krawędzi+wpis",law:"edge_collapse"},
+  diversity:{label:"kolaps różnorodności+wpis",law:"diversity_collapse"},
+  adaptive:{label:"adaptacyjna",law:"adaptive"}
+};
+function runCollapsePersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
+  const strat=P12_STRATEGIES[strategyId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=60;s.mutationOffers=[];s.prestiges=10;s.sparks=3000;
+  s.stage=5;s.highestStage=5;s.coins=10000;s.parts=80;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};
+  const heats=[30,55,88],ctx=Math.abs(seed)%9;s.heat=heats[ctx%3];
+  s.layers.evolution.biomass=40;s.layers.contractClauses.precedent=60;
+  s.layers.dreams.confirmed=2;s.layers.dreams.lucidity=12;
+  s.layers.constitution.fulfilled=1;s.layers.constitution.legitimacy=3;
+  if(ctx===0){s.parts=8;s.layers.contractClauses.precedent=2;s.layers.constitution.legitimacy=99;}
+  s.layers.topology.edges=ctx%3===0?["a","b","c"]:ctx%3===1?["a"]:[];
+  if(!layersEnabled){C.setLayerEnabled(s,"collapse",false);C.setLayerEnabled(s,"atlas",false);}
+  let decisions=0,interventions=0;
+  const start={coins:s.coins,parts:s.parts,precedent:s.layers.contractClauses.precedent,legitimacy:s.layers.constitution.legitimacy};
+  const step=()=>{
+    if(!layersEnabled)return;
+    const cl=s.layers.collapse,at=s.layers.atlas;
+    if(!strat.law){if(C.applyCollapse(s,"refuse").ok)decisions++;
+      if(C.applyAtlasEntry(s,"refuse").ok)decisions++;return;}
+    if(at.entries.length&&!at.active&&cl.collapses>0){
+      if(C.applyAtlasEntry(s,at.entries[at.entries.length-1]).ok)decisions++;
+      return;
+    }
+    if(!cl.active){
+      let law=strat.law;
+      if(law==="adaptive")law=C.COLLAPSE_LAW_IDS.slice().sort((a,b)=>
+        C.previewCollapse(s,b).forecast-C.previewCollapse(s,a).forecast)[0];
+      if(C.applyCollapse(s,law).ok)decisions++;
+    }
+  };
+  const slotWeights={fast:[.06,.12,.2,.24,.2,.12,.06],safe:[.04,.12,.22,.24,.22,.12,.04],
+    economic:[.07,.13,.2,.2,.2,.13,.07],experiment:[.16,.14,.14,.12,.14,.14,.16],
+    optimal:[.05,.12,.21,.24,.21,.12,.05]}[personaId];
+  for(let i=0;i<balls;i++){
+    if(i%35===0)step();
+    let aimSlot=3,roll=rand(),acc=0;
+    for(let sl=0;sl<7;sl++){acc+=slotWeights[sl];if(roll<=acc){aimSlot=sl;break;}}
+    const active=s.layers.collapse.active;
+    if(layersEnabled&&active){
+      if(active.id==="edge_collapse"&&rand()<0.45)aimSlot=rand()<0.5?0:6;
+      else if(active.id==="diversity_collapse"&&rand()<0.55)aimSlot=i%7;
+      else if(active.id==="route_collapse"&&rand()<0.4)aimSlot=rand()<0.5?1:5;
+    }
+    const heatTarget=active&&active.id==="cool_collapse"?28:heats[ctx%3];
+    s.heat=Math.max(5,Math.min(95,s.heat+(heatTarget-s.heat)*0.2+(rand()*2-1)*5));
+    const edges=s.layers.topology.edges.length>=2&&rand()<0.55?["a","b"]:[];
+    const before=s.layers.collapse.interventions+s.layers.atlas.interventions;
+    C.settleBall(s,{coins:(4+C.BOARD.slotMultipliers[aimSlot]*3)*C.heatPayoutMultiplier(s,s.heat),slotIndex:aimSlot,events:[],
+      material:"standard",heatAtSettle:s.heat,automated:false,countsForContract:true,
+      topologyEdges:edges,fieldCrossings:rand()<0.3?1:0});
+    interventions+=s.layers.collapse.interventions+s.layers.atlas.interventions-before;
+    if(s.coins<500)s.coins=500;
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
+  }
+  const cl=s.layers.collapse,at=s.layers.atlas;
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*5
+    +(s.layers.contractClauses.precedent-start.precedent)*8
+    +(s.layers.constitution.legitimacy-start.legitimacy)*8;
+  const score=net/balls+at.entries.length*0.4-cl.failures*0.5+cl.recoveries*0.2;
+  return{persona:personaId,strategy:strategyId,score,decisions,interventions,
+    collapses:cl.collapses,failures:cl.failures,recoveries:cl.recoveries,entries:at.entries.length};
+}
+const P12_SEEDS=16,p12Wins={},p12Scores={};
+for(const id of Object.keys(P12_STRATEGIES)){p12Wins[id]=0;p12Scores[id]=[];}
+for(let seed=1;seed<=P12_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P12_STRATEGIES)){
+    const r=runCollapsePersona(personaId,strategyId,seed*31337+personaId.length*7919);
+    p12Scores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  p12Wins[best.strategy]++;
+}
+const p12Avg=Object.fromEntries(Object.entries(p12Scores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const p12Optimum=Math.max(...Object.values(p12Avg));
+const p12Within130=Object.entries(p12Avg).filter(([,v])=>v>=p12Optimum/1.3).map(([k])=>k);
+console.log("Strategie P12 per seed×persona:",JSON.stringify(p12Wins),"/",P12_SEEDS*5,
+  "średnie",JSON.stringify(Object.fromEntries(Object.entries(p12Avg).map(([k,v])=>[k,+v.toFixed(2)]))));
+console.log(`Strategie w 130% optimum: ${p12Within130.join(", ")} (${p12Within130.length}/6); odmowa wygrywa ${p12Wins.refuse}/80`);
+let p12On=0,p12Off=0,p12DecOn=0,p12DecOff=0;
+for(let seed=1;seed<=P12_SEEDS;seed++){
+  const on=runCollapsePersona("economic","adaptive",seed*1234567,70,true);
+  const off=runCollapsePersona("economic","adaptive",seed*1234567,70,false);
+  p12On+=on.score;p12Off+=off.score;p12DecOn+=on.decisions;p12DecOff+=off.decisions;
+}
+p12On/=P12_SEEDS;p12Off/=P12_SEEDS;p12DecOn/=P12_SEEDS;p12DecOff/=P12_SEEDS;
+console.log(`Ablacja kolapsu/atlasu: wynik ${p12On.toFixed(2)} vs bez ${p12Off.toFixed(2)}, decyzje/35 ${C.decisionRate(p12DecOn,70).toFixed(1)} vs ${C.decisionRate(p12DecOff,70).toFixed(1)}`);
+assert.ok(p12Within130.length>=4,"co najmniej 4 strategie P12 w 130% optimum");
+assert.ok(Math.max(...Object.values(p12Wins))/80<=0.6,"jedna strategia P12 nie dominuje ponad 60%");
+assert.ok(p12Wins.refuse>0,"odmowa/brak kolapsu wygrywa część z 80 seedów");
+assert.ok(p12DecOn>p12DecOff+1,"ablacja P12 zmienia decyzje");
+console.log("PERSONY P12 OK — KEEP warunkowy kolapsu i atlasu (nie final product)");

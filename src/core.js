@@ -411,6 +411,41 @@
       effect:"1 cofnięcie naruszenia / serię"}
   });
   const TIME_MODE_IDS = Object.freeze(Object.keys(TIME_MODES));
+  // P12 kolaps: swiadoma zmiana praw swiata na serie 35 recznych kulek.
+  // Prognoza jawnie pokazuje co zostaje, co znika i jakie prawo wchodzi;
+  // porazka nie kasuje buildu ani atlasu, odmowa jest strategia.
+  const COLLAPSE_LAWS = Object.freeze({
+    cool_collapse:{id:"cool_collapse",name:"Kolaps chłodu",glyph:"✚",target:18,entry:"atlas_cool",
+      condition:"kulka rozlicza się przy cieple poniżej 60%",
+      law:"prawo chłodu: gorąca seria traci sens, chłodna buduje atlas",
+      desc:"Świat po kolapsie nagradza chłodną serię; ciepło startuje z 35%."},
+    route_collapse:{id:"route_collapse",name:"Kolaps tras",glyph:"⌁",target:10,entry:"atlas_route",
+      condition:"kulka przechodzi co najmniej 2 krawędzie topologii",
+      law:"prawo przepływu: blueprint prowadzi kulki, środek bez trasy nie liczy się",
+      desc:"Kolaps pod trasy: bez krawędzi prognoza uczciwie pokazuje zero."},
+    edge_collapse:{id:"edge_collapse",name:"Kolaps krawędzi",glyph:"◐",target:8,entry:"atlas_edge",
+      condition:"kulka ląduje w skrajnym slocie",
+      law:"prawo krawędzi: skrajne sloty są centrum nowego świata",
+      desc:"Krawędzie przestają być podatkiem i stają się celem serii."},
+    diversity_collapse:{id:"diversity_collapse",name:"Kolaps różnorodności",glyph:"✦",target:6,entry:"atlas_diversity",
+      condition:"różne sloty w serii (cel 6 z 7)",
+      law:"prawo różnorodności: monokultura jednego slotu nie buduje świata",
+      desc:"Nowy świat wymaga odwiedzin całego stołu, nie jednego slotu."}
+  });
+  const COLLAPSE_LAW_IDS = Object.freeze(Object.keys(COLLAPSE_LAWS));
+  // Atlas: odkrycia z kolapsow wracaja jako wybory na serie, nie premia
+  // automatyczna. Wpis trzeba swiadomie wlaczyc i zaplacic koszt.
+  const ATLAS_ENTRIES = Object.freeze({
+    atlas_cool:{id:"atlas_cool",name:"Wpis chłodu",glyph:"✚",from:"cool_collapse",
+      effect:"-1% ciepła / ręczną kulkę",desc:"Odkrycie chłodnego świata: seria oddaje ciepło."},
+    atlas_route:{id:"atlas_route",name:"Wpis tras",glyph:"⌁",from:"route_collapse",
+      effect:"+1 Spoiwo co 5 kulek z trasą (min. 2 krawędzie)",desc:"Odkrycie przepływu: trasy karmią topologię."},
+    atlas_edge:{id:"atlas_edge",name:"Wpis krawędzi",glyph:"◐",from:"edge_collapse",
+      effect:"+1 Odłamek Prawa co 3 krawędziowe kulki",desc:"Odkrycie krawędzi: skrajne sloty dają odłamki."},
+    atlas_diversity:{id:"atlas_diversity",name:"Wpis różnorodności",glyph:"✦",from:"diversity_collapse",
+      effect:"+1 część za co 2 nowe sloty w serii (maks. 3)",desc:"Odkrycie różnorodności: nowe sloty płacą częściami."}
+  });
+  const ATLAS_ENTRY_IDS = Object.freeze(Object.keys(ATLAS_ENTRIES));
   const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
@@ -497,7 +532,13 @@
       time:{enabled:true,unlockedEver:false,mode:"normal",ballsLeft:0,rewindLeft:0,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Czas otworzy się z konstytucją: spowolnienie, przyspieszenie albo cofnięcie zmieniają ryzyko serii, nie tylko animację.",
         archived:null,changes:0,refused:0,rewinds:0,partsFromFast:0,
-        manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false}
+        manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
+      collapse:{enabled:true,unlockedEver:false,collapses:0,active:null,decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Kolaps otworzy się po spełnionym artykule, przy 3 Legitymacji, po 10 prestiżach albo przy 2600 Iskrach. To świadoma zmiana praw świata, nie reset dla mnożnika.",
+        archived:null,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
+      atlas:{enabled:true,unlockedEver:false,entries:[],active:null,decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Atlas otworzy się z kolapsem: odkrycia wrócą jako wybory na serię, nie automatyczna premia.",
+        archived:null,applied:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false}
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -539,7 +580,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -910,14 +951,45 @@
     out.time.archived=isObj(tm.archived)?{mode:own(TIME_MODES,tm.archived.mode)?tm.archived.mode:"normal",
       ballsLeft:clamp(int(tm.archived.ballsLeft,0),0,35),rewindLeft:clamp(int(tm.archived.rewindLeft,0),0,1)}:null;
     out.time.lastOutcome=typeof tm.lastOutcome==="string"?tm.lastOutcome.slice(0,340):base.time.lastOutcome;
+    const cl=isObj(raw&&raw.collapse)?raw.collapse:{};
+    const cleanCollapse=a=>isObj(a)&&own(COLLAPSE_LAWS,a.id)?{id:a.id,
+      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
+      forecast:clamp(num(a.forecast,50),0,100)}:null;
+    out.collapse={...base.collapse,...cl};
+    out.collapse.enabled=cl.enabled!==false;out.collapse.unlockedEver=!!cl.unlockedEver;
+    out.collapse.active=out.collapse.enabled?cleanCollapse(cl.active):null;
+    for(const k of ["collapses","decisions","interventions","failures","recoveries","refused","manualBalls"])
+      out.collapse[k]=clamp(int(cl[k],0),0,1000000000);
+    out.collapse.manualBallsAtRefuse=clamp(int(cl.manualBallsAtRefuse,-999),-999,1000000000);
+    out.collapse.awaitingRecovery=!!cl.awaitingRecovery;
+    out.collapse.archived=isObj(cl.archived)?{active:cleanCollapse(cl.archived.active)}:null;
+    out.collapse.lastOutcome=typeof cl.lastOutcome==="string"?cl.lastOutcome.slice(0,340):base.collapse.lastOutcome;
+    const at=isObj(raw&&raw.atlas)?raw.atlas:{};
+    const cleanEntries=list=>Array.isArray(list)?[...new Set(list.filter(id=>own(ATLAS_ENTRIES,id)))].slice(0,8):[];
+    const cleanAtlasActive=a=>isObj(a)&&own(ATLAS_ENTRIES,a.id)?{id:a.id,
+      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[]}:null;
+    out.atlas={...base.atlas,...at};
+    out.atlas.enabled=at.enabled!==false;out.atlas.unlockedEver=!!at.unlockedEver;
+    out.atlas.entries=cleanEntries(at.entries);
+    out.atlas.active=out.atlas.enabled?cleanAtlasActive(at.active):null;
+    if(out.atlas.active&&!out.atlas.entries.includes(out.atlas.active.id))out.atlas.active=null;
+    for(const k of ["decisions","interventions","failures","recoveries","applied","refused","manualBalls"])
+      out.atlas[k]=clamp(int(at[k],0),0,1000000000);
+    out.atlas.manualBallsAtRefuse=clamp(int(at.manualBallsAtRefuse,-999),-999,1000000000);
+    out.atlas.awaitingRecovery=!!at.awaitingRecovery;
+    out.atlas.archived=isObj(at.archived)?{entries:cleanEntries(at.archived.entries),
+      active:cleanAtlasActive(at.archived.active)}:null;
+    out.atlas.lastOutcome=typeof at.lastOutcome==="string"?at.lastOutcome.slice(0,340):base.atlas.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler || !state.layers.constitution || !state.layers.time) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler || !state.layers.constitution || !state.layers.time || !state.layers.collapse || !state.layers.atlas) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163, constitution: 179, time: 191 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163, constitution: 179, time: 191, collapse: 199, atlas: 211 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
@@ -930,6 +1002,8 @@
     if (!Number.isFinite(Number(state.rngStreams.policyCompiler))) state.rngStreams.policyCompiler = 163;
     if (!Number.isFinite(Number(state.rngStreams.constitution))) state.rngStreams.constitution = 179;
     if (!Number.isFinite(Number(state.rngStreams.time))) state.rngStreams.time = 191;
+    if (!Number.isFinite(Number(state.rngStreams.collapse))) state.rngStreams.collapse = 199;
+    if (!Number.isFinite(Number(state.rngStreams.atlas))) state.rngStreams.atlas = 211;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -2980,6 +3054,202 @@
     return detail?{ok:true,detail}:null;
   }
 
+  // P12: kolaps + atlas. Kolaps to seria 35 recznych kulek pod nowym
+  // prawem; sukces odkrywa wpis atlasu, porazka jest miekka. Atlas daje
+  // wybor na serie, nie automatyczna premie. Offline/automatyka nie farmia.
+  function collapseUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.collapse.unlockedEver||layers.constitution.fulfilled>=1||
+      layers.constitution.legitimacy>=3||(state.prestiges||0)>=10||(state.sparks||0)>=2600;
+  }
+  function atlasUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.atlas.unlockedEver||collapseUnlocked(state);
+  }
+  function collapseForecast(state,lawId){
+    const layers=ensureLayers(state),heat=state.heat||0;
+    let chance={cool_collapse:heat<45?72:heat>80?18:48,
+      route_collapse:layers.topology.edges.length>=3?46:layers.topology.edges.length?26:2,
+      edge_collapse:28,diversity_collapse:56}[lawId]||40;
+    if(layers.time.mode==="slow"&&lawId==="cool_collapse")chance+=8;
+    if(layers.factions.faction==="weavers"&&lawId==="route_collapse")chance+=8;
+    return clamp(Math.round(chance),2,92);
+  }
+  function collapseCost(){return{parts:6,precedent:2};}
+  function collapseConfig(state){
+    const cl=ensureLayers(state).collapse;
+    if(cl.enabled&&collapseUnlocked(state))cl.unlockedEver=true;
+    return{enabled:cl.enabled,unlocked:collapseUnlocked(state),
+      active:cl.active?{...cl.active,slots:[...cl.active.slots],def:COLLAPSE_LAWS[cl.active.id]}:null,
+      collapses:cl.collapses,decisions:cl.decisions,interventions:cl.interventions,
+      failures:cl.failures,recoveries:cl.recoveries,refused:cl.refused,
+      awaitingRecovery:cl.awaitingRecovery,lastOutcome:cl.lastOutcome,
+      catalog:COLLAPSE_LAW_IDS.map(id=>({...COLLAPSE_LAWS[id],
+        active:!!(cl.active&&cl.active.id===id),forecast:collapseForecast(state,id),
+        cost:collapseCost()}))};
+  }
+  function previewCollapse(state,choice){
+    const layers=ensureLayers(state),cl=layers.collapse;
+    if(!cl.enabled)return{ok:false,reason:"Warstwa kolapsu jest wyłączona w prototypie."};
+    if(!collapseUnlocked(state))return{ok:false,reason:"Kolaps otworzy się po spełnionym artykule, przy 3 Legitymacji, po 10 prestiżach albo przy 2600 Iskrach."};
+    const id=typeof choice==="string"?choice.replace(/^collapse:/,""):choice&&(choice.id||choice.law);
+    const def=own(COLLAPSE_LAWS,id)?COLLAPSE_LAWS[id]:null;
+    if(!def)return{ok:false,reason:"Nieznane prawo kolapsu."};
+    const cost=collapseCost(),forecast=collapseForecast(state,id);
+    const canAfford=state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent;
+    return{ok:true,law:id,def,cost,forecast,canAfford,active:!!(cl.active&&cl.active.id===id),
+      keeps:"atlas, blueprinty, Legitymacja, build i konto zostają",
+      loses:`koszt ${cost.parts} części i ${cost.precedent} Precedensów; tryb czasu wraca do zwykłego, ciepło startuje z 35%`,
+      detail:`${def.glyph} ${def.name}: PRAWO ${def.law}; warunek: ${def.condition}, cel ${def.target} trafień w 35 ręcznych kulkach. `+
+        `ZOSTAJE: atlas, blueprinty, Legitymacja, build i konto. ZNIKA: koszt ${cost.parts} części i ${cost.precedent} Precedensów, `+
+        `tryb czasu wraca do zwykłego, ciepło startuje z 35%. Prognoza spełnienia ok. ${forecast}%. `+
+        `Sukces: +8 części, +2 Legitymacji i wpis atlasu ${ATLAS_ENTRIES[def.entry].name} jako wybór. `+
+        `Porażka nie kasuje buildu ani atlasu; brak kolapsu i odmowa zostają strategią.`};
+  }
+  function applyCollapse(state,choice){
+    const layers=ensureLayers(state),cl=layers.collapse;
+    if(!cl.enabled)return{ok:false,reason:"Warstwa kolapsu jest wyłączona w prototypie."};
+    if(!collapseUnlocked(state))return{ok:false,reason:"Kolaps otworzy się po spełnionym artykule, przy 3 Legitymacji, po 10 prestiżach albo przy 2600 Iskrach."};
+    const raw=typeof choice==="string"?choice:choice&&choice.action?choice.action+(choice.id?":"+choice.id:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(cl.active)return{ok:false,reason:"Kolaps jest aktywny: dokończ serię nowego prawa. Odmowa dotyczy braku kolapsu."};
+      if(cl.manualBalls-cl.manualBallsAtRefuse<35&&cl.refused>0)
+        return{ok:false,reason:"Odmowa kolapsu już zapisana na tę serię: obecny świat bez spamu decyzji."};
+      cl.decisions++;cl.refused++;cl.unlockedEver=true;cl.manualBallsAtRefuse=cl.manualBalls;
+      cl.lastOutcome="Odmowa kolapsu: obecny świat i build zostają, bez kary. Prawa zmienisz, gdy sam wybierzesz kolaps.";
+      emitEvent(state,"collapse.refused","player",cl.lastOutcome);
+      return{ok:true,action:"refuse",detail:cl.lastOutcome};
+    }
+    const preview=previewCollapse(state,raw);
+    if(!preview.ok)return preview;
+    if(cl.active)return{ok:false,reason:`${COLLAPSE_LAWS[cl.active.id].name} już trwa: ${cl.active.progress}/35 ręcznych kulek.`};
+    if(!preview.canAfford)return{ok:false,reason:`Kolaps kosztuje ${preview.cost.parts} części i ${preview.cost.precedent} Precedensów. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
+    state.parts-=preview.cost.parts;
+    layers.contractClauses.precedent-=preview.cost.precedent;
+    if(layers.time.enabled){layers.time.mode="normal";layers.time.ballsLeft=0;layers.time.rewindLeft=0;}
+    state.heat=35;
+    cl.active={id:preview.law,progress:0,hits:0,slots:[],forecast:preview.forecast};
+    cl.decisions++;cl.unlockedEver=true;
+    cl.lastOutcome=`Kolaps rozpoczęty: ${preview.detail}`;
+    emitEvent(state,"collapse.started","player",cl.lastOutcome);
+    return{ok:true,action:"collapse",law:preview.law,cost:preview.cost,forecast:preview.forecast,detail:cl.lastOutcome};
+  }
+  function atlasConfig(state){
+    const at=ensureLayers(state).atlas;
+    if(at.enabled&&atlasUnlocked(state))at.unlockedEver=true;
+    return{enabled:at.enabled,unlocked:atlasUnlocked(state),entries:[...at.entries],
+      active:at.active?{...at.active,slots:[...at.active.slots],def:ATLAS_ENTRIES[at.active.id]}:null,
+      decisions:at.decisions,interventions:at.interventions,failures:at.failures,
+      recoveries:at.recoveries,applied:at.applied,refused:at.refused,
+      awaitingRecovery:at.awaitingRecovery,lastOutcome:at.lastOutcome,
+      catalog:ATLAS_ENTRY_IDS.map(id=>({...ATLAS_ENTRIES[id],
+        discovered:at.entries.includes(id),active:!!(at.active&&at.active.id===id),
+        cost:{parts:3}}))};
+  }
+  function previewAtlasEntry(state,entryId){
+    const layers=ensureLayers(state),at=layers.atlas;
+    if(!at.enabled)return{ok:false,reason:"Warstwa atlasu jest wyłączona w prototypie."};
+    if(!atlasUnlocked(state))return{ok:false,reason:"Atlas otworzy się z kolapsem po artykule/Legitymacji, po 10 prestiżach albo przy 2600 Iskrach."};
+    const id=typeof entryId==="string"?entryId.replace(/^entry:/,""):entryId&&(entryId.id||entryId.entry);
+    const def=own(ATLAS_ENTRIES,id)?ATLAS_ENTRIES[id]:null;
+    if(!def)return{ok:false,reason:"Nieznany wpis atlasu."};
+    const discovered=at.entries.includes(id),cost={parts:3};
+    return{ok:true,entry:id,def,cost,discovered,canAfford:discovered&&state.parts>=cost.parts,
+      active:!!(at.active&&at.active.id===id),
+      detail:`${def.glyph} ${def.name}: ${def.desc} Efekt przez 35 ręcznych kulek: ${def.effect}. `+
+        `Koszt włączenia: ${cost.parts} części. ${discovered?"Wpis odkryty w atlasie.":`Wpis nieodkryty: najpierw spełnij ${COLLAPSE_LAWS[def.from].name}.`} `+
+        `Atlas zachowuje różnorodność jako wybór, nie automatyczną premię; brak wpisu i odmowa zostają strategią.`};
+  }
+  function applyAtlasEntry(state,entryId){
+    const layers=ensureLayers(state),at=layers.atlas;
+    if(!at.enabled)return{ok:false,reason:"Warstwa atlasu jest wyłączona w prototypie."};
+    if(!atlasUnlocked(state))return{ok:false,reason:"Atlas otworzy się z kolapsem po artykule/Legitymacji, po 10 prestiżach albo przy 2600 Iskrach."};
+    const raw=typeof entryId==="string"?entryId:entryId&&entryId.action?entryId.action+(entryId.id?":"+entryId.id:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(at.active)return{ok:false,reason:"Wpis atlasu jest aktywny: dokończ serię. Odmowa dotyczy braku wpisu."};
+      if(at.manualBalls-at.manualBallsAtRefuse<35&&at.refused>0)
+        return{ok:false,reason:"Odmowa atlasu już zapisana na tę serię: bez spamu decyzji."};
+      at.decisions++;at.refused++;at.unlockedEver=true;at.manualBallsAtRefuse=at.manualBalls;
+      at.lastOutcome="Odmowa atlasu: odkrycia zostają w atlasie, seria bez wpisu i bez kary.";
+      emitEvent(state,"atlas.refused","player",at.lastOutcome);
+      return{ok:true,action:"refuse",detail:at.lastOutcome};
+    }
+    const preview=previewAtlasEntry(state,raw);
+    if(!preview.ok)return preview;
+    if(!preview.discovered)return{ok:false,reason:`${preview.def.name} jest nieodkryty: najpierw spełnij ${COLLAPSE_LAWS[preview.def.from].name}. Atlas nie daje premii bez odkrycia.`};
+    if(at.active)return{ok:false,reason:`${ATLAS_ENTRIES[at.active.id].name} już działa: ${at.active.progress}/35 ręcznych kulek.`};
+    if(!preview.canAfford)return{ok:false,reason:`Wpis atlasu kosztuje ${preview.cost.parts} części. Masz ${state.parts}.`};
+    state.parts-=preview.cost.parts;
+    at.active={id:preview.entry,progress:0,hits:0,slots:[]};
+    at.decisions++;at.applied++;at.unlockedEver=true;
+    at.lastOutcome=`Wpis atlasu włączony: ${preview.detail}`;
+    emitEvent(state,"atlas.applied","player",at.lastOutcome);
+    return{ok:true,action:"entry",entry:preview.entry,cost:preview.cost,detail:at.lastOutcome};
+  }
+  function advanceCollapseAtlas(state,outcome,ctx){
+    const layers=ensureLayers(state),cl=layers.collapse,at=layers.atlas;
+    if(!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
+    const edges=(outcome.topologyEdges||[]).length;
+    let detail=null;
+    if(at.enabled&&atlasUnlocked(state)){
+      at.manualBalls++;
+      if(at.active){
+        const a=at.active;a.progress++;
+        if(a.id==="atlas_cool"){state.heat=clamp(state.heat-1,0,100);at.interventions++;}
+        else if(a.id==="atlas_route"&&edges>=2){a.hits++;at.interventions++;
+          if(a.hits%5===0&&layers.topology.enabled)layers.topology.binder=clamp(layers.topology.binder+1,0,999);}
+        else if(a.id==="atlas_edge"&&(slot===0||slot===6)){a.hits++;at.interventions++;
+          if(a.hits%3===0&&layers.fields.enabled)layers.fields.shards=clamp(layers.fields.shards+1,0,999);}
+        else if(a.id==="atlas_diversity"&&!a.slots.includes(slot)){a.slots.push(slot);a.hits++;
+          if(a.hits%2===0)state.parts+=1;at.interventions++;}
+        if(a.progress>=35){
+          at.active=null;
+          let recovered=false;
+          if(at.awaitingRecovery){at.recoveries++;at.awaitingRecovery=false;recovered=true;}
+          at.lastOutcome=`${ATLAS_ENTRIES[a.id].name} zakończył serię: trafienia ${a.hits}. Wpis zostaje w atlasie jako wybór na kolejną serię.${recovered?" Powrót po porażce zaliczony.":""}`;
+          detail=at.lastOutcome;emitEvent(state,"atlas.expired","atlas",detail);
+        }
+      }
+    }
+    if(!cl.enabled||!collapseUnlocked(state))return detail?{ok:true,detail}:null;
+    cl.manualBalls++;
+    if(!cl.active)return detail?{ok:true,detail}:null;
+    const a=cl.active,def=COLLAPSE_LAWS[a.id];
+    if(!a.slots.includes(slot))a.slots.push(slot);
+    let hit=false;
+    if(a.id==="cool_collapse")hit=heat<60;
+    else if(a.id==="route_collapse")hit=edges>=2;
+    else if(a.id==="edge_collapse")hit=slot===0||slot===6;
+    if(hit)a.hits++;
+    if(a.id==="diversity_collapse")a.hits=a.slots.length;
+    a.progress++;
+    if(a.progress>=35){
+      cl.active=null;
+      const fulfilled=a.hits>=def.target;
+      if(fulfilled){
+        cl.collapses++;state.parts+=8;
+        if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
+        const isNew=!at.entries.includes(def.entry);
+        if(at.enabled&&isNew)at.entries.push(def.entry);
+        let recovered=false;
+        if(cl.awaitingRecovery){cl.recoveries++;cl.awaitingRecovery=false;recovered=true;}
+        cl.lastOutcome=`${def.name} spełniony: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
+          `+8 części, +2 Legitymacji${isNew?`, nowy wpis atlasu: ${ATLAS_ENTRIES[def.entry].name}`:", wpis atlasu już znany"}.`+
+          `${recovered?" Powrót po złym kolapsie zaliczony.":""}`;
+        emitEvent(state,"collapse.fulfilled","collapse",cl.lastOutcome);
+      }else{
+        cl.failures++;cl.awaitingRecovery=true;
+        if(at.enabled)at.awaitingRecovery=true;
+        cl.lastOutcome=`${def.name} niespełniony: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
+          `Build, konto i atlas bez strat; powrót to kolejny kolaps albo wpis atlasu w następnej serii.`;
+        emitEvent(state,"collapse.failed","collapse",cl.lastOutcome);
+      }
+      detail=cl.lastOutcome;
+    }
+    return detail?{ok:true,detail}:null;
+  }
+
 
   // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
   // statystyczne cykle imperium rozwiązują się aktywną serią gracza,
@@ -3412,7 +3682,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler" && layerId !== "constitution" && layerId !== "time")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler" && layerId !== "constitution" && layerId !== "time" && layerId !== "collapse" && layerId !== "atlas")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -3621,6 +3891,25 @@
         layer.ballsLeft=layer.archived.ballsLeft||0;layer.rewindLeft=layer.archived.rewindLeft||0;layer.archived=null;
         if(layer.ballsLeft<=0)layer.mode="normal";}
       emitEvent(state,"layer.enabled","prototype","Czas włączony; tryb i pozostałe kulki wróciły z archiwum bez duplikacji.");
+    }
+    else if (!enabled && layerId === "collapse") {
+      layer.archived={active:layer.active?{...layer.active,slots:[...layer.active.slots]}:null};
+      const active=layer.active?layer.active.id:null;layer.active=null;
+      conversion={active,rate:"aktywny kolaps do archiwum, bez konwersji walut; atlas i build zostają"};
+      emitEvent(state,"layer.disabled","prototype",`Kolaps wyłączony; aktywne prawo ${active||"brak"} zarchiwizowane.`);
+    } else if (enabled && layerId === "collapse") {
+      if(layer.archived){layer.active=layer.archived.active||null;layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype","Kolaps włączony; aktywne prawo wróciło z archiwum bez duplikacji.");
+    }
+    else if (!enabled && layerId === "atlas") {
+      layer.archived={entries:[...new Set(layer.entries.filter(id=>own(ATLAS_ENTRIES,id)))],
+        active:layer.active?{...layer.active,slots:[...layer.active.slots]}:null};
+      const entries=layer.entries.length;layer.entries=[];layer.active=null;
+      conversion={entries,rate:"wpisy i aktywny wpis atlasu do archiwum, bez konwersji walut"};
+      emitEvent(state,"layer.disabled","prototype",`Atlas wyłączony; ${entries} wpisów zarchiwizowano.`);
+    } else if (enabled && layerId === "atlas") {
+      if(layer.archived){layer.entries=layer.archived.entries||[];layer.active=layer.archived.active||null;layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype","Atlas włączony; wpisy wróciły z archiwum bez duplikacji.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -4501,11 +4790,13 @@
     if(factoryResult&&factoryResult.phase==="decision")messages.push(factoryResult.detail);
     const constitutionResult=advanceConstitutionTime(state,outcome,{chainResult});
     if(constitutionResult)messages.push(constitutionResult.detail);
+    const collapseResult=advanceCollapseAtlas(state,outcome,{chainResult});
+    if(collapseResult)messages.push(collapseResult.detail);
     const evolutionResult=updateEvolution(state,outcome,{coins});
     if(evolutionResult&&(evolutionResult.pendingChoice&&evolutionResult.detail.includes("może się utrwalić")||evolutionResult.bonusCoins>0))
       messages.push(evolutionResult.detail);
     checkAchievements(state);
-    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult, constitutionResult };
+    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult, constitutionResult, collapseResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -5892,7 +6183,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -5929,6 +6220,8 @@
       ["policyCompiler", "Kompilator polityk", policyCompilerUnlocked(state), "Odblokuje się po pierwszym potwierdzonym śnie, 3 wysyłkach fabryki, po 8 prestiżach albo przy 1500 Iskrach. Piszesz reguły z warunkiem, akcją, kosztem i prognozą; ładunki działają tylko na ręcznych kulkach."],
       ["constitution", "Konstytucja", constitutionUnlocked(state), "Odblokuje się po potwierdzonym śnie, regule Kompilatora, po 9 prestiżach albo przy 2000 Iskrach. Artykuł to zobowiązanie na serię z warunkiem, naruszeniem i prognozą; odmowa bez kary."],
       ["time", "Czas lite", timeUnlocked(state), "Odblokuje się z konstytucją. Spowolnienie, przyspieszenie albo cofnięcie zmieniają ryzyko serii, nie tylko animację; offline nie farmi czasu."],
+      ["collapse", "Kolaps", collapseUnlocked(state), "Odblokuje się po spełnionym artykule, przy 3 Legitymacji, po 10 prestiżach albo przy 2600 Iskrach. Świadoma zmiana praw świata na serię; prognoza pokazuje, co zostaje i co znika, odmowa bez kary."],
+      ["atlas", "Atlas", atlasUnlocked(state), "Odblokuje się z kolapsem. Odkrycia i blueprinty wracają jako wybory na serię, nie automatyczna premia."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -6047,6 +6340,12 @@
         "W Kontraktach zobaczysz artykuły z warunkiem, naruszeniem, kosztem i prognozą na serię 35 ręcznych kulek. Czas lite zmienia ryzyko serii; odmowa bez kary.",
         0,1,"decyzja","contracts","Zobacz konstytucję i czas");
     }
+    const collapse=ensureLayers(state).collapse;
+    if(collapseUnlocked(state)&&collapse.enabled&&collapse.decisions===0&&!state.activeContract){
+      return goal("Kolaps i atlas","Zmień prawa świata albo zostań przy obecnym",
+        "W Kontraktach zobaczysz prawa kolapsu z prognozą: co zostaje, co znika i jaki wpis atlasu odkryjesz. Brak kolapsu jest strategią.",
+        0,1,"decyzja","contracts","Zobacz kolaps i atlas");
+    }
     const evolution=ensureLayers(state).evolution;
     if(evolutionUnlocked(state)&&evolution.enabled&&evolution.pendingChoice){
       const p=evolution.pendingChoice,def=EVOLUTION_TRAITS[p.trait];
@@ -6107,7 +6406,7 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
-    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, DECISION_DEFINITION, decisionRate,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, COLLAPSE_LAWS, COLLAPSE_LAW_IDS, ATLAS_ENTRIES, ATLAS_ENTRY_IDS, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -6139,6 +6438,8 @@
     policyCompilerUnlocked, policyCompilerConfig, previewPolicyRule, applyPolicyRule, advancePolicyCompiler, policyMaxRules,
     constitutionUnlocked, constitutionConfig, previewConstitutionRule, applyConstitutionRule,
     timeUnlocked, timeConfig, previewTimeChange, applyTimeChange, advanceConstitutionTime,
+    collapseUnlocked, collapseConfig, previewCollapse, applyCollapse,
+    atlasUnlocked, atlasConfig, previewAtlasEntry, applyAtlasEntry, advanceCollapseAtlas,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };

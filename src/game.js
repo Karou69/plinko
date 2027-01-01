@@ -16,6 +16,7 @@
     canvas.__cw = w; canvas.__ch = w * 640 / 420;
   }
   window.addEventListener("resize", fitBoard);
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitBoard).observe(boardWrap);
   window.addEventListener("orientationchange", () => setTimeout(fitBoard, 60));
   // Audyt layoutu do symulacji: wysokości chrome z CSS, reszta dla planszy.
   globalThis.__plinkoLayout = function (vw, vh, insetTop, insetBottom) {
@@ -146,7 +147,7 @@
 
   // ---------- Stopniowe odblokowywanie i potwierdzenia ----------
   const TAB_LAYERS = { contracts: "contracts", idle: "idle", table: "table", trees: "research", prestige: "prestige" };
-  const TAB_LABELS = { contracts: "Kontrakty", idle: "Idle", table: "Stół", trees: "Drzewa", prestige: "Prestiż" };
+  const TAB_LABELS = { contracts: "Kontrakty", idle: "Generatory", table: "Stół", trees: "Drzewa", prestige: "Prestiż" };
   function layer(id) { return C.layerUnlocks(state).find((l) => l.id === id); }
   function unlocked(id) { const l = layer(id); return !!(l && l.unlocked); }
   let _unlockTimer = 0;
@@ -881,7 +882,11 @@
       ["constitution", "Konstytucja", layers.constitution.enabled,
         "Wyłączenie: Legitymacja konwertuje się 5:1 na części, reszta i artykuły trafiają do archiwum; świat bez konstytucji."],
       ["time", "Czas lite", layers.time.enabled,
-        "Wyłączenie: tryb czasu i pozostałe kulki trafiają do archiwum bez konwersji walut; seria zwykła."]
+        "Wyłączenie: tryb czasu i pozostałe kulki trafiają do archiwum bez konwersji walut; seria zwykła."],
+      ["collapse", "Kolaps", layers.collapse.enabled,
+        "Wyłączenie: aktywne prawo kolapsu trafia do archiwum bez konwersji walut; atlas i build zostają."],
+      ["atlas", "Atlas", layers.atlas.enabled,
+        "Wyłączenie: wpisy i aktywny wpis atlasu trafiają do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
@@ -893,7 +898,9 @@
       (id !== "dreams" || unlocked("dreams") || layers.dreams.archived) &&
       (id !== "policyCompiler" || unlocked("policyCompiler") || layers.policyCompiler.archived) &&
       (id !== "constitution" || unlocked("constitution") || layers.constitution.archived) &&
-      (id !== "time" || unlocked("time") || layers.time.archived));
+      (id !== "time" || unlocked("time") || layers.time.archived) &&
+      (id !== "collapse" || unlocked("collapse") || layers.collapse.archived) &&
+      (id !== "atlas" || unlocked("atlas") || layers.atlas.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1301,6 +1308,28 @@
       <details class="layer-details"><summary>Tryby czasu: efekt i koszt</summary>${timeRows}</details>
     </div>`;
   }
+
+  function collapseHtml() {
+    const cfg=C.collapseConfig(state),acfg=C.atlasConfig(state);
+    if(!cfg.unlocked)return `<h3>Kolaps i atlas</h3>${lockedCard("collapse","Najpierw artykuł albo Legitymacja: kolaps zmienia prawa świata, atlas zachowuje odkrycia jako wybory.")}`;
+    if(!cfg.enabled&&!acfg.enabled)return `<h3>Kolaps i atlas</h3><div class="card"><p>Warstwy są wyłączone. Prawo i wpisy czekają w archiwum.</p></div>${layerToggleHtml()}`;
+    const layers=C.ensureLayers(state);
+    const active=cfg.active?`<p><strong>${cfg.active.def.glyph} ${esc(cfg.active.def.name)}</strong> · ${cfg.active.progress}/35 ręcznych kulek · trafienia ${cfg.active.hits}/${cfg.active.def.target} · prognoza ${Math.round(cfg.active.forecast)}%<br>Warunek: ${esc(cfg.active.def.condition)}.</p>`
+      :`<button type="button" class="ghost-btn" data-action="collapse-apply" data-id="refuse">Brak kolapsu: obecny świat zostaje</button>`;
+    const rows=cfg.catalog.map(d=>{const pv=C.previewCollapse(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · trwa":""}</strong> · prognoza ${d.forecast}%<br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="collapse-apply" data-id="${d.id}" ${cfg.active||!(pv.ok&&pv.canAfford)?"disabled":""}>Kolaps: ${esc(d.name)}…</button></p>`;}).join("");
+    const atlasActive=acfg.active?`<p><strong>${acfg.active.def.glyph} ${esc(acfg.active.def.name)}</strong> · ${acfg.active.progress}/35 ręcznych kulek · trafienia ${acfg.active.hits}<br>Efekt: ${esc(acfg.active.def.effect)}.</p>`
+      :`<button type="button" class="ghost-btn" data-action="atlas-apply" data-id="refuse">Brak wpisu atlasu: seria bez odkrycia</button>`;
+    const atlasRows=acfg.catalog.map(d=>{const pv=C.previewAtlasEntry(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.discovered?" · odkryty":" · nieodkryty"}${d.active?" · aktywny":""}</strong><br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="atlas-apply" data-id="${d.id}" ${acfg.active||!(pv.ok&&pv.canAfford)?"disabled":""}>Wpis atlasu: ${esc(d.name)}</button></p>`;}).join("");
+    return `<h3>Kolaps i atlas</h3><div class="card">
+      <p><strong>Kolapsy ${cfg.collapses} · wpisy atlasu ${acfg.entries.length}/4</strong> · części ${state.parts} · Precedensy ${layers.contractClauses.precedent} · Legitymacja ${layers.constitution.legitimacy} · porażki ${cfg.failures} · powroty ${cfg.recoveries}</p>
+      <p>${esc(cfg.lastOutcome)}</p>${active}
+      <p>${esc(acfg.lastOutcome)}</p>${atlasActive}
+      <details class="layer-details"><summary>Prawa kolapsu: co zostaje, co znika, koszt, prognoza</summary>${rows}</details>
+      <details class="layer-details"><summary>Wpisy atlasu: odkrycia jako wybory</summary>${atlasRows}</details>
+    </div>`;
+  }
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -1309,7 +1338,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
+        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -1319,7 +1348,7 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
-      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${fieldsHtml()}${mutationsHtml()}
+      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${fieldsHtml()}${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
@@ -1357,14 +1386,14 @@
 
   function panelIdle() {
     if (!unlocked("idle")) {
-      return `<h2>Idle / generatory</h2><p class="sub">Ta warstwa nie jest jeszcze aktywna, więc nie musisz o niej myśleć.</p>${lockedCard("idle")}${lockedCard("duty")}`;
+      return `<h2>Generatory</h2><p class="sub">Ta warstwa nie jest jeszcze aktywna, więc nie musisz o niej myśleć.</p>${lockedCard("idle")}${lockedCard("duty")}`;
     }
     const rates = C.idleRates(state);
     const highest = Math.max(state.stage, state.highestStage);
     const gens = Object.values(C.GENERATORS);
     const visibleGens = gens.filter((g) => highest >= g.unlockStage);
     const nextGen = gens.find((g) => highest < g.unlockStage);
-    return `<h2>Idle / generatory</h2>
+    return `<h2>Generatory</h2>
       <p class="sub">Generatory zarabiają w tle i offline, ale słabo i nie robią kontraktów ani sygnałów. Aktywne serie, ciepło i bossowie dają główną przewagę.</p>
       <div class="rate-line"><span>Produkcja teraz</span><strong>${rates.coinsPerSec.toFixed(2)} monet/s · ${rates.partsPerMin.toFixed(2)} części/min</strong></div>
       <p class="sub" style="margin-top:8px">Offline: bazowo ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h na nieobecność. Spadek wydajności zależy od łącznego czasu offline od ostatniej aktywnej serii; samo odebranie raportu go nie resetuje. Ręczne zrzuty i ukończone kontrakty odbudowują wydajność. Histogram slotów to estymacja z symulacji stołu wokół twojego ostatniego emitera, nie gwarancja rozkładu aktywnej gry.</p>
@@ -1679,7 +1708,7 @@
       if (state.coins < cost) toast("Brakuje monet.");
       else { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); toast("Nowe kontrakty wylosowane za " + cost + " monet."); }
     }
-    else if (action === "buy-generator") handleResult(C.buyGenerator(state, id), "Generator kupiony. Idle pracuje w tle.");
+    else if (action === "buy-generator") handleResult(C.buyGenerator(state, id), "Generator kupiony. Pracuje w tle.");
     else if (action === "toggle-auto") { state.automation.on = !state.automation.on; save(true); refreshUI(); }
     else if (action === "auto-heat") {
       const caps = [30, 45, 60, 75];
@@ -1777,7 +1806,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite", collapse: "Kolaps", atlas: "Atlas" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1811,7 +1840,9 @@
         policyCompiler: "<p>Reguły z ładunkami trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji. Ręczna gra działa od razu.</p>",
         constitution: "<p>Legitymacja: <strong>" + layers.constitution.legitimacy + "</strong> → <strong>" +
           Math.floor(layers.constitution.legitimacy / 5) + " części</strong> (5:1), reszta i artykuły trafią do archiwum.</p>",
-        time: "<p>Tryb czasu i pozostałe kulki trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>"
+        time: "<p>Tryb czasu i pozostałe kulki trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>",
+        collapse: "<p>Aktywne prawo kolapsu trafi do archiwum bez konwersji walut. Atlas, build i konto zostają.</p>",
+        atlas: "<p>Wpisy i aktywny wpis atlasu trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1926,6 +1957,16 @@
     }
     else if (action === "time-apply") {
       const r=C.applyTimeChange(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "collapse-apply") {
+      if (id === "refuse") { const r=C.applyCollapse(state,id); handleResult(r,r.ok?r.detail:null); }
+      else { const pv=C.previewCollapse(state,id);
+        if (!pv.ok) toast(pv.reason);
+        else askConfirm("Kolaps: " + pv.def.name + "?", "<p>" + esc(pv.detail) + "</p><p>To nieodwracalna część: koszt znika, tryb czasu wraca do zwykłego, ciepło startuje z 35%.</p>",
+          "Wykonaj kolaps", () => { const r=C.applyCollapse(state,id); handleResult(r,r.ok?r.detail:null); }); }
+    }
+    else if (action === "atlas-apply") {
+      const r=C.applyAtlasEntry(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
@@ -2166,6 +2207,8 @@
     policyCompiler: () => C.policyCompilerConfig(state),
     constitution: () => C.constitutionConfig(state),
     time: () => C.timeConfig(state),
+    collapse: () => C.collapseConfig(state),
+    atlas: () => C.atlasConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

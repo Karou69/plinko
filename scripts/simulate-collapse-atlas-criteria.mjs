@@ -1,48 +1,20 @@
-// Kryteria P12 kolaps i atlas (baza 4fb9a72, przed API P12).
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const C = require("../src/core.js");
-
-const REQUIRED_API = [
-  "collapseUnlocked", "collapseConfig", "previewCollapse", "applyCollapse",
-  "atlasUnlocked", "atlasConfig", "previewAtlasEntry", "applyAtlasEntry"
-];
-const REQUIRED_LAYERS = {
-  collapse: ["enabled", "unlockedEver", "collapses", "decisions",
-    "interventions", "failures", "recoveries", "lastOutcome", "archived"],
-  atlas: ["enabled", "unlockedEver", "entries", "decisions",
-    "interventions", "failures", "recoveries", "lastOutcome", "archived"]
-};
-
-const missingApi = REQUIRED_API.filter((name) => typeof C[name] !== "function");
-const state = C.defaultState(0);
-const missingFields = [];
-for (const [layerName, fields] of Object.entries(REQUIRED_LAYERS)) {
-  const layer = state.layers && state.layers[layerName];
-  for (const field of fields) {
-    if (!layer || !(field in layer)) missingFields.push(`${layerName}.${field}`);
-  }
-}
-
-console.log("Kryteria P12 kolaps i atlas:");
-console.log("- kolaps jawny: co zostaje, co znika, prawa i koszt");
-console.log("- odmowa i brak kolapsu wygrywaja czesc seedow");
-console.log("- atlas zachowuje odkrycia i roznorodnosc jako wybory");
-console.log("- powrot po porazce bez kasowania konta i atlasu");
-console.log("- automatyka i offline nie farmia");
-console.log("- ablacja zmienia decyzje albo wynik, ale nie kaleczy gry");
-console.log("- strategie w 130% optimum, alarm dominacji ponad 60%");
-console.log("- aktywna droga ponad 4,19 h, bramki epizodow nie ponad 260");
-
-if (missingApi.length || missingFields.length) {
-  console.log("\nAPI P12 jeszcze niekompletne, persony czekaja na:");
-  if (missingApi.length) console.log(`- funkcje: ${missingApi.join(", ")}`);
-  if (missingFields.length) console.log(`- pola: ${missingFields.join(", ")}`);
-} else {
-  console.log("\nAPI P12 obecne.");
-  console.log(JSON.stringify({
-    collapseUnlocked: C.collapseUnlocked(state),
-    atlasUnlocked: C.atlasUnlocked(state)
-  }, null, 2));
-}
+// Kryteria P12 przeciw prawdziwemu API, exit 1 przy FAIL.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+const s=C.defaultState(0);s.prestiges=10;s.parts=80;s.layers.contractClauses.precedent=30;
+s.layers.constitution.fulfilled=1;
+assert.equal(C.collapseUnlocked(s),true);
+assert.equal(C.atlasUnlocked(s),true);
+const pv=C.previewCollapse(s,"cool_collapse");
+assert.ok(pv.ok&&/ZOSTAJE/.test(pv.detail)&&/ZNIKA/.test(pv.detail)&&/PRAWO/.test(pv.detail)&&pv.forecast>0);
+assert.equal(C.applyAtlasEntry(s,"atlas_cool").ok,false,"wpis bez odkrycia");
+assert.equal(C.applyCollapse(s,"cool_collapse").ok,true);
+for(let i=0;i<35;i++){s.heat=30;C.settleBall(s,{coins:5,slotIndex:2+(i%3),events:[],material:"standard",heatAtSettle:30,automated:false,countsForContract:true,topologyEdges:[]});}
+assert.equal(s.layers.collapse.collapses,1,"kolaps spełniony aktywną serią");
+assert.deepEqual(s.layers.atlas.entries,["atlas_cool"]);
+assert.equal(C.applyAtlasEntry(s,"atlas_cool").ok,true);
+const r=C.defaultState(0);r.prestiges=10;r.parts=80;r.layers.contractClauses.precedent=30;
+assert.equal(C.applyCollapse(r,"refuse").ok,true);
+assert.equal(C.applyCollapse(r,"refuse").ok,false,"spam odmów blokowany");
+console.log("KRYTERIA P12 OK (prawdziwe API): kolaps jawny, atlas jako wybór, odmowa, spam");
