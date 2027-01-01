@@ -1,5 +1,6 @@
 // UI finalne Plinko: banner, scroll, podzakladki, cooldown, AMOLED,
-// hamulec wydatkow, kolejka toastow, sheet/back. Baza 4fb9a72.
+// hamulec wydatkow, kolejka toastow, sheet/back. Baza 4fb9a72,
+// wpiecie w prawdziwe UI game.js przy P10 (audyt Puszka: iterate).
 export const UI_FINAL = {
   amoledDefault: true,
   bannerCollapsed: true,
@@ -8,9 +9,9 @@ export const UI_FINAL = {
 };
 
 export function collapseBanner(el) {
-  if (!el) return;
+  if (!el || !el.classList) return;
   el.classList.add("ui-banner-collapsed");
-  el.setAttribute("aria-expanded", "false");
+  if (el.setAttribute) el.setAttribute("aria-expanded", "false");
 }
 
 export function preserveScroll(panel, render) {
@@ -21,16 +22,27 @@ export function preserveScroll(panel, render) {
 
 export function showCooldown(button, seconds) {
   if (!button) return;
-  button.disabled = true;
+  // Tylko wskaznik wizualny: cooldown 1,15 s pilnuje game.js, a
+  // przytrzymanie przycisku laduje moc, wiec nie blokujemy przycisku.
   button.dataset.cooldown = String(seconds);
-  setTimeout(() => { button.disabled = false; delete button.dataset.cooldown; }, seconds * 1000);
+  setTimeout(() => { delete button.dataset.cooldown; }, seconds * 1000);
 }
 
 const toastQueue = [];
+let toastShowing = false;
 export function queueToast(message, show) {
+  if (!message) return;
   if (toastQueue.length >= UI_FINAL.toastQueueMax) toastQueue.shift();
   toastQueue.push(message);
-  show(toastQueue[toastQueue.length - 1]);
+  if (toastShowing) return;
+  toastShowing = true;
+  const next = () => {
+    const msg = toastQueue.shift();
+    if (!msg) { toastShowing = false; return; }
+    show(msg);
+    setTimeout(next, 2600);
+  };
+  next();
 }
 
 export function spendNeedsConfirm(cost, balance) {
@@ -38,45 +50,83 @@ export function spendNeedsConfirm(cost, balance) {
 }
 
 export function initUiFinal(doc = document) {
-  doc.documentElement.dataset.theme = "amoled";
-  doc.body.classList.add("ui-amoled");
-  collapseBanner(doc.getElementById("contractBanner"));
+  if (!doc || !doc.getElementById || !doc.querySelector || !doc.addEventListener) return;
+  if (doc.documentElement && doc.documentElement.dataset && !doc.documentElement.dataset.theme) doc.documentElement.dataset.theme = "amoled";
+  if (doc.body) doc.body.classList.add("ui-amoled");
+  const banner = doc.getElementById("contractBanner");
+  collapseBanner(banner);
+  if (banner && banner.addEventListener) banner.addEventListener("click", () => {
+    const collapsed = banner.classList.toggle("ui-banner-collapsed");
+    if (banner.setAttribute) banner.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  });
 
-  const panel = doc.querySelector(".panel, #panel, main");
+  const panel = doc.getElementById("panel");
   if (panel) {
-    let saved = 0;
-    panel.addEventListener("scroll", () => { saved = panel.scrollTop; }, { passive: true });
-    new MutationObserver(() => { panel.scrollTop = saved; }).observe(panel, { childList: true });
+    let saved = 0, restoring = false;
+    panel.addEventListener("scroll", () => { if (!restoring) saved = panel.scrollTop; }, { passive: true });
+    if (typeof MutationObserver !== "undefined") new MutationObserver(() => {
+      if (!panel.classList.contains("open") || saved <= 0) return;
+      restoring = true;
+      requestAnimationFrame(() => { panel.scrollTop = saved; restoring = false; });
+    }).observe(panel, { childList: true });
   }
 
-  const tabs = doc.querySelector(".tabs, #tabs, nav");
-  if (tabs && !doc.querySelector(".ui-subtabs")) {
+  const tabs = doc.querySelector(".tabs");
+  if (tabs && tabs.appendChild && !doc.querySelector(".ui-subtabs")) {
     const sub = doc.createElement("div");
     sub.className = "ui-subtabs";
-    sub.innerHTML = '<button type="button">Kontrakty</button><button type="button">Stół</button>';
+    sub.innerHTML = '<button type="button" data-ui-tab="contracts">Kontrakty</button><button type="button" data-ui-tab="table">Stół</button>';
+    sub.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-ui-tab]");
+      if (!btn) return;
+      const real = tabs.querySelector(`[data-tab="${btn.dataset.uiTab}"]`);
+      if (real) real.click();
+    });
     tabs.appendChild(sub);
   }
 
   const toast = doc.getElementById("toast");
   if (toast) {
-    new MutationObserver(() => {
-      if (toast.textContent) queueToast(toast.textContent, () => {});
+    let ownWrite = false, last = "";
+    if (typeof MutationObserver !== "undefined") new MutationObserver(() => {
+      const text = toast.textContent;
+      if (ownWrite || !text || text === last) return;
+      last = text;
+      queueToast(text, (msg) => {
+        if (msg === toast.textContent) return;
+        ownWrite = true;
+        toast.textContent = msg;
+        toast.classList.add("show");
+        setTimeout(() => { ownWrite = false; }, 50);
+      });
     }).observe(toast, { childList: true, characterData: true, subtree: true });
   }
 
+  const spendLog = [];
   doc.addEventListener("click", (event) => {
-    const btn = event.target.closest("button");
+    const btn = event.target.closest && event.target.closest("button");
     if (!btn) return;
-    if (btn.id === "dropBtn") showCooldown(btn, 1);
-    const cost = Number(btn.dataset.cost || 0);
-    const balance = Number((doc.getElementById("coinsLabel") || {}).textContent || 0);
-    if (cost && spendNeedsConfirm(cost, balance) && !confirm("Duży wydatek. Kontynuować?")) {
-      event.preventDefault(); event.stopImmediatePropagation();
+    if (btn.id === "dropBtn") showCooldown(btn, 1.15);
+    if (btn.dataset.uiConfirmed) { delete btn.dataset.uiConfirmed; return; }
+    const label = btn.textContent || "";
+    const match = label.match(/(?:stawka|-\s?)(\d+)\s*monet/);
+    const cost = Number(btn.dataset.cost || (match ? match[1] : 0));
+    const balance = Number(String((doc.getElementById("coinsLabel") || {}).textContent || "0").replace(/[^\d]/g, ""));
+    if (cost) {
+      const now = Date.now();
+      while (spendLog.length && now - spendLog[0].at > 10000) spendLog.shift();
+      const rapid = spendLog.filter((x) => x.action === (btn.dataset.action || "")).length >= 4;
+      if ((spendNeedsConfirm(cost, balance) || rapid) &&
+          !confirm(rapid ? `Seria wydatków: kolejny wydatek ${cost} monet w 10 s. Kontynuować?`
+            : `Duży wydatek: ${cost} monet z ${balance}. Kontynuować?`)) {
+        event.preventDefault(); event.stopImmediatePropagation(); return;
+      }
+      spendLog.push({ at: now, action: btn.dataset.action || "" });
     }
   }, true);
 
   window.addEventListener("popstate", () => {
-    doc.querySelectorAll(".ui-sheet.open, .sheet.open").forEach((s) => s.classList.remove("open"));
+    doc.querySelectorAll(".ui-sheet.open, .sheet.open, .panel.open").forEach((s) => s.classList.remove("open"));
   });
 }
 

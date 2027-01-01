@@ -125,7 +125,7 @@ function spend() {
         s.layers.contractClauses.precedent >= 8 && s.layers.evolution.biomass >= 5) {
       if (C.applyFaction(s, "archivists").ok) { decisions++; mark("zmiana zobowiązania: Archiwiści Cykli"); }
     }
-    if (!fa.reactor && fa.packsDone < 2 && !(s.activeContract && s.activeContract.boss) &&
+    if (!fa.reactor && fa.cyclesDone < 320 && !(s.activeContract && s.activeContract.boss) &&
         !(s.mutationOffers || []).length &&
         s.layers.contractClauses.precedent >= 10 && s.layers.evolution.biomass >= 6) {
       const size = fa.packsDone === 0 && s.layers.contractClauses.precedent >= 25 && s.layers.evolution.biomass >= 12 ? 1000 : 100;
@@ -158,6 +158,38 @@ function spend() {
         if (C.applyFactoryChoice(s, "batch:50:" + profile).ok) { decisions++; mark("fabryka: partia 50 " + profile); }
       } else if (fc.decisions === 0 && C.applyFactoryChoice(s, "refuse").ok) {
         decisions++; mark("fabryka: odmowa jako strategia");
+      }
+    }
+  }
+  // P10: sny + Kompilator — hipotezy tylko z prawdziwego offline bota,
+  // test aktywną serią, reguły z dodatnią prognozą, złe usuwane od ręki.
+  if (C.dreamsUnlocked(s)) {
+    mark("sny odblokowane");
+    const d = s.layers.dreams;
+    if (d.test && d.test.phase === "decision") {
+      const action = d.test.hits >= d.test.target ? "confirm"
+        : d.test.reinterpreted ? "abandon" : "reinterpret";
+      if (C.applyDreamChoice(s, action).ok) { decisions++; if (action !== "confirm") interventions++; mark("sen: decyzja " + action); }
+    } else if (!d.test && d.proposals.length && d.confirmed < 4) {
+      const best = d.proposals.slice().sort((a, b) => b.forecast - a.forecast)[0];
+      if (C.applyDreamChoice(s, "test:" + best.kind).ok) { decisions++; mark("sen: test " + best.kind); }
+    } else if (!d.test && !d.proposals.length && d.decisions === 0 && C.applyDreamChoice(s, "refuse").ok) {
+      decisions++; mark("sen: odmowa jako strategia");
+    }
+  }
+  if (C.policyCompilerUnlocked(s)) {
+    mark("Kompilator polityk odblokowany");
+    const pc = s.layers.policyCompiler;
+    if (pc.rules.length < 2 && pc.activated < 4 && s.parts >= 10 &&
+        s.layers.contractClauses.precedent >= 4 && s.layers.evolution.biomass >= 2) {
+      let best = null;
+      for (const id of C.POLICY_RULE_IDS) {
+        if (pc.rules.some((r) => r.id === id)) continue;
+        const pv = C.previewPolicyRule(s, { id, charges: 2 });
+        if (pv.ok && pv.canAfford && (!best || pv.forecast.chance > best.chance)) best = { id, chance: pv.forecast.chance };
+      }
+      if (best && best.chance >= 5 && C.applyPolicyRule(s, "add:" + best.id + ":2").ok) {
+        decisions++; mark("Kompilator: reguła " + best.id);
       }
     }
   }
@@ -255,6 +287,15 @@ function dropOne(automated) {
     aimX = 150 + rng() * 120;
   if (!automated && s.layers.factions.faction === "weavers" && !s.layers.topology.route)
     aimX = drops % 2 ? 310 + rng() * 50 : 55 + rng() * 50;
+  const dreamTest = !automated ? s.layers.dreams.test : null;
+  if (dreamTest && dreamTest.phase === "testing") {
+    if (dreamTest.kind === "edge") aimX = drops % 2 ? 350 + rng() * 40 : 30 + rng() * 40;
+    else if (dreamTest.kind === "center") aimX = 185 + rng() * 50;
+    else if (dreamTest.kind === "cool") aimX = 150 + rng() * 120;
+    else if (dreamTest.kind === "route") aimX = drops % 2 ? 310 + rng() * 50 : 55 + rng() * 50;
+    else if (dreamTest.kind === "diversity") aimX = [50, 110, 170, 230, 290, 350, 210][drops % 7] + rng() * 20;
+    else if (dreamTest.kind === "field") aimX = 160 + rng() * 100;
+  }
   const clauseIds = !automated ? s.layers.contractClauses.active.map((e) => e.id) : [];
   if (clauseIds.includes("edge_duty")) aimX = drops % 2 ? 320 + rng() * 45 : 55 + rng() * 45;
   else if (clauseIds.includes("center_rival")) aimX = drops % 2 ? 290 + rng() * 65 : 65 + rng() * 65;
@@ -345,6 +386,9 @@ while (activeSec < maxActive) {
       s.layers.factions.packsDone >= 2) mark("checklista frakcji/reaktorów P8 ukończona");
   if (s.layers.factory.batchesDone >= 3 && s.layers.factory.shipped >= 1 &&
       s.layers.factory.decisions >= 6) mark("checklista fabryki P9 ukończona");
+  if (s.layers.dreams.confirmed >= 2 && s.layers.dreams.decisions >= 4 &&
+      s.layers.policyCompiler.activated >= 2 && s.layers.policyCompiler.triggers >= 1)
+    mark("checklista snów/Kompilatora P10 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -367,6 +411,8 @@ while (activeSec < maxActive) {
     s.layers.factions.packsDone >= 2 &&
     s.layers.factory.batchesDone >= 3 && s.layers.factory.shipped >= 1 &&
     s.layers.factory.decisions >= 6 &&
+    s.layers.dreams.confirmed >= 2 && s.layers.dreams.decisions >= 4 &&
+    s.layers.policyCompiler.activated >= 2 && s.layers.policyCompiler.triggers >= 1 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -472,6 +518,28 @@ console.log(JSON.stringify({
     coinsFromFactory: s.layers.factory.coinsFromFactory, decisions: s.layers.factory.decisions,
     interventions: s.layers.factory.interventions, failures: s.layers.factory.failures,
     recoveries: s.layers.factory.recoveries, offlineReports: s.layers.factory.offlineReports },
+  sny: { lucidity: s.layers.dreams.lucidity, insights: s.layers.dreams.insights,
+    reports: s.layers.dreams.reports, confirmed: s.layers.dreams.confirmed,
+    refused: s.layers.dreams.refused, decisions: s.layers.dreams.decisions,
+    interventions: s.layers.dreams.interventions, failures: s.layers.dreams.failures,
+    recoveries: s.layers.dreams.recoveries },
+  kompilator: { rules: s.layers.policyCompiler.rules.map((r) => r.id),
+    activated: s.layers.policyCompiler.activated, triggers: s.layers.policyCompiler.triggers,
+    refused: s.layers.policyCompiler.refused, decisions: s.layers.policyCompiler.decisions,
+    interventions: s.layers.policyCompiler.interventions, failures: s.layers.policyCompiler.failures,
+    recoveries: s.layers.policyCompiler.recoveries },
+  audytP10: (() => { const chk = milestonesRaw["checklista snów/Kompilatora P10 ukończona"];
+    const prevActive = 6.46 * 3600;
+    const ext = Math.max(1, activeSec - prevActive);
+    return { aktywneDecyzje: decisions, interwencje: interventions,
+      negocjacjeKlauzulOsobno: negotiatedContracts.size,
+      aktywneKulki: drops - autoDrops, bramkiEpizodow: s.layers.scale.gateStops,
+      checklistaP10AktywnyCzas: chk ? fmtT(chk.activeSec) : null,
+      aktywnyCzasH: Math.round(activeSec / 360) / 10,
+      decyzjeNaGodzineAktywna: Math.round(decisions / Math.max(0.01, activeSec / 3600)),
+      udzialChecklistyWWydluzeniuVsP9: chk ? Math.round(Math.max(0, chk.activeSec - prevActive) / ext * 1000) / 10 + "%" : null,
+      wyjasnienieWzrostuP9: "checklista fabryki kończy się wcześnie; aktywny wzrost 4,04->6,46 h to dalsze kontrakty, paczki, reaktory i partie po checkliście, nie sama checklista" };
+  })(),
   audytP9: (() => { const chk = milestonesRaw["checklista fabryki P9 ukończona"];
     const prevActive = 4.04 * 3600;
     const ext = Math.max(1, activeSec - prevActive);

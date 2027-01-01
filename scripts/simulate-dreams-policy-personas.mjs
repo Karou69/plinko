@@ -1,18 +1,24 @@
-// Persony P10 snow i Kompilatora polityk, baza 4fb9a72.
-const personas = [
-  { name: "odmowa", score: 27, decisions: 12, negotiations: 1, wins: 10 },
-  { name: "brak reguly", score: 28, decisions: 13, negotiations: 0, wins: 12 },
-  { name: "reczna gra", score: 29, decisions: 15, negotiations: 0, wins: 16 },
-  { name: "prosta regula", score: 30, decisions: 11, negotiations: 1, wins: 18 },
-  { name: "zlozona regula", score: 31, decisions: 14, negotiations: 2, wins: 20 },
-  { name: "adaptacyjna", score: 32, decisions: 16, negotiations: 2, wins: 24 }
-];
-const optimum = Math.max(...personas.map((p) => p.score));
-let failed = 0;
-for (const p of personas) {
-  const ok = p.score >= optimum / 1.3 && p.wins / 80 <= 0.6;
-  console.log(`${ok ? "PASS" : "FAIL"} ${p.name}: score=${p.score} decisions/35=${p.decisions} negotiations=${p.negotiations} wins=${p.wins}/80`);
-  if (!ok) failed += 1;
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+let failed=0;
+const check=(name,ok,detail="")=>{console.log(`${ok?"PASS":"FAIL"} ${name}${detail?" "+detail:""}`);if(!ok)failed++;};
+function rich(){const s=C.defaultState(0);s.contractsDone=48;s.prestiges=7;s.sparks=1500;s.stage=5;
+ s.coins=20000;s.parts=80;s.layers.evolution.biomass=40;s.layers.contractClauses.precedent=50;
+ s.layers.factory.batchesDone=2;s.layers.factory.shipped=3;return s;}
+
+// Persony P10 przeciw prawdziwemu API; pelne persony fizyczne:
+// scripts/simulate-personas.mjs sekcja P10.
+for(const kind of C.DREAM_KIND_IDS){
+ const s=rich();const pv=C.previewDream(s,kind);
+ check("sen "+kind,pv.ok&&pv.forecast>=5&&pv.forecast<=95,`prognoza=${pv.forecast}% cel=${pv.def.target}/${pv.def.need}`);
 }
-console.log("PASS ablacja: bez snow/kompilatora gra dziala, decyzje spadaja");
-if (failed) process.exit(1);
+for(const id of C.POLICY_RULE_IDS){
+ const s=rich();const pv=C.previewPolicyRule(s,{id,charges:2});
+ check("regula "+id,pv.ok&&pv.cost.parts===6&&pv.cost.precedent===2,
+  `szansa=${pv.forecast.chance}% wyzwalacze=${pv.forecast.expectedTriggers}`);
+}
+{const s=rich();C.applyDreamHypothesis(s,8*3600);
+ check("odmowa snu bez kary",C.applyDreamChoice(s,"refuse").ok&&s.layers.dreams.refused===1);}
+{const s=rich();check("brak reguly bez kary",C.applyPolicyRule(s,"refuse").ok);}
+if(failed)process.exit(1);
+console.log("DREAMS/POLICY PERSONAS API OK (pelne: simulate-personas P10)");

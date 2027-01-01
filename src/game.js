@@ -48,7 +48,17 @@
     }
     let raw = null;
     try { raw = localStorage.getItem(C.SAVE_KEY); } catch (_) {}
-    const state = C.parseSave(raw, legacyText, Date.now());
+    let state;
+    try { state = C.parseSave(raw, legacyText, Date.now()); }
+    catch (_) {
+      // Uszkodzony zapis: zachowaj kopię do odzyskania, nie kasuj po cichu.
+      if (raw) { try { localStorage.setItem(C.SAVE_KEY + "_corrupt_backup", raw); } catch (_) {} }
+      state = C.parseSave(null, legacyText, Date.now());
+      state.saveRecoveredFromCorrupt = true;
+    }
+    if (raw && raw.length > 2000000) {
+      try { localStorage.setItem(C.SAVE_KEY + "_oversize_backup", raw.slice(0, 2000000)); } catch (_) {}
+    }
     if (!raw && legacyText && state.migratedFrom) {
       try { localStorage.setItem(C.LEGACY_KEYS[0] + "_backup", legacyText); } catch (_) {}
     }
@@ -89,7 +99,8 @@
     if (!force && now - saveTimer < 1500) return;
     saveTimer = now;
     state.lastSavedAt = now;
-    try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch (_) {}
+    try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); }
+    catch (_) { if (typeof toast === "function") toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w ustawieniach.", 6000); }
   }
 
   // ---------- Motyw: minimalistyczny Dark / prawdziwy AMOLED (#000) ----------
@@ -721,12 +732,14 @@
 
   // ---------- UI ----------
   function fmt(n) {
-    n = Math.floor(n);
-    if (n < 10000) return String(n);
-    const units = ["", "K", "M", "B", "T", "Qa", "Qi"];
+    if (!Number.isFinite(n)) return "∞";
+    const sign = n < 0 ? "-" : "";
+    n = Math.abs(Math.floor(n));
+    if (n < 10000) return sign + String(n);
+    const units = ["", "tys.", "mln", "mld", "bln", "bld", "trl"];
     let i = 0;
-    while (n >= 10000 && i < units.length - 1) { n /= 1000; i++; }
-    return n.toFixed(n >= 100 ? 0 : 1) + units[i];
+    while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+    return sign + n.toFixed(n >= 100 ? 0 : 1).replace(".", ",") + " " + units[i];
   }
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -805,9 +818,9 @@
 
   function contractProgressText(c) {
     if (!c) return "";
-    if (c.type === "sequence") return `Sekwencja ${c.progress}/${c.target} · kulki ${c.ballsLeft}/${c.totalBalls}`;
+    if (c.type === "sequence") return `Sekwencja ${c.progress}/${c.target} · kulki ${c.ballsLeft}/${c.totalBalls || c.ballsLeft}`;
     if (c.type === "precision") return `Środek ${c.progress}/${c.target} · krawędzie ${c.edges}/${c.edgeLimit} · kulki ${c.ballsLeft}`;
-    return `Postęp ${Math.floor(c.progress)}/${c.target} monet · kulki ${c.ballsLeft}/${c.totalBalls}`;
+    return `Postęp ${Math.floor(c.progress)}/${c.target} monet · kulki ${c.ballsLeft}/${c.totalBalls || c.ballsLeft}`;
   }
 
   function chainHtml() {
@@ -860,7 +873,11 @@
       ["factions", "Frakcje i reaktory", layers.factions.enabled,
         "Wyłączenie: Wpływ konwertuje się 5:1 na części, reszta oraz frakcja, zobowiązanie i reaktor trafiają do archiwum; terytorium wraca do neutralnego."],
       ["factory", "Fabryka stołów lite", layers.factory.enabled,
-        "Wyłączenie: Marka konwertuje się 5:1 na części, reszta oraz linia, blueprint i partia trafiają do archiwum; taśma stoi."]
+        "Wyłączenie: Marka konwertuje się 5:1 na części, reszta oraz linia, blueprint i partia trafiają do archiwum; taśma stoi."],
+      ["dreams", "Sny i hipotezy", layers.dreams.enabled,
+        "Wyłączenie: Świadomość snu konwertuje się 5:1 na części, reszta oraz raport, propozycje i test trafiają do archiwum; wglądy zostają trwałe."],
+      ["policyCompiler", "Kompilator polityk", layers.policyCompiler.enabled,
+        "Wyłączenie: reguły z ładunkami trafiają do archiwum bez konwersji walut; ręczna gra działa od razu."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
@@ -868,7 +885,9 @@
       (id !== "evolution" || unlocked("evolution") || layers.evolution.biomass > 0 || layers.evolution.archived) &&
       (id !== "contractClauses" || unlocked("contractClauses") || layers.contractClauses.precedent > 0 || layers.contractClauses.archived) &&
       (id !== "factions" || unlocked("factions") || layers.factions.archived) &&
-      (id !== "factory" || unlocked("factory") || layers.factory.archived));
+      (id !== "factory" || unlocked("factory") || layers.factory.archived) &&
+      (id !== "dreams" || unlocked("dreams") || layers.dreams.archived) &&
+      (id !== "policyCompiler" || unlocked("policyCompiler") || layers.policyCompiler.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1136,7 +1155,7 @@
       :"<p>Brak aktywnych klauzul. Bazowy kontrakt też jest strategią.</p>";
     const offerRows=cfg.offered.map(o=>`<p><strong>${o.def.glyph} ${esc(o.def.name)}</strong> · prognoza ${o.forecast}% · wartość oczekiwana ${o.expectedPct>0?"+":""}${o.expectedPct}% nagrody<br>
       Warunek: ${esc(o.condition)}<br>Nagroda: ${esc(o.reward)}<br>Kara: ${esc(o.penalty)}<br>Czas: ${esc(o.duration)} Zmienia decyzję: ${esc(o.decision)}.${o.riskyCombo?" <strong>Kombinacja ryzykowna z aktywną klauzulą.</strong>":""}
-      <span class="policy-grid"><button type="button" class="policy-btn" data-action="clause-apply" data-id="${o.id}">Przyjmij: ${esc(o.def.name)}</button>
+      <span class="policy-grid"><button type="button" class="policy-btn" data-action="clause-apply" data-id="${esc(o.id)}">Przyjmij: ${esc(o.def.name)}</button>
       <button type="button" class="policy-btn" data-action="clause-apply" data-id="refuse:${o.id}">Odrzuć bez kary</button></span></p>`).join("");
     return `<h3>Klauzule kontraktów</h3><div class="card">
       <p><strong>Aktywne ${cfg.active.length}/3</strong> · Precedens ${cfg.precedent} · spełnione ${cfg.fulfilled} · złamane ${cfg.brokenTotal} · odmowy ${cfg.refused} · powroty ${cfg.recoveries}</p>
@@ -1155,7 +1174,7 @@
       const preview=f.active?null:C.previewFaction(state,f.id);
       return `<p><strong>${f.glyph} ${esc(f.name)}${f.active?" · twoja frakcja":""}</strong>${f.id!=="neutral"?` · Wpływ ${f.standing}`:""}<br>
       ${esc(f.desc)}<br>Popyt: ${esc(f.demand)}<br>Tabu: ${esc(f.taboo)}<br>Akcja: ${esc(f.action)}
-      ${preview&&preview.ok?`<br>Koszt zmiany: ${preview.cost.precedent} Precedensów i ${preview.cost.biomasy} biomasy${cfg.commitmentBalls>0&&cfg.faction!=="neutral"?" (zobowiązanie trwa: Precedensy podwójnie)":""}.
+      ${preview&&preview.ok?`<br>Koszt zmiany: ${preview.cost.precedent} Precedensów i ${preview.cost.biomass} biomasy${cfg.commitmentBalls>0&&cfg.faction!=="neutral"?" (zobowiązanie trwa: Precedensy podwójnie)":""}.
       <span class="policy-grid"><button type="button" class="policy-btn" data-action="faction-apply" data-id="${f.id}" ${preview.canAfford?"":"disabled"}>${f.id==="neutral"?"Wróć do Wolnego Stołu":"Zobowiąż się: "+esc(f.name)}</button></span>`:""}</p>`;
     }).join("");
     const actionPreview=cfg.faction!=="neutral"?C.previewFaction(state,"action"):null;
@@ -1163,7 +1182,7 @@
       const pv=C.previewStatisticalReactor(state,{size,risk:"balanced"});
       if(!pv.ok)return "";
       return `<p><strong>Reaktor ${size} cykli</strong> · średnia ${pv.forecast.mean} Iskier, mediana ${pv.forecast.median}, rozrzut p10 ${pv.forecast.p10} – p90 ${pv.forecast.p90}<br>
-      Rozwiązuje ${pv.forecast.manualBalls} ręcznych kulek aktywnej serii; automatyka i offline nie farmią. Koszt ujścia: ${pv.cost.precedent} Precedensów i ${pv.cost.biomasy} biomasy. Szansa słabego fragmentu ok. ${pv.forecast.failureChance}%.
+      Rozwiązuje ${pv.forecast.manualBalls} ręcznych kulek aktywnej serii; automatyka i offline nie farmią. Koszt ujścia: ${pv.cost.precedent} Precedensów i ${pv.cost.biomass} biomasy. Szansa słabego fragmentu ok. ${pv.forecast.failureChance}%.
       <span class="policy-grid"><button type="button" class="policy-btn" data-action="reactor-apply" data-id="${size}:balanced" ${pv.canAfford&&!cfg.reactor?"":"disabled"}>Uruchom reaktor ${size} (zrównoważony)</button>
       <button type="button" class="policy-btn" data-action="reactor-apply" data-id="${size}:wild" ${pv.canAfford&&!cfg.reactor?"":"disabled"}>Uruchom reaktor ${size} (dziki)</button></span></p>`;
     }).join("");
@@ -1210,6 +1229,50 @@
       <details class="layer-details"><summary>Profile linii i prognozy partii</summary>${profileRows}</details>
     </div>`;
   }
+
+  function dreamsHtml() {
+    const cfg=C.dreamsConfig(state);
+    if(!cfg.unlocked)return `<h3>Sny i hipotezy</h3>${lockedCard("dreams","Najpierw fabryka: offline przyniesie hipotezy o blueprintcie, aktywna seria je potwierdzi.")}`;
+    if(!cfg.enabled)return `<h3>Sny i hipotezy</h3><div class="card"><p>Warstwa jest wyłączona. Raport, propozycje i test czekają w archiwum, wglądy zostają trwałe.</p></div>${layerToggleHtml()}`;
+    const test=cfg.test;
+    const testHtml=test?`<p><strong>Test: ${test.def.glyph} ${esc(test.def.name)}</strong> · ${test.phase==="testing"?`${test.progress}/${test.need} ręcznych kulek`:"decyzja po teście"} · trafienia ${test.hits}/${test.target} · prognoza ${test.forecast}%</p>
+      <p>${esc(test.def.desc)} Warunek: ${esc(test.def.condition)}.</p>
+      ${test.phase==="decision"?`<span class="policy-grid">
+      <button type="button" class="policy-btn" data-action="dream-apply" data-id="confirm" ${test.hits<test.target?"disabled":""}>Potwierdź wgląd</button>
+      <button type="button" class="policy-btn" data-action="dream-apply" data-id="reinterpret" ${test.reinterpreted?"disabled":""}>Reinterpretuj: cel -1, +3 kulki</button>
+      <button type="button" class="policy-btn" data-action="dream-apply" data-id="abandon">Porzuć hipotezę</button></span>`
+      :`<p>Automatyczny zrzut i offline nie testują snu: graj ręczną serią pod warunek hipotezy.</p>
+      <button type="button" class="ghost-btn" data-action="dream-apply" data-id="abandon">Porzuć test bez kary</button>`}`
+      :cfg.proposals.length?cfg.proposals.map(pr=>{const pv=C.previewDream(state,pr.kind);return `<p><strong>${pr.def.glyph} ${esc(pr.def.name)}${cfg.insights[pr.kind]?" · wgląd znany":""}</strong> · prognoza ${pr.forecast}%<br>${esc(pv.detail)}
+        <button type="button" class="policy-btn" data-action="dream-apply" data-id="test:${pr.kind}">Testuj aktywną serią: ${esc(pr.def.name)}</button></p>`;}).join("")+
+        `<button type="button" class="ghost-btn" data-action="dream-apply" data-id="refuse">Odmów snu: ręczna gra bez kary</button>`
+      :`<p>Brak raportu snu. Wróć po co najmniej 30 minutach offline; sen da hipotezy, nie nagrody.</p>`;
+    return `<h3>Sny i hipotezy</h3><div class="card">
+      <p><strong>Świadomość snu ${cfg.lucidity}/12</strong> · wglądy ${cfg.insightCount}/6 · raporty ${cfg.reports} · potwierdzone ${cfg.confirmed} · odmowy ${cfg.refused} · porażki ${cfg.failures} · powroty ${cfg.recoveries}</p>
+      <p>${esc(cfg.lastOutcome)}</p>${testHtml}
+      <details class="layer-details"><summary>Katalog snów i prognozy</summary>${cfg.catalog.map(d=>`<p><strong>${d.glyph} ${esc(d.name)}${d.confirmed?" · wgląd trwały":""}</strong> · prognoza ${d.forecast}% · cel ${d.target}/${d.need}<br>${esc(d.desc)} Warunek: ${esc(d.condition)}.</p>`).join("")}</details>
+    </div>`;
+  }
+  function compilerHtml() {
+    const cfg=C.policyCompilerConfig(state);
+    if(!cfg.unlocked)return `<h3>Kompilator polityk</h3>${lockedCard("policyCompiler","Najpierw potwierdzony sen albo wysyłki fabryki: reguły piszesz ty, z warunkiem, akcją, kosztem i prognozą.")}`;
+    if(!cfg.enabled)return `<h3>Kompilator polityk</h3><div class="card"><p>Warstwa jest wyłączona. Reguły i ładunki czekają w archiwum, ręczna gra działa od razu.</p></div>${layerToggleHtml()}`;
+    const layers=C.ensureLayers(state);
+    const active=cfg.rules.length?cfg.rules.map(r=>`<p><strong>${r.def.glyph} ${esc(r.def.name)}</strong> · ładunki ${r.charges}/${r.chargesTotal} · zostało ${r.ballsLeft} ręcznych kulek · wyzwalacze ${r.triggers}<br>Warunek: ${esc(r.def.condition)}. Akcja: ${esc(r.def.action)}.
+      <button type="button" class="policy-btn" data-action="policy-apply" data-id="remove:${r.id}">Usuń regułę od ręki</button></p>`).join("")
+      :`<button type="button" class="ghost-btn" data-action="policy-apply" data-id="refuse">Brak reguły: ręczna gra bez kary</button>`;
+    const rows=cfg.catalog.map(d=>{const pv=C.previewPolicyRule(state,{id:d.id,charges:2});return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · aktywna":""}</strong><br>${esc(pv.detail)}
+      <span class="policy-grid">
+      <button type="button" class="policy-btn" data-action="policy-apply" data-id="add:${d.id}:1" ${d.active?"disabled":""}>Reguła 1 ładunek</button>
+      <button type="button" class="policy-btn" data-action="policy-apply" data-id="add:${d.id}:2" ${d.active||!(pv.ok&&pv.canAfford)?"disabled":""}>Reguła 2 ładunki</button>
+      <button type="button" class="policy-btn" data-action="policy-apply" data-id="add:${d.id}:3" ${d.active?"disabled":""}>Reguła 3 ładunki</button>
+      </span></p>`;}).join("");
+    return `<h3>Kompilator polityk</h3><div class="card">
+      <p><strong>Reguły ${cfg.rules.length}/${cfg.maxRules}</strong> · części ${state.parts} · Precedensy ${layers.contractClauses.precedent} · biomasa ${layers.evolution.biomass} · wyzwalacze ${cfg.triggers} · porażki ${cfg.failures} · powroty ${cfg.recoveries}</p>
+      <p>${esc(cfg.lastOutcome)}</p>${active}
+      <details class="layer-details"><summary>Katalog reguł: warunek, akcja, koszt, prognoza</summary>${rows}</details>
+    </div>`;
+  }
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -1218,17 +1281,17 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
+        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
         <h4>${c.boss ? "👑 " : ""}${esc(c.title)}${c.anomaly ? " · anomalia" : ""}</h4><p>${esc(c.desc)}</p>
-        <div class="meta"><span class="pill">Koszt teraz: stawka ${c.stake} monet</span><span class="pill">${c.totalBalls} kulek</span>
+        <div class="meta"><span class="pill">Koszt teraz: stawka ${c.stake} monet</span><span class="pill">${c.totalBalls || c.ballsLeft} kulek</span>
         <span class="pill">Wygrana: ${c.rewardCoins} monet + ${c.rewardParts} części</span>
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
-        <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
-          ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
-      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${fieldsHtml()}${mutationsHtml()}
+        <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
+          ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
+      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${fieldsHtml()}${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
@@ -1512,13 +1575,19 @@
 
   let panelOpen = false;
   function setPanel(open) {
+    if (open && !panelOpen && typeof history !== "undefined" && history.pushState) {
+      try { history.pushState({ plinkoPanel: true }, ""); } catch (e) {}
+    }
     panelOpen = open;
     $("panel").classList.toggle("open", open);
+    const backdrop = $("panelBackdrop");
+    if (backdrop) backdrop.hidden = !open;
     document.querySelectorAll(".tabs button").forEach((b) =>
       b.classList.toggle("active", open && b.dataset.tab === activeTab));
   }
   function renderPanel() {
     const panel = $("panel");
+    const scrollTop = panel.scrollTop || 0;
     if (activeTab === "contracts") panel.innerHTML = panelContracts();
     else if (activeTab === "idle") panel.innerHTML = panelIdle();
     else if (activeTab === "table") panel.innerHTML = panelTable();
@@ -1527,12 +1596,13 @@
     panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
     document.querySelectorAll(".tabs button").forEach((b) =>
       b.classList.toggle("active", panelOpen && b.dataset.tab === activeTab));
+    if (panelOpen && scrollTop > 0) panel.scrollTop = scrollTop;
   }
 
   function refreshUI() {
     checkUnlocks();
     refreshHUD();
-    renderPanel();
+    if (panelOpen) renderPanel();
   }
 
   function handleResult(result, successText) {
@@ -1566,7 +1636,7 @@
       else askConfirm("Przyjąć boss-kontrakt?",
         `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.desc)}</p><ul>
         <li>Zapłacisz teraz <strong>${c.stake} monet</strong> stawki.</li>
-        <li>Masz <strong>${c.totalBalls} kulek</strong> kontraktu.</li>
+        <li>Masz <strong>${c.totalBalls || c.ballsLeft} kulek</strong> kontraktu.</li>
         <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong> i następny etap.</li>
         <li>Porażka: <strong>tracisz stawkę</strong>, a stół i build są zablokowane do końca bossa.</li></ul>`,
         `Zapłać ${c.stake} i graj z bossem`, accept);
@@ -1679,7 +1749,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1706,7 +1776,11 @@
         factions: "<p>Wpływ frakcji trafi do archiwum po konwersji 5:1 na części. Zobowiązanie i aktywny reaktor wrócą po włączeniu bez duplikacji, a terytorium będzie neutralne.</p>",
         factory: "<p>Marka: <strong>" + layers.factory.brand + "</strong> → <strong>" +
           Math.floor(layers.factory.brand / 5) + " części</strong> (5:1), reszta " + (layers.factory.brand % 5) +
-          " oraz linia, blueprint i partia trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+          " oraz linia, blueprint i partia trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
+        dreams: "<p>Świadomość snu: <strong>" + layers.dreams.lucidity + "</strong> → <strong>" +
+          Math.floor(layers.dreams.lucidity / 5) + " części</strong> (5:1), reszta " + (layers.dreams.lucidity % 5) +
+          " oraz raport, propozycje i test trafią do archiwum. Wglądy zostają trwałe.</p>",
+        policyCompiler: "<p>Reguły z ładunkami trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji. Ręczna gra działa od razu.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1810,6 +1884,12 @@
     else if (action === "factory-apply") {
       const r=C.applyFactoryChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
+    else if (action === "dream-apply") {
+      const r=C.applyDreamChoice(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "policy-apply") {
+      const r=C.applyPolicyRule(state,id); handleResult(r,r.ok?r.detail:null);
+    }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
@@ -1837,6 +1917,13 @@
       renderPanel(); setPanel(true);
     });
   });
+  $("panelBackdrop").addEventListener("click", () => setPanel(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && panelOpen) setPanel(false);
+  });
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("popstate", () => { if (panelOpen) setPanel(false); });
+  }
   $("contractBanner").addEventListener("click", (event) => {
     if (event.target && event.target.closest && event.target.closest("[data-action]")) return;
     const goal = C.currentGoal(state);
@@ -2004,7 +2091,7 @@
         id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
         title: "Seria kalibracyjna", desc: `Zarób ${offlineReport.calibrationTarget} monet w 5 kulkach. Cel liczony z symulacji twojego stołu i mediany wypłat, nie z dochodu dyżuru.`,
         stake: 0, rewardCoins: offlineReport.calibrationReward || Math.round(offlineReport.calibrationTarget * 0.55), rewardParts: 2,
-        ballsLeft: 5, ballsTotal: 5, progress: 0, target: offlineReport.calibrationTarget,
+        ballsLeft: 5, totalBalls: 5, progress: 0, target: offlineReport.calibrationTarget,
         material: null, sequence: null, zone: null, edges: 0, edgeLimit: 99, stage: state.stage
       });
       refreshUI();
@@ -2041,6 +2128,8 @@
     contractClauses: () => C.contractClausesConfig(state),
     factions: () => C.factionsConfig(state),
     factory: () => C.factoryConfig(state),
+    dreams: () => C.dreamsConfig(state),
+    policyCompiler: () => C.policyCompilerConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

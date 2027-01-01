@@ -33,14 +33,14 @@ public class MainActivity extends Activity {
       TextView tv = new TextView(this);
       tv.setText("Plinko Imperium: WebView niedostępne na tym urządzeniu.\n" + t);
       tv.setTextColor(Color.WHITE);
-      tv.setBackgroundColor(Color.parseColor("#070b14"));
+      tv.setBackgroundColor(Color.BLACK);
       tv.setPadding(48, 48, 48, 48);
       setContentView(tv);
       return;
     }
     webView.setLayoutParams(new ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    webView.setBackgroundColor(Color.parseColor("#070b14"));
+    webView.setBackgroundColor(Color.BLACK);
     webView.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
     webView.setVerticalScrollBarEnabled(false);
     webView.setHorizontalScrollBarEnabled(false);
@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
     settings.setJavaScriptEnabled(true);
     settings.setDomStorageEnabled(true);
     settings.setAllowFileAccess(true);
+    settings.setAllowFileAccessFromFileURLs(false);
+    settings.setAllowUniversalAccessFromFileURLs(false);
     settings.setMediaPlaybackRequiresUserGesture(false);
     settings.setCacheMode(WebSettings.LOAD_DEFAULT);
     settings.setUseWideViewPort(true);
@@ -90,6 +92,14 @@ public class MainActivity extends Activity {
     setContentView(webView);
     webView.requestApplyInsets();
     webView.loadUrl("file:///android_asset/index.html");
+  }
+
+  @Override
+  public void onBackPressed() {
+    // Panel gry robi pushState: back najpierw zamyka panel przez popstate,
+    // dopiero bez historii wychodzi z gry.
+    if (webView != null && webView.canGoBack()) { webView.goBack(); return; }
+    super.onBackPressed();
   }
 
   @Override

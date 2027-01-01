@@ -16,13 +16,15 @@ function escapeScript(js) {
 }
 
 const template = readSource("src/index.html");
-const css = readSource("src/game.css");
+const css = readSource("src/game.css") + "\n" + readSource("src/ui-final.css");
 const core = escapeScript(readSource("src/core.js"));
-const game = escapeScript(readSource("src/game.js"));
+const game = escapeScript(readSource("src/game.js") + "\n" + readSource("src/ui-final.js").replace(/^export /gm, ""));
 const nativePath = path.join(rootDir, "src", "native-wasm.js");
 const native = fs.existsSync(nativePath) ? escapeScript(readSource("src/native-wasm.js")) : "";
 
 let html = template
+  .replace(/<link rel="stylesheet" href="\.\/ui-final\.css">\n?/, "")
+  .replace(/<script type="module" src="\.\/ui-final\.js"><\/script>\n?/, "")
   .replace("/*__CSS__*/", () => css)
   .replace("/*__CORE__*/", () => core + "\n" + native)
   .replace("/*__GAME__*/", () => game);

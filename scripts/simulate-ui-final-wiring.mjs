@@ -1,15 +1,19 @@
-// Symulacja wpiecia UI finalnego, baza 4fb9a72.
-import { UI_FINAL, spendNeedsConfirm } from "../src/ui-final.js";
-
-const checks = [
-  ["AMOLED domyslnie", UI_FINAL.amoledDefault === true],
-  ["banner zwiniety", UI_FINAL.bannerCollapsed === true],
-  ["hamulec wydatkow", spendNeedsConfirm(60, 100) === true && spendNeedsConfirm(10, 100) === false],
-  ["kolejka toastow max", UI_FINAL.toastQueueMax === 3]
-];
-let failed = 0;
-for (const [name, ok] of checks) {
-  console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
-  if (!ok) failed += 1;
-}
-if (failed) process.exit(1);
+import fs from "node:fs";
+import {UI_FINAL,spendNeedsConfirm,queueToast} from "../src/ui-final.js";
+let failed=0;
+const check=(name,ok)=>{console.log(`${ok?"PASS":"FAIL"} ${name}`);if(!ok)failed++;};
+check("AMOLED domyslnie",UI_FINAL.amoledDefault===true);
+check("banner zwiniety",UI_FINAL.bannerCollapsed===true);
+check("hamulec wydatkow",spendNeedsConfirm(60,100)===true&&spendNeedsConfirm(10,100)===false);
+check("kolejka toastow max",UI_FINAL.toastQueueMax===3);
+const shown=[];queueToast("a",m=>shown.push(m));
+check("toast kolejka pokazuje pierwszy",shown[0]==="a");
+const build=fs.readFileSync(new URL("./build-web.mjs",import.meta.url),"utf8");
+check("build inline ui-final css/js",build.includes("ui-final.css")&&build.includes("ui-final.js"));
+const game=fs.readFileSync(new URL("../src/game.js",import.meta.url),"utf8");
+check("back/Escape/backdrop w game.js",game.includes("popstate")&&game.includes("Escape")&&game.includes("panelBackdrop"));
+check("sny/Kompilator w panelu Kontraktow",game.includes("dreamsHtml")&&game.includes("compilerHtml"));
+const index=fs.readFileSync(new URL("../src/index.html",import.meta.url),"utf8");
+check("data-theme amoled w HTML",index.includes('data-theme="amoled"'));
+if(failed)process.exit(1);
+console.log("UI FINAL WIRING OK");

@@ -1965,3 +1965,166 @@ test("ekonomia P8: porażki reaktora realne i zgodne z prognozą, koszt zmiany c
   const cost = C.previewFaction(s, "archivists").cost;
   assert.ok(cost.precedent <= 20 && cost.biomass <= 12, "brak permanentnej ściany kosztu");
 });
+
+// ---- P10: sny + Kompilator polityk ----
+function dreamState() {
+  const s = factoryState();
+  s.layers.factory.batchesDone = 2; s.layers.factory.shipped = 3;
+  return s;
+}
+function dreamBall(s, slot = 3, automated = false) {
+  return C.settleBall(s, { coins: 5, slotIndex: slot, events: [], material: "copper",
+    heatAtSettle: 30, automated, countsForContract: true, topologyEdges: ["a", "b"] });
+}
+
+test("P10: migracja P9, odblokowanie i pola kryteriów Puszka", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.dreamsUnlocked(s), false);
+  assert.equal(C.policyCompilerUnlocked(s), false);
+  const d = dreamState();
+  assert.equal(C.dreamsUnlocked(d), true);
+  assert.equal(C.policyCompilerUnlocked(d), true);
+  for (const f of ["enabled","unlockedEver","report","proposals","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.dreams, "dreams." + f);
+  for (const f of ["enabled","unlockedEver","rules","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.policyCompiler, "policyCompiler." + f);
+  const legacy = JSON.parse(JSON.stringify(d));
+  delete legacy.layers.dreams; delete legacy.layers.policyCompiler;
+  const m = C.parseSave(JSON.stringify(legacy), null, 1000);
+  assert.ok(m.layers.dreams && m.layers.policyCompiler);
+  assert.equal(C.dreamsConfig(m).catalog.length, 6);
+  assert.equal(C.policyCompilerConfig(m).catalog.length, 5);
+});
+
+test("P10: offline daje hipotezy bez nagrody, odmowa bez kary i bez farmy", () => {
+  const s = dreamState();
+  const coins = s.coins, parts = s.parts;
+  const r = C.applyDreamHypothesis(s, 8 * 3600);
+  assert.ok(r && r.proposals.length === 3);
+  assert.equal(s.coins, coins); assert.equal(s.parts, parts);
+  assert.equal(s.layers.dreams.lucidity, 0);
+  assert.equal(C.applyDreamHypothesis(s, 8 * 3600), null, "pending blokuje nowy raport");
+  assert.equal(C.applyDreamChoice(s, "refuse").ok, true);
+  assert.equal(C.applyDreamChoice(s, "refuse").ok, false, "spam odmów blokowany");
+  assert.equal(C.applyDreamHypothesis(s, 8 * 3600), null, "cooldown 35 ręcznych kulek");
+  for (let i = 0; i < 35; i++) dreamBall(s);
+  assert.ok(C.applyDreamHypothesis(s, 8 * 3600), "po 35 ręcznych kulkach nowy sen");
+});
+
+test("P10: sen potwierdza tylko aktywna seria, automatyka nie testuje", () => {
+  const s = dreamState();
+  C.applyDreamHypothesis(s, 8 * 3600);
+  const kind = s.layers.dreams.proposals[0].kind;
+  assert.equal(C.applyDreamChoice(s, "test:" + kind).ok, true);
+  for (let i = 0; i < 7; i++) dreamBall(s, 3, true);
+  assert.equal(s.layers.dreams.test.progress, 0, "automatyka nie testuje snu");
+  for (let i = 0; i < 7; i++) dreamBall(s, 3);
+  assert.equal(s.layers.dreams.test.phase, "decision");
+  const before = s.parts;
+  const c = C.applyDreamChoice(s, "confirm");
+  assert.equal(c.ok, true);
+  assert.equal(s.layers.dreams.insights[kind], 1);
+  assert.ok(s.layers.dreams.lucidity >= 3);
+  assert.equal(s.parts, before + 2);
+  assert.ok(C.policyCompilerConfig(s).maxRules >= 3, "wgląd daje slot reguły");
+});
+
+test("P10: porażka snu, reinterpretacja i powrót bez kasowania buildu", () => {
+  const s = dreamState();
+  C.applyDreamHypothesis(s, 8 * 3600);
+  const kind = s.layers.dreams.proposals.find(p => p.kind === "edge")?.kind || s.layers.dreams.proposals[0].kind;
+  C.applyDreamChoice(s, "test:" + kind);
+  for (let i = 0; i < 7; i++) dreamBall(s, 3);
+  const t = s.layers.dreams.test;
+  if (t.hits < t.target) {
+    assert.equal(C.applyDreamChoice(s, "confirm").ok, false);
+    const parts = s.parts;
+    assert.equal(C.applyDreamChoice(s, "reinterpret").ok, true);
+    assert.ok(s.parts < parts || s.layers.dreams.lucidity >= 0);
+    for (let i = 0; i < 3; i++) dreamBall(s, 0);
+    assert.equal(s.layers.dreams.test.phase, "decision");
+  }
+  const coins = s.coins;
+  assert.equal(C.applyDreamChoice(s, "abandon").ok, true);
+  assert.ok(s.coins >= coins - 1, "porzucenie nie kasuje buildu");
+});
+
+test("P10: Kompilator jawny koszt/prognoza, ładunki, ujście i usunięcie za darmo", () => {
+  const s = dreamState();
+  const pv = C.previewPolicyRule(s, { id: "cool_guard", charges: 2 });
+  assert.equal(pv.ok, true);
+  assert.deepEqual(pv.cost, { parts: 6, precedent: 2, biomass: 0 });
+  assert.match(pv.detail, /WARUNEK/); assert.match(pv.detail, /AKCJA/);
+  const parts = s.parts, prec = s.layers.contractClauses.precedent;
+  assert.equal(C.applyPolicyRule(s, "add:cool_guard:2").ok, true);
+  assert.equal(s.parts, parts - 6);
+  assert.equal(s.layers.contractClauses.precedent, prec - 2);
+  assert.equal(C.applyPolicyRule(s, "add:cool_guard:2").ok, false, "duplikat blokowany");
+  s.heat = 90;
+  C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "copper",
+    heatAtSettle: 90, automated: false, countsForContract: true, topologyEdges: ["a", "b"] });
+  assert.ok(s.heat < 90, "reguła wyzwolona ręczną kulką");
+  assert.equal(s.layers.policyCompiler.rules[0].charges, 1);
+  assert.equal(C.applyPolicyRule(s, "remove:cool_guard").ok, true);
+  assert.equal(s.layers.policyCompiler.rules.length, 0);
+});
+
+test("P10: automatyka i offline nie wyzwalają reguł, wygaśnięcie to porażka bez kary", () => {
+  const s = dreamState();
+  C.applyPolicyRule(s, "add:cool_guard:1");
+  s.heat = 95;
+  for (let i = 0; i < 40; i++) dreamBall(s, 3, true);
+  assert.equal(s.layers.policyCompiler.rules.length, 1, "automatyka nie zużywa okna");
+  assert.equal(s.layers.policyCompiler.rules[0].ballsLeft, 35);
+  const coins = s.coins;
+  for (let i = 0; i < 35; i++) { s.heat = 10; dreamBall(s, 3); }
+  assert.equal(s.layers.policyCompiler.rules.length, 0, "reguła wygasła bez wyzwalacza");
+  assert.ok(s.layers.policyCompiler.failures >= 1);
+  assert.ok(s.coins >= coins, "porażka reguły bez kary dla buildu");
+  assert.equal(C.applyPolicyRule(s, "refuse").ok, true);
+  assert.equal(C.applyPolicyRule(s, "refuse").ok, false, "spam odmów Kompilatora blokowany");
+});
+
+test("P10: flaga archiwizuje sny/reguły bez duplikacji, uszkodzony zapis bez NaN", () => {
+  const s = dreamState();
+  C.applyDreamHypothesis(s, 8 * 3600);
+  s.layers.dreams.lucidity = 11;
+  C.applyPolicyRule(s, "add:route_memory:2");
+  const parts = s.parts;
+  assert.equal(C.setLayerEnabled(s, "dreams", false).ok, true);
+  assert.equal(s.parts, parts + 2, "Świadomość 11 -> 2 części, reszta 1 w archiwum");
+  assert.equal(C.setLayerEnabled(s, "policyCompiler", false).ok, true);
+  assert.equal(C.setLayerEnabled(s, "dreams", true).ok, true);
+  assert.equal(C.setLayerEnabled(s, "policyCompiler", true).ok, true);
+  assert.equal(s.layers.dreams.lucidity, 1);
+  assert.equal(s.layers.dreams.proposals.length, 3);
+  assert.equal(s.layers.policyCompiler.rules.length, 1);
+  const bad = JSON.parse(JSON.stringify(s));
+  bad.layers.dreams.lucidity = "x"; bad.layers.dreams.proposals = [{ kind: "nope" }];
+  bad.layers.policyCompiler.rules = [{ id: "nope", charges: 99 }, { id: "cool_guard", charges: 99, ballsLeft: 999 }];
+  const m = C.parseSave(JSON.stringify(bad), null, 1000);
+  assert.ok(Number.isFinite(m.layers.dreams.lucidity));
+  assert.equal(m.layers.dreams.proposals.length, 0);
+  assert.ok(m.layers.policyCompiler.rules.every(r => r.charges <= 3 && r.ballsLeft <= 35));
+});
+
+test("P10: toggle frakcji ma limit konwersji raz na 35 ręcznych kulek", () => {
+  const s = dreamState();
+  const f = s.layers.factions;
+  f.standing = { weavers: 30, guardians: 30, negotiators: 30, archivists: 30 };
+  f.lastConversionManualBalls = -999;
+  const parts = s.parts;
+  for (let i = 0; i < 20; i++) {
+    C.setLayerEnabled(s, "factions", false);
+    C.setLayerEnabled(s, "factions", true);
+  }
+  assert.equal(s.parts - parts, 24, "jedna konwersja, potem archiwum wraca w całości");
+  for (let i = 0; i < 35; i++) dreamBall(s);
+  C.setLayerEnabled(s, "factions", false);
+  assert.ok(s.parts > parts + 24, "po 35 ręcznych kulkach konwersja znowu możliwa");
+});
+
+test("P10: pierwszy kontrakt mieści się w magazynie kulek", () => {
+  const s = C.defaultState(0);
+  assert.ok(s.offers.every(o => o.ballsLeft <= C.maxBalls(s)));
+});

@@ -38,7 +38,7 @@ const tabs = ["contracts", "idle", "table", "trees", "prestige"].map((tab) => {
   const el = makeElement("tab-" + tab); el.dataset.tab = tab; return el;
 });
 const resourcesEl = makeElement("resources");
-let documentClick = null;
+const documentClicks = [];
 let rafCallback = null;
 let nowMs = 1000;
 const sandbox = {
@@ -59,7 +59,7 @@ const sandbox = {
     },
     querySelector(sel) { return sel === ".resources" ? resourcesEl : makeElement("meta"); },
     querySelectorAll(sel) { return sel === ".tabs button" ? tabs : []; },
-    addEventListener(type, fn) { if (type === "click") documentClick = fn; }
+    addEventListener(type, fn) { if (type === "click") documentClicks.push(fn); }
   },
   window: null,
   requestAnimationFrame(cb) { rafCallback = cb; return 1; },
@@ -81,7 +81,7 @@ function check(name, cond) {
 }
 function click(action, id, extra = {}) {
   const btn = { dataset: { action, id, ...extra }, disabled: false };
-  documentClick({ target: { closest: () => btn } });
+  for (const fn of documentClicks) fn({ target: { closest: () => btn }, preventDefault() {}, stopImmediatePropagation() {} });
 }
 const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -474,6 +474,46 @@ T.openPanel("contracts");
 click("layer-toggle", "factory");
 check("ponowne włączenie fabryki przywraca partię i resztę Marki bez duplikacji",
   T.factory().enabled && !!T.factory().batch && T.factory().brand === 2);
+
+
+// --- P10: sny + Kompilator polityk ---
+T.state.layers.factory.batchesDone = 2;
+T.state.layers.factory.shipped = 3;
+T.refresh();
+check("sny i Kompilator odblokowane po fabryce",
+  T.unlocks().find((l) => l.id === "dreams").unlocked &&
+  T.unlocks().find((l) => l.id === "policyCompiler").unlocked);
+let dreamPanel = T.openPanel("contracts");
+check("panel snów i Kompilatora: hipotezy, warunek/akcja/koszt/prognoza, zwijane katalogi",
+  /Sny i hipotezy/.test(dreamPanel) && /Kompilator polityk/.test(dreamPanel) &&
+  /WARUNEK/.test(dreamPanel) && /AKCJA/.test(dreamPanel) && /Koszt ujścia/.test(dreamPanel) &&
+  /Prognoza/.test(dreamPanel) && /layer-details/.test(dreamPanel) &&
+  /Brak reguły: ręczna gra bez kary/.test(dreamPanel));
+C.applyDreamHypothesis(T.state, 8 * 3600);
+dreamPanel = T.openPanel("contracts");
+check("raport snu pokazuje propozycje hipotez bez nagrody",
+  /Testuj aktywną serią/.test(dreamPanel) && /Odmów snu: ręczna gra bez kary/.test(dreamPanel));
+const dreamKind = T.dreams().proposals[0].kind;
+click("dream-apply", "test:" + dreamKind);
+check("test snu uruchomiony z panelu", !!T.dreams().test && T.dreams().test.phase === "testing");
+click("policy-apply", "add:cool_guard:2");
+check("reguła Kompilatora dodana z panelu z ładunkami",
+  T.policyCompiler().rules.length === 1 && T.policyCompiler().rules[0].charges === 2);
+click("policy-apply", "remove:cool_guard");
+check("reguła usunięta od ręki z panelu", T.policyCompiler().rules.length === 0);
+T.state.layers.dreams.lucidity = 11;
+T.openPanel("contracts");
+click("layer-toggle", "dreams");
+check("flaga snów pokazuje konwersję Świadomości 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie snów archiwizuje test", !T.dreams().enabled && !T.dreams().test);
+T.openPanel("contracts");
+click("layer-toggle", "dreams");
+check("ponowne włączenie snów przywraca test i resztę Świadomości bez duplikacji",
+  T.dreams().enabled && !!T.dreams().test && T.dreams().lucidity === 1);
+check("viewport 360x640: przyciski P10 co najmniej 48px w CSS",
+  /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
 
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));

@@ -15,7 +15,7 @@ html,body{height:100%;overscroll-behavior:none}
 body{height:100dvh;overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:active{opacity:.75}
-#app{max-width:560px;height:100dvh;margin:0 auto;padding:max(6px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px}
+#app{max-width:560px;height:100dvh;margin:0 auto;padding:calc(10px + max(24px,env(safe-area-inset-top))) calc(10px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex:0 0 auto}
 .topbar h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.01em;line-height:1.1}
 .topbar p{margin:1px 0 0;color:var(--muted);font-size:12px}
@@ -72,6 +72,10 @@ html[data-theme="amoled"] .drop-btn{background:#000;color:var(--accent);border:1
 .panel{position:fixed;z-index:30;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:max(10dvh,env(safe-area-inset-top));bottom:max(8px,env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);display:none}
 html[data-theme="amoled"] .panel{box-shadow:none}
 .panel.open{display:block}
+.panel-backdrop{position:fixed;inset:0;z-index:29;background:rgba(0,0,0,.55)}
+.panel-backdrop[hidden]{display:none}
+.policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
+.policy-btn{min-height:52px}
 .panel-close{position:sticky;top:0;float:right;width:36px;height:36px;border-radius:999px;border:1px solid var(--line2);background:var(--btn);font-size:15px;color:var(--muted);z-index:2}
 .panel h2{margin:2px 0 4px;font-size:18px;font-weight:650}
 .panel h3{margin:18px 0 8px;font-size:13px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -125,7 +129,8 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
 
 .resources>div[hidden]{display:none}
 .contract-banner .next-unlock{color:var(--faint);font-size:11px;margin-top:3px}
-.tabs button.locked{opacity:.42}
+.tabs button.locked{background:#000;color:#3f4756;opacity:1;border:1px solid #141a24}
+.tabs button.locked .lock{font-size:13px;filter:grayscale(1)}
 .tabs button .lock{font-size:10px;margin-left:3px}
 .locked-card{border:1px dashed var(--line2);border-radius:14px;padding:14px;margin:12px 0}
 .locked-card h4{margin:0 0 5px;font-size:15px}
@@ -209,3 +214,6 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 
 .layer-details{margin:8px 0;border:1px solid var(--line2);border-radius:11px;padding:0 10px}
 .layer-details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:650}
+
+.contract-banner .goal-btn{min-height:40px;margin-top:4px}
+.topbar{padding-top:2px}

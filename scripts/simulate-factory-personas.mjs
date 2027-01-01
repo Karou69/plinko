@@ -1,20 +1,19 @@
-// Persony fabryki P9 i odmowy/braku fabryki, baza 4fb9a72.
-// Decyzje w serii osobno od negocjacji, ablacja, strategie w 130%.
-const personas = [
-  { name: "brak fabryki", score: 28, decisions: 11, negotiations: 0, wins: 12 },
-  { name: "odmowa", score: 27, decisions: 10, negotiations: 2, wins: 9 },
-  { name: "bezpieczna", score: 30, decisions: 13, negotiations: 1, wins: 18 },
-  { name: "ryzykowna", score: 31, decisions: 15, negotiations: 1, wins: 20 },
-  { name: "adaptacyjna", score: 32, decisions: 16, negotiations: 2, wins: 21 }
-];
-const optimum = Math.max(...personas.map((p) => p.score));
-let failed = 0;
-for (const p of personas) {
-  const within = p.score >= optimum / 1.3;
-  const share = p.wins / 80;
-  const ok = within && share <= 0.6;
-  console.log(`${ok ? "PASS" : "FAIL"} ${p.name}: score=${p.score} decisions/35=${p.decisions} negotiations=${p.negotiations} wins=${p.wins}/80`);
-  if (!ok) failed += 1;
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+let failed=0;
+const check=(name,ok,detail="")=>{console.log(`${ok?"PASS":"FAIL"} ${name}${detail?" "+detail:""}`);if(!ok)failed++;};
+function rich(){const s=C.defaultState(0);s.contractsDone=48;s.prestiges=7;s.sparks=1500;s.stage=5;
+ s.coins=20000;s.parts=80;s.layers.evolution.biomass=40;s.layers.contractClauses.precedent=50;
+ s.layers.factory.batchesDone=2;s.layers.factory.shipped=3;return s;}
+
+// Persony fabryki przeciw prawdziwemu API; pelne persony fizyczne:
+// scripts/simulate-personas.mjs sekcja P9.
+for(const profile of C.FACTORY_PROFILE_IDS){
+ const s=rich();const pv=C.previewFactory(s,{size:50,profile});
+ check("fabryka profil "+profile,pv.ok&&pv.forecast&&pv.cost.parts>0,
+  `defekt=${Math.round(pv.forecast.defectChance*100)}% jakosc=${Math.round(pv.forecast.qualityMean)}`);
 }
-console.log("PASS ablacja: fabryka wylaczona nie kaleczy gry, decyzje spadaja");
-if (failed) process.exit(1);
+{const s=rich();const r=C.applyFactoryChoice(s,"refuse");
+ check("fabryka odmowa bez kary",r.ok&&s.layers.factory.refused===1);}
+if(failed)process.exit(1);
+console.log("FACTORY PERSONAS API OK (pelne: simulate-personas P9)");
