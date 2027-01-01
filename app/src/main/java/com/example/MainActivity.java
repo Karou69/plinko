@@ -8,7 +8,10 @@ import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebViewClient;
+import android.widget.TextView;
 
 /**
  * Cienki shell WebView dla gry Plinko Imperium: Reaktor.
@@ -22,7 +25,17 @@ public class MainActivity extends Activity {
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
-    webView = new WebView(this);
+    try {
+      webView = new WebView(this);
+    } catch (Throwable t) {
+      TextView tv = new TextView(this);
+      tv.setText("Plinko Imperium: WebView niedostępne na tym urządzeniu.\n" + t);
+      tv.setTextColor(Color.WHITE);
+      tv.setBackgroundColor(Color.parseColor("#070b14"));
+      tv.setPadding(48, 48, 48, 48);
+      setContentView(tv);
+      return;
+    }
     webView.setLayoutParams(new ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     webView.setBackgroundColor(Color.parseColor("#070b14"));
@@ -38,7 +51,21 @@ public class MainActivity extends Activity {
     settings.setUseWideViewPort(true);
     settings.setLoadWithOverviewMode(true);
     webView.setWebChromeClient(new WebChromeClient());
-    webView.setWebViewClient(new WebViewClient());
+    webView.setWebViewClient(new WebViewClient() {
+      @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+        if (req.isForMainFrame()) showError(v, String.valueOf(err.getDescription()));
+      }
+      @SuppressWarnings("deprecation")
+      @Override public void onReceivedError(WebView v, int code, String desc, String url) {
+        showError(v, desc);
+      }
+      private void showError(WebView v, String desc) {
+        v.loadDataWithBaseURL(null,
+          "<html><body style='background:#070b14;color:#fff;font-family:sans-serif;padding:24px'>"
+          + "<h2>Plinko Imperium</h2><p>Nie udało się wczytać gry.</p><p>" + desc + "</p></body></html>",
+          "text/html", "utf-8", null);
+      }
+    });
     setContentView(webView);
     webView.loadUrl("file:///android_asset/index.html");
   }

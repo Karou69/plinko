@@ -30,8 +30,8 @@ sed 's/<manifest /<manifest package="com.aistudio.plinkoimperium.xkmpzq" /' \
   --java "$WORK/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 36 \
-  --version-code 2 \
-  --version-name 2.0 \
+  --version-code 3 \
+  --version-name 2.0.1 \
   "$WORK/compiled/res.zip"
 
 "$JAVAC" -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
@@ -50,6 +50,19 @@ zip -q unsigned.apk -j dex/classes.dex
   --ks-key-alias androiddebugkey \
   --out "$OUT_DIR/app-debug.apk" aligned.apk
 "$BT/apksigner" verify "$OUT_DIR/app-debug.apk"
+# Weryfikacja: launchable activity z manifestu MUSI istnieć w DEX.
+# (Regresja v2.0: manifest package=applicationId, .MainActivity wskazywało
+#  nieistniejącą klasę i aplikacja crashowała przy starcie.)
+python3 - "$OUT_DIR/app-debug.apk" "$BT/aapt2" <<'PYEOF'
+import subprocess, sys, zipfile
+apk, aapt2 = sys.argv[1], sys.argv[2]
+badging = subprocess.check_output([aapt2, "dump", "badging", apk], text=True)
+act = next(l.split("'")[1] for l in badging.splitlines() if l.startswith("launchable-activity"))
+dex = zipfile.ZipFile(apk).read("classes.dex")
+assert ("L" + act.replace(".", "/") + ";").encode() in dex, f"BRAK {act} w DEX!"
+assert "assets/index.html" in zipfile.ZipFile(apk).namelist(), "BRAK assets/index.html!"
+print("OK: activity", act, "jest w DEX, asset index.html obecny")
+PYEOF
 echo "APK: $OUT_DIR/app-debug.apk"
 ls -lh "$OUT_DIR/app-debug.apk"
 sha256sum "$OUT_DIR/app-debug.apk"
