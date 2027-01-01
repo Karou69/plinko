@@ -239,6 +239,37 @@
       desc:"+6% monet za poziom przy przekroczeniu pola; od poziomu 2 co 6 trafień +1 Odłamek Prawa."}
   });
   const EVOLUTION_TRAIT_IDS = Object.freeze(Object.keys(EVOLUTION_TRAITS));
+  // P7 klauzule kontraktów: algebra reguł, maks. 3 aktywne, jeden typ raz.
+  // Każda zmienia decyzję w serii; nagroda/kara jawne przed przyjęciem.
+  const CONTRACT_CLAUSES = Object.freeze({
+    no_heavy:{id:"no_heavy",type:"ban",name:"Bez ciężkiej",glyph:"⊘",target:3,rewardPct:9,penaltyPct:8,
+      condition:"Żadna ciężka kulka w kontrakcie (min. 3 kulki serii).",decision:"materiał: wybierasz standardową, lekką albo miedzianą zamiast ciężkiej kontroli toru"},
+    no_copper:{id:"no_copper",type:"ban",name:"Bez miedzi",glyph:"⊘",target:3,rewardPct:8,penaltyPct:7,
+      condition:"Żadna miedziana kulka w kontrakcie (min. 3 kulki serii).",decision:"materiał: rezygnujesz z przewodzenia miedzi na rzecz innego składu"},
+    heat_band:{id:"heat_band",type:"band",name:"Pasmo ciepła",glyph:"▲",target:4,rewardPct:13,penaltyPct:11,
+      condition:"4 kulki rozliczone przy cieple 40–70%.",decision:"ryzyko serii: trzymasz ciepło w paśmie zamiast chłodzić do zera albo grzać pod premię"},
+    cool_head:{id:"cool_head",type:"band",name:"Chłodna głowa",glyph:"❄",target:3,rewardPct:10,penaltyPct:9,
+      condition:"Żadna kulka powyżej 70% ciepła (min. 3 kulki serii).",decision:"ryzyko serii: chłodzisz i celujesz bezpieczniej, rezygnując z gorącej premii"},
+    route_flow:{id:"route_flow",type:"route",name:"Przepływ tras",glyph:"⌁",target:3,rewardPct:14,penaltyPct:12,
+      condition:"3 kulki przechodzące co najmniej 2 krawędzie topologii.",decision:"topologia: preset i celowanie pod trasy, nie pod sam slot"},
+    module_organs:{id:"module_organs",type:"sequence",name:"Cztery organy",glyph:"✦",target:4,rewardPct:12,penaltyPct:10,
+      condition:"Traf 4 różne typy modułów w kontrakcie.",decision:"plan serii: zmieniasz aim, żeby kulka odwiedzała różne organy stołu"},
+    slot_diversity:{id:"slot_diversity",type:"sequence",name:"Pięć slotów",glyph:"▦",target:5,rewardPct:13,penaltyPct:11,
+      condition:"Wyląduj w 5 różnych slotach w kontrakcie.",decision:"aim: celowo rozrzucasz serię zamiast farmić jeden slot"},
+    swift_series:{id:"swift_series",type:"limit",name:"Szybka seria",glyph:"»",target:5,rewardPct:10,penaltyPct:9,
+      condition:"Ukończ kontrakt w maks. 5 kulkach.",decision:"tempo: agresywniejszy aim i materiał pod szybki cel, bez bezpiecznego dociskania"},
+    chain_keep:{id:"chain_keep",type:"limit",name:"Łańcuch bez złamania",glyph:"⛓",target:4,rewardPct:14,penaltyPct:12,
+      condition:"Zbuduj Łańcuch Rezonansu do 4 i nie złam go w kontrakcie.",decision:"interwencja: wydajesz albo trzymasz łańcuch świadomie, aim pod warunek serii"},
+    edge_duty:{id:"edge_duty",type:"duty",name:"Obowiązek krawędzi",glyph:"⇤⇥",target:2,rewardPct:10,penaltyPct:9,
+      condition:"Co najmniej 2 kulki w slotach krawędziowych.",decision:"aim: celujesz w krawędź, którą normalnie omijasz"},
+    light_series:{id:"light_series",type:"duty",name:"Lekka seria",glyph:"○",target:4,rewardPct:11,penaltyPct:10,
+      condition:"4 lekkie kulki w kontrakcie.",decision:"materiał: lekka kulka zmienia tor i ciepło całej serii"},
+    center_rival:{id:"center_rival",type:"territory",name:"Środek rywala",glyph:"◆",target:3,rewardPct:12,penaltyPct:11,
+      condition:"Żadna kulka w slocie środkowym (min. 3 kulki serii); środek należy do rywala.",decision:"mapa stołu: omijasz najlepszy slot i budujesz wynik na bokach"},
+    field_borders:{id:"field_borders",type:"territory",name:"Granice pola",glyph:"◉",target:3,rewardPct:13,penaltyPct:11,
+      condition:"3 przekroczenia granicy aktywnego pola.",decision:"pole: prawo/strefa i aim pod kontrolowane przekroczenia"}
+  });
+  const CONTRACT_CLAUSE_IDS = Object.freeze(Object.keys(CONTRACT_CLAUSES));
   const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
@@ -279,7 +310,7 @@
       scale: { enabled:true, unlockedEver:false, cycles:0, archivedCycles:0, policy:"guardian",
         threshold:16, packSize:10, queueRemaining:0, queueTotal:0, progress:0,
         packsDone:0, cyclesDone:0, prestigesFromPacks:0, sparksFromPacks:0,
-        gateStops:0, decisions:0, policyChanges:0, lastGate:null, lastReport:null, archived:null,
+        gateStops:0, decisions:0, policyChanges:0, lastGate:null, lastGateId:null, lastReport:null, archived:null,
         lastOutcome:"Skala prestiżu otworzy się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras." },
       liveTable:{enabled:true,unlockedEver:false,bond:0,archivedBond:0,satiety:50,burn:0,
         imprintSlot:null,imprintCount:0,lastSlot:null,lastMaterial:null,stance:"feed",request:null,restBalls:0,
@@ -289,7 +320,11 @@
         lastOutcome:"Żywy stół obudzi się po 2 prestiżach, przy 200 Iskrach, po 2 kontraktach tras albo 10 cyklach skali."},
       evolution:{enabled:true,unlockedEver:false,generation:0,traits:{},parents:[],pendingChoice:null,
         decisions:0,interventions:0,failures:0,recoveries:0,lastOutcome:"Ewolucja obudzi się po 3 prestiżach, przy 300 Iskrach, po 3 prośbach żywego stołu albo 25 cyklach skali.",
-        archived:null,biomass:0,evidence:{},suppressed:{},triggerCounts:{},awaitingRecovery:false,hypothesis:null,manualBalls:0}
+        archived:null,biomass:0,evidence:{},suppressed:{},triggerCounts:{},awaitingRecovery:false,hypothesis:null,manualBalls:0},
+      contractClauses:{enabled:true,unlockedEver:false,active:[],offered:[],decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Klauzule otworzą się po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po 4 prestiżach.",
+        archived:null,precedent:0,accepted:0,refused:0,fulfilled:0,brokenTotal:0,awaitingRecovery:false,
+        refusedForContract:null,boundContractId:null,offerSeed:0}
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -331,7 +366,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -521,7 +556,7 @@
     out.evolution.pendingChoice=out.evolution.enabled?cleanPending(ev.pendingChoice):null;
     for(const k of ["decisions","interventions","failures","recoveries","manualBalls"])
       out.evolution[k]=clamp(int(ev[k],0),0,1000000000);
-    out.evolution.biomass=clamp(int(ev.biomass,0),0,999);
+    out.evolution.biomass=clamp(int(ev.biomass,0),0,60);
     out.evolution.evidence=cleanCounts(ev.evidence,99);
     out.evolution.suppressed=cleanCounts(ev.suppressed,1000000000);
     out.evolution.triggerCounts=cleanCounts(ev.triggerCounts,1000000000);
@@ -532,19 +567,44 @@
       pendingChoice:cleanPending(ev.archived.pendingChoice),evidence:cleanCounts(ev.archived.evidence,99),
       suppressed:cleanCounts(ev.archived.suppressed,1000000000)}:null;
     out.evolution.lastOutcome=typeof ev.lastOutcome==="string"?ev.lastOutcome.slice(0,260):base.evolution.lastOutcome;
+    const cc=isObj(raw&&raw.contractClauses)?raw.contractClauses:{};
+    const cleanClauseEntry=e=>isObj(e)&&CONTRACT_CLAUSES[e.id]?{id:e.id,
+      progress:clamp(int(e.progress,0),0,99),broken:!!e.broken,repaired:!!e.repaired,
+      ballsSeen:clamp(int(e.ballsSeen,0),0,99),
+      slots:Array.isArray(e.slots)?[...new Set(e.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
+      modules:Array.isArray(e.modules)?[...new Set(e.modules.filter(x=>MODULES[x]))].slice(0,12):[]}:null;
+    const cleanClauseList=(list,max)=>{const seen=new Set(),types=new Set(),o=[];
+      if(Array.isArray(list))for(const e of list){const c=cleanClauseEntry(e);
+        if(c&&!seen.has(c.id)&&!types.has(CONTRACT_CLAUSES[c.id].type)){seen.add(c.id);types.add(CONTRACT_CLAUSES[c.id].type);o.push(c);if(o.length>=max)break;}}return o;};
+    out.contractClauses={...base.contractClauses,...cc};
+    out.contractClauses.enabled=cc.enabled!==false;
+    out.contractClauses.unlockedEver=!!cc.unlockedEver;
+    out.contractClauses.active=out.contractClauses.enabled?cleanClauseList(cc.active,3):[];
+    out.contractClauses.offered=Array.isArray(cc.offered)?[...new Set(cc.offered.filter(id=>CONTRACT_CLAUSES[id]))].slice(0,3):[];
+    for(const k of ["decisions","interventions","failures","recoveries","accepted","refused","fulfilled","brokenTotal","offerSeed"])
+      out.contractClauses[k]=clamp(int(cc[k],0),0,1000000000);
+    out.contractClauses.precedent=clamp(int(cc.precedent,0),0,99);
+    out.contractClauses.awaitingRecovery=!!cc.awaitingRecovery;
+    out.contractClauses.refusedForContract=typeof cc.refusedForContract==="string"?cc.refusedForContract.slice(0,80):null;
+    out.contractClauses.boundContractId=typeof cc.boundContractId==="string"?cc.boundContractId.slice(0,80):null;
+    out.contractClauses.archived=isObj(cc.archived)?{active:cleanClauseList(cc.archived.active,3),
+      offered:Array.isArray(cc.archived.offered)?cc.archived.offered.filter(id=>CONTRACT_CLAUSES[id]).slice(0,3):[],
+      archivedPrecedent:clamp(int(cc.archived.archivedPrecedent,0),0,4)}:null;
+    out.contractClauses.lastOutcome=typeof cc.lastOutcome==="string"?cc.lastOutcome.slice(0,300):base.contractClauses.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
     if (!Number.isFinite(Number(state.rngStreams.liveTable))) state.rngStreams.liveTable = 79;
     if (!Number.isFinite(Number(state.rngStreams.evolution))) state.rngStreams.evolution = 97;
+    if (!Number.isFinite(Number(state.rngStreams.contractClauses))) state.rngStreams.contractClauses = 109;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -852,7 +912,7 @@
     const varied=prevSlot==null||slot!==prevSlot||outcome.material!==prevMaterial;
     lv.manualBalls++;if(lv.sleepDebt>0&&lv.manualBalls>=3)lv.sleepDebt=0;
     // P6 strojenie P5: sytość ma koszt utrzymania, nie siedzi na 98-100%.
-    lv.satiety=clamp(lv.satiety-3+(varied?2:-4)+(outcome.material!=="standard"?1:0)+
+    lv.satiety=clamp(lv.satiety-4+(varied?2:-4)+(outcome.material!=="standard"?1:0)+
       Math.min(1,edges)+Math.min(1,outcome.fieldCrossings||0),0,100);
     let burnDelta=heat>75?8:heat>60?4:heat>=35&&heat<=65?-3:0;
     burnDelta+=(outcome.topologyOverloads||0)*6+(outcome.overheated?18:0);
@@ -885,7 +945,7 @@
         lv.bond=clamp(lv.bond+reward,0,12);bondGained+=reward;lv.requestsDone++;
         if(lv.awaitingRecovery){lv.recoveries++;lv.awaitingRecovery=false;}
         let extra="";
-        if(req.stance==="feed"){state.parts+=2;lv.satiety=clamp(lv.satiety+4,0,100);extra="+2 części, sytość +4%";}
+        if(req.stance==="feed"){state.parts+=2;lv.satiety=clamp(lv.satiety+6,0,100);extra="+2 części, sytość +6%";}
         else if(req.stance==="train"){lv.burn=clamp(lv.burn+6,0,100);lv.satiety=clamp(lv.satiety-6,0,100);
           if(layers.topology.enabled)layers.topology.binder=clamp(layers.topology.binder+1,0,999);extra="+1 Spoiwo, wysiłek: oparzenie +6%, sytość -6%";}
         else if(req.stance==="heal"){state.heat=clamp(state.heat-12,0,100);lv.burn=clamp(lv.burn-25,0,100);
@@ -999,6 +1059,11 @@
       cool:heat<35&&(outcome.topologyOverloads||0)===0,route:edges>=2,
       field:(outcome.fieldCrossings||0)>0};
   }
+  function evolutionStabilizeCost(ev){
+    // Koszt rośnie z generacją i różnorodnością: w endgame stabilizacja
+    // nie może być darmową pewnością przy biomasie liczonej w dziesiątkach.
+    return 2+Math.floor((ev.generation||0)/12)+Math.max(0,evolutionDiversity(ev)-3);
+  }
   function evolutionChance(ev,id,evidence){
     return clamp(Math.round(35+evidence*9-evolutionTraitLevel(ev,id)*8),45,92);
   }
@@ -1035,7 +1100,7 @@
         chance:ev.pendingChoice&&ev.pendingChoice.trait===id?ev.pendingChoice.chance:evolutionChance(ev,id,ev.evidence[id]||0),
         suppressedUntil:ev.suppressed[id]||0})),
       parents:ev.parents.slice(),pendingChoice:ev.pendingChoice?{...ev.pendingChoice,def:EVOLUTION_TRAITS[ev.pendingChoice.trait]}:null,
-      biomass:ev.biomass,diversity:evolutionDiversity(ev),decisions:ev.decisions,
+      biomass:ev.biomass,stabilizeCost:evolutionStabilizeCost(ev),diversity:evolutionDiversity(ev),decisions:ev.decisions,
       interventions:ev.interventions,failures:ev.failures,recoveries:ev.recoveries,
       awaitingRecovery:ev.awaitingRecovery,hypothesis:ev.hypothesis,lastOutcome:ev.lastOutcome};
   }
@@ -1066,11 +1131,12 @@
       expectedBonusPct:Math.min(3,lvl+1)*def.bonus,
       detail:`Hodowla: ${p.chance}% na ${def.name} poz. ${Math.min(3,lvl+1)}. Porażka nic nie zabiera, daje biomasę i powrót w następnej generacji.`};
     if(action==="stabilize"){
-      if(ev.biomass<2)return{ok:false,reason:"Stabilizacja kosztuje 2 biomasę. Hodowla i odrzucenie dają biomasę."};
-      return{ok:true,choiceId,action,trait,def,parent:p.parent,cause:p.cause,chance:100,cost:2,
+      const cost=evolutionStabilizeCost(ev);
+      if(ev.biomass<cost)return{ok:false,reason:`Stabilizacja kosztuje ${cost} biomasy (rośnie z generacją i różnorodnością). Hodowla i odrzucenie dają biomasę.`};
+      return{ok:true,choiceId,action,trait,def,parent:p.parent,cause:p.cause,chance:100,cost,
         levelBefore:lvl,levelAfterSuccess:Math.min(3,lvl+1),levelAfterFail:Math.min(3,lvl+1),
         expectedBonusPct:Math.min(3,lvl+1)*def.bonus,
-        detail:`Stabilizacja za 2 biomasę: ${def.name} poz. ${Math.min(3,lvl+1)} na pewno, bez losowania.`};
+        detail:`Stabilizacja za ${cost} biomasy: ${def.name} poz. ${Math.min(3,lvl+1)} na pewno, bez losowania.`};
     }
     if(action==="risk"){
       const chance=clamp(p.chance-15,30,85);
@@ -1101,11 +1167,11 @@
     ev.generation++;ev.evidence[trait]=0;ev.pendingChoice=null;ev.hypothesis=null; // dowody innych cech zostają: wolne linie nie głodują
     let result="",success=true;
     if(action==="reject"){
-      ev.biomass=clamp(ev.biomass+2,0,999);ev.suppressed[trait]=ev.manualBalls+70;
+      ev.biomass=clamp(ev.biomass+2,0,60);ev.suppressed[trait]=ev.manualBalls+70;
       result=`odrzucona celowo, +2 biomasy, przerwa 70 ręcznych kulek`;
       emitEvent(state,"evolution.rejected","player",`${def.name}: ${result}. Przyczyna była jawna: ${p.cause}.`);
     }else{
-      if(action==="stabilize"){ev.biomass-=2;ev.interventions++;}
+      if(action==="stabilize"){ev.biomass-=preview.cost;ev.interventions++;}
       let roll=null;
       if(action!=="stabilize"){
         const seed=(state.rngStreams.evolution=(state.rngStreams.evolution*1664525+1013904223)>>>0);
@@ -1114,11 +1180,11 @@
       if(success){
         const lvl=preview.levelAfterSuccess;
         ev.traits[trait]={level:lvl,parent:p.parent,cause:p.cause,chance:preview.chance,generation:ev.generation};
-        ev.biomass=clamp(ev.biomass+1,0,999);
+        ev.biomass=clamp(ev.biomass+1,0,60);
         result=`odziedziczona poz. ${lvl}${roll==null?" (stabilizacja)":` (rzut ${Math.round(roll)} < ${preview.chance}%)`}, +1 biomasa`;
         emitEvent(state,"evolution.inherited","player",`${def.name}: ${result}. Rodzic: ${p.parent}. Przyczyna: ${p.cause}.`);
       }else{
-        ev.failures++;ev.awaitingRecovery=true;ev.biomass=clamp(ev.biomass+1,0,999);
+        ev.failures++;ev.awaitingRecovery=true;ev.biomass=clamp(ev.biomass+1,0,60);
         if(action==="risk"){
           const lvl=preview.levelAfterFail;
           if(lvl<=0)delete ev.traits[trait];else ev.traits[trait].level=lvl;
@@ -1179,6 +1245,259 @@
       :"Hipoteza offline: brak dowodów cech. Offline nie hoduje: graj aktywnie, żeby populacja miała przyczynę.";
     emitEvent(state,"evolution.hypothesis","table",ev.hypothesis);
     return {hypothesis:ev.hypothesis,detail:ev.hypothesis};
+  }
+
+
+  // P7: klauzule kontraktów. Kontrakt jest umową o regułach: gracz dokłada
+  // maks. 3 klauzule różnych typów, widzi warunek/nagrodę/karę/czas przed
+  // przyjęciem i może odmówić bez ukrytej kary. Odmowa jest strategią:
+  // brak klauzuli nie ryzykuje kary ani nie zmienia serii pod cudzy warunek.
+  function contractClausesUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.contractClauses.unlockedEver||layers.evolution.generation>=3||
+      (state.contractsDone||0)>=12||(state.sparks||0)>=400||(state.prestiges||0)>=4;
+  }
+  function clauseForecast(state,def){
+    // Prognoza z jawnego stanu stołu, nie ukryty rzut: ciepło, pole,
+    // topologia i materiał przesuwają szansę spełnienia warunku.
+    const layers=ensureLayers(state);let chance=62-def.rewardPct;
+    if(def.id==="heat_band")chance+=state.heat>=35&&state.heat<=75?22:-8;
+    if(def.id==="cool_head")chance+=state.heat<=55?20:-14;
+    if(def.id==="route_flow")chance+=layers.topology.edges.length>=3?24:layers.topology.edges.length?-4:-30;
+    if(def.id==="field_borders")chance+=layers.fields.law?18:-34;
+    if(def.id==="chain_keep")chance+=layers.chain.value>=2?16:0;
+    if(def.id==="no_heavy"||def.id==="no_copper")chance+=26;
+    if(def.id==="light_series")chance+=(state.materials&&state.materials.light>0)?14:-20;
+    if(def.id==="center_rival"||def.id==="edge_duty")chance+=8;
+    if(def.id==="slot_diversity"||def.id==="module_organs")chance+=10;
+    if(def.id==="swift_series")chance+=state.stage>=3?4:-4;
+    return clamp(Math.round(chance),8,94);
+  }
+  function ensureClauseOffers(state,force){
+    const cc=ensureLayers(state).contractClauses;
+    if(!cc.enabled||!contractClausesUnlocked(state))return cc.offered;
+    cc.unlockedEver=true;
+    const activeTypes=new Set(cc.active.map(e=>CONTRACT_CLAUSES[e.id].type));
+    cc.offered=cc.offered.filter(id=>!cc.active.some(e=>e.id===id)&&!activeTypes.has(CONTRACT_CLAUSES[id].type));
+    if(cc.offered.length>=3&&!force)return cc.offered;
+    const seed=(state.contractSeed||1)+(state.contractsDone||0)*131+cc.offerSeed*977+cc.decisions*17;
+    const rng=mulberry32(seed);
+    const pool=CONTRACT_CLAUSE_IDS.filter(id=>!cc.active.some(e=>e.id===id)&&
+      !activeTypes.has(CONTRACT_CLAUSES[id].type)&&!cc.offered.includes(id));
+    for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+    // Oferta ma być negocjacją, nie loterią typów: różne typy w trójce.
+    const types=new Set(cc.offered.map(id=>CONTRACT_CLAUSES[id].type));
+    for(const id of pool){if(cc.offered.length>=3)break;
+      if(!types.has(CONTRACT_CLAUSES[id].type)){cc.offered.push(id);types.add(CONTRACT_CLAUSES[id].type);}}
+    if(cc.offered.length)emitEvent(state,"clause.offered","contract",
+      `Oferta klauzul: ${cc.offered.map(id=>CONTRACT_CLAUSES[id].name).join(", ")}. Warunek, nagroda i kara jawne przed przyjęciem; odmowa bez kary.`);
+    return cc.offered;
+  }
+  function clauseEntryView(state,entry){
+    const def=CONTRACT_CLAUSES[entry.id];
+    const status=entry.broken?"złamana":entry.progress>=def.target?"spełniona":"w trakcie";
+    return {id:entry.id,def,progress:entry.progress,target:def.target,broken:entry.broken,
+      repaired:entry.repaired,ballsSeen:entry.ballsSeen,status,
+      detail:`${def.name}: ${status}, postęp ${Math.min(entry.progress,def.target)}/${def.target}, kulek serii ${entry.ballsSeen}.`};
+  }
+  function contractClausesConfig(state){
+    const cc=ensureLayers(state).contractClauses;
+    if(cc.enabled&&contractClausesUnlocked(state))ensureClauseOffers(state);
+    return {enabled:cc.enabled,unlocked:contractClausesUnlocked(state),maxActive:3,
+      active:cc.active.map(e=>clauseEntryView(state,e)),
+      offered:cc.offered.map(id=>previewContractClause(state,id)).filter(x=>x.ok),
+      precedent:cc.precedent,decisions:cc.decisions,interventions:cc.interventions,
+      failures:cc.failures,recoveries:cc.recoveries,accepted:cc.accepted,refused:cc.refused,
+      fulfilled:cc.fulfilled,brokenTotal:cc.brokenTotal,awaitingRecovery:cc.awaitingRecovery,
+      refusedForContract:cc.refusedForContract,boundContractId:cc.boundContractId,
+      lastOutcome:cc.lastOutcome,
+      catalog:CONTRACT_CLAUSE_IDS.map(id=>CONTRACT_CLAUSES[id])};
+  }
+  function previewContractClause(state,clauseId){
+    const cc=ensureLayers(state).contractClauses;
+    if(!cc.enabled)return{ok:false,reason:"Warstwa klauzul jest wyłączona w prototypie."};
+    if(!contractClausesUnlocked(state))return{ok:false,reason:"Klauzule otworzą się po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po 4 prestiżach."};
+    const raw=String(clauseId||"");
+    if(raw==="refuse-all"||raw==="refuse"){
+      return {ok:true,clauseId:raw,action:"refuse-all",condition:"Gram kontrakt na bazowych zasadach, bez dodatkowych reguł.",
+        reward:"Brak premii klauzulowej, ale też brak kary i brak zmiany serii pod warunek.",
+        penalty:"Żadna. Odmowa nie jest ukrycie karana.",duration:"Ten kontrakt.",
+        decision:"ryzyko: świadomie wybierasz bazowy kontrakt zamiast negocjowanej reguły",
+        forecast:100,detail:"Odmowa negocjacji: kontrakt bazowy. To realna strategia, gdy prognozy klauzul są słabe albo seria ma inny cel."};
+    }
+    const parts=raw.split(":"),action=parts.length>1?parts[0]:"accept",id=parts.length>1?parts[1]:raw;
+    const def=CONTRACT_CLAUSES[id];
+    if(!def)return{ok:false,reason:"Nieznana klauzula kontraktu."};
+    const c=state.activeContract;
+    const rewardCoins=c?Math.round(c.rewardCoins*def.rewardPct/100):null;
+    const penaltyCoins=c?Math.round(c.rewardCoins*def.penaltyPct/100):null;
+    const forecast=clauseForecast(state,def);
+    const conflict=cc.active.find(e=>CONTRACT_CLAUSES[e.id].type===def.type&&e.id!==id);
+    const riskyCombo=cc.active.some(e=>(e.id==="heat_band"&&id==="cool_head")||(e.id==="cool_head"&&id==="heat_band")||
+      (e.id==="center_rival"&&id==="slot_diversity")||(e.id==="edge_duty"&&id==="center_rival"));
+    const base={ok:true,clauseId:raw,id,def,action,condition:def.condition,decision:def.decision,
+      rewardPct:def.rewardPct,penaltyPct:def.penaltyPct,rewardCoins,penaltyCoins,forecast,
+      reward:`+${def.rewardPct}% nagrody kontraktu${rewardCoins!=null?` (+${rewardCoins} monet)`:""} i +1 Precedens${def.rewardPct>=13?", +1 część przy jednej klauzuli":""} po spełnieniu. Kombinacja klauzul dzieli premię (kara pełna).`,
+      penalty:`Złamana miękka klauzula: -${def.penaltyPct}% nagrody${penaltyCoins!=null?` (-${penaltyCoins} monet)`:""} przy sukcesie kontraktu, +3% ciepła; build i postęp warstwy zostają.`,
+      duration:c?`Do końca aktywnego kontraktu (zostało ${c.ballsLeft} kulek).`:"Od następnego kontraktu do jego końca (7–9 kulek).",
+      conflict:conflict?CONTRACT_CLAUSES[conflict.id].name:null,riskyCombo,
+      expectedPct:Math.round((forecast*def.rewardPct-(100-forecast)*def.penaltyPct)/10)/10};
+    if(action==="refuse")return {...base,detail:`Odrzuć ofertę „${def.name}” bez kary. Warunek był: ${def.condition} Prognoza spełnienia ${forecast}%. Odmowa zostawia bazowy kontrakt i zmienia ofertę.`};
+    if(action==="remove"){
+      const entry=cc.active.find(e=>e.id===id);
+      if(!entry)return{ok:false,reason:"Ta klauzula nie jest aktywna."};
+      const cost=entry.ballsSeen>0?2:0;
+      return {...base,cost,detail:cost?`Usuń aktywną klauzulę „${def.name}” w trakcie serii za ${cost} Łańcucha Rezonansu (interwencja). Bez kary klauzulowej, ale premia przepada.`
+        :`Usuń klauzulę „${def.name}” przed pierwszą kulką serii za darmo. Premia przepada, kary nie ma.`};
+    }
+    if(action!=="accept")return{ok:false,reason:"Nieznana akcja klauzuli. Użyj id, refuse:id, remove:id albo refuse-all."};
+    if(cc.active.some(e=>e.id===id))return{ok:false,reason:`Klauzula „${def.name}” jest już aktywna.`};
+    if(conflict)return{ok:false,reason:`Konflikt algebry: typ ${def.type} jest już zajęty przez „${CONTRACT_CLAUSES[conflict.id].name}”. Klauzule tego samego typu nie stackują się; najpierw usuń tamtą.`};
+    if(cc.active.length>=3)return{ok:false,reason:"Maks. 3 aktywne klauzule. Usuń jedną albo odmów negocjacji; przyjmowanie wszystkiego nie jest optimum."};
+    if(c&&cc.refusedForContract===c.id)return{ok:false,reason:"Odmówiłeś negocjacji dla tego kontraktu. Klauzule wrócą przy następnym; odmowa ma konsekwencję wyboru, nie karę."};
+    return {...base,detail:`${def.name}: ${def.condition} Nagroda ${base.reward} Kara ${base.penalty} Czas: ${base.duration} Zmienia decyzję: ${def.decision}. Prognoza spełnienia ${forecast}% z jawnego stanu stołu${riskyCombo?"; kombinacja ryzykowna z aktywną klauzulą":""}.`};
+  }
+  function applyContractClause(state,clauseId){
+    const preview=previewContractClause(state,clauseId);
+    if(!preview.ok)return preview;
+    const cc=ensureLayers(state).contractClauses;
+    cc.unlockedEver=true;cc.decisions++;
+    if(preview.action==="refuse-all"){
+      cc.refused++;cc.offered=[];cc.offerSeed++;
+      cc.refusedForContract=state.activeContract?state.activeContract.id:"next";
+      let recovered=false;
+      if(cc.awaitingRecovery){cc.recoveries++;cc.awaitingRecovery=false;recovered=true;}
+      cc.lastOutcome=`Odmowa negocjacji klauzul: kontrakt bazowy, bez kary i bez premii.${recovered?" Powrót po złamaniu zaliczony: świadoma odmowa też jest powrotem.":""}`;
+      emitEvent(state,"clause.refused","player",cc.lastOutcome);
+      return {ok:true,action:"refuse-all",recovered,detail:cc.lastOutcome};
+    }
+    const def=preview.def,id=preview.id;
+    if(preview.action==="refuse"){
+      cc.refused++;cc.offered=cc.offered.filter(x=>x!==id);cc.offerSeed++;
+      ensureClauseOffers(state);
+      cc.lastOutcome=`Odrzucono klauzulę „${def.name}” bez kary. Prognoza była ${preview.forecast}%; oferta zmieniła się, kontrakt bazowy zostaje.`;
+      emitEvent(state,"clause.refused","player",cc.lastOutcome);
+      return {ok:true,action:"refuse",id,detail:cc.lastOutcome};
+    }
+    if(preview.action==="remove"){
+      if(preview.cost>0){
+        const layers=ensureLayers(state);
+        if(!layers.chain.enabled||layers.chain.value<preview.cost){
+          cc.decisions--;return{ok:false,reason:`Usunięcie w trakcie serii kosztuje ${preview.cost} Łańcucha Rezonansu. Zbuduj łańcuch albo dokończ kontrakt z klauzulą.`};}
+        layers.chain.value-=preview.cost;layers.chain.spent+=preview.cost;cc.interventions++;
+      }
+      cc.active=cc.active.filter(e=>e.id!==id);ensureClauseOffers(state);
+      cc.lastOutcome=`Usunięto klauzulę „${def.name}”${preview.cost?` za ${preview.cost} Łańcucha`:" przed serią"}. Premia przepada, kary nie ma, build zostaje.`;
+      emitEvent(state,"clause.removed","player",cc.lastOutcome);
+      return {ok:true,action:"remove",id,cost:preview.cost,detail:cc.lastOutcome};
+    }
+    cc.active.push({id,progress:0,broken:false,repaired:false,ballsSeen:0,slots:[],modules:[]});
+    cc.accepted++;cc.offered=cc.offered.filter(x=>x!==id);
+    if(state.activeContract)cc.boundContractId=state.activeContract.id;
+    ensureClauseOffers(state);
+    cc.lastOutcome=`Przyjęto klauzulę „${def.name}” (${cc.active.length}/3). ${def.condition} Nagroda +${def.rewardPct}%, kara -${def.penaltyPct}% i +3% ciepła, prognoza ${preview.forecast}%.`;
+    emitEvent(state,"clause.accepted","player",cc.lastOutcome);
+    return {ok:true,action:"accept",id,active:cc.active.length,forecast:preview.forecast,detail:cc.lastOutcome};
+  }
+  function bindClausesToContract(state,contract){
+    const cc=ensureLayers(state).contractClauses;
+    if(!cc.enabled||!contractClausesUnlocked(state))return null;
+    cc.unlockedEver=true;cc.boundContractId=contract.id;
+    if(cc.refusedForContract==="next")cc.refusedForContract=contract.id;
+    for(const e of cc.active){e.progress=0;e.broken=false;e.repaired=false;e.ballsSeen=0;e.slots=[];e.modules=[];}
+    ensureClauseOffers(state);
+    return {active:cc.active.length,offered:cc.offered.slice()};
+  }
+  function updateContractClauses(state,outcome,context){
+    const cc=ensureLayers(state).contractClauses,c=state.activeContract;
+    if(!cc.enabled||!contractClausesUnlocked(state)||!c||!cc.active.length)return null;
+    if(outcome.automated||outcome.countsForContract===false||outcome.contractId!==c.id)return null;
+    const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
+    const events=[];let changed=false;
+    for(const e of cc.active){
+      const def=CONTRACT_CLAUSES[e.id];e.ballsSeen++;changed=true;
+      const wasBroken=e.broken,wasProgress=e.progress;
+      if(!e.slots.includes(slot))e.slots.push(slot);
+      for(const ev of outcome.events||[])if(MODULES[ev]&&!e.modules.includes(ev))e.modules.push(ev);
+      const breakClause=reason=>{if(!e.broken){e.broken=true;cc.failures++;cc.brokenTotal++;cc.awaitingRecovery=true;
+        cc.lastOutcome=`Złamano klauzulę „${def.name}”: ${reason} Kontrakt trwa dalej, build zostaje; kara rozliczy się na końcu, powrót w tej albo następnej serii.`;
+        emitEvent(state,"clause.broken","contract",cc.lastOutcome);events.push({id:e.id,broken:true,reason});}};
+      if(e.id==="no_heavy"&&outcome.material==="heavy")breakClause("ciężka kulka w serii.");
+      if(e.id==="no_copper"&&outcome.material==="copper")breakClause("miedziana kulka w serii.");
+      if(e.id==="center_rival"&&slot===3)breakClause("kulka w slocie środkowym rywala.");
+      if(e.id==="cool_head"&&heat>70)breakClause(`ciepło ${Math.round(heat)}% powyżej 70%.`);
+      if(e.id==="chain_keep"&&context&&context.chainResult&&context.chainResult.result==="break")breakClause("Łańcuch Rezonansu złamany w serii.");
+      if(e.id==="swift_series"&&e.ballsSeen>5)breakClause("szósta kulka kontraktu, limit serii przekroczony.");
+      if(!e.broken){
+        if(e.id==="heat_band"&&heat>=40&&heat<=70)e.progress++;
+        else if(e.id==="route_flow"&&(outcome.topologyEdges||[]).length>=2)e.progress++;
+        else if(e.id==="module_organs")e.progress=e.modules.length;
+        else if(e.id==="slot_diversity")e.progress=e.slots.length;
+        else if(e.id==="edge_duty"&&(slot===0||slot===6))e.progress++;
+        else if(e.id==="light_series"&&outcome.material==="light")e.progress++;
+        else if(e.id==="field_borders")e.progress+=(outcome.fieldCrossings||0);
+        else if(e.id==="chain_keep")e.progress=Math.max(e.progress,ensureLayers(state).chain.value);
+        else if(e.id==="swift_series")e.progress=e.ballsSeen;
+        else if(["no_heavy","no_copper","cool_head","center_rival"].includes(e.id))e.progress=e.ballsSeen;
+      }else if(!e.repaired){
+        // Powrót w tej samej serii: po złamaniu gracz może naprawić relację
+        // z umową, spełniając warunek naprawczy następnymi kulkami. Kara
+        // klauzuli zostaje jawna, ale powrót zalicza się od razu.
+        const repairHit=(e.id==="center_rival"&&(slot===0||slot===6))||
+          (e.id==="cool_head"&&heat<=40)||(e.id==="no_heavy"&&outcome.material==="light")||
+          (e.id==="no_copper"&&outcome.material==="light")||
+          (e.id==="chain_keep"&&ensureLayers(state).chain.value>=2)||
+          (e.id==="swift_series"&&(outcome.slotIndex===3));
+        if(repairHit){e.repaired=true;cc.recoveries++;cc.awaitingRecovery=false;
+          cc.lastOutcome=`Powrót po złamaniu klauzuli „${def.name}” w tej samej serii. Kara rozliczy się na końcu, ale umowa nie kasuje buildu ani postępu.`;
+          emitEvent(state,"clause.recovered","player",cc.lastOutcome);events.push({id:e.id,recovered:true});}
+      }
+      if(!wasBroken&&!e.broken&&wasProgress<def.target&&e.progress>=def.target&&
+          !["swift_series"].includes(e.id)){
+        cc.lastOutcome=`Klauzula „${def.name}” spełniona w serii (${e.progress}/${def.target}). Premia rozliczy się z kontraktem.`;
+        emitEvent(state,"clause.fulfilled","player",cc.lastOutcome);events.push({id:e.id,fulfilled:true});
+      }
+    }
+    return changed?{active:cc.active.map(e=>clauseEntryView(state,e)),events,detail:cc.lastOutcome}:null;
+  }
+  function settleContractClauses(state,contract,success,abandoned){
+    const cc=ensureLayers(state).contractClauses;
+    if(!cc.enabled||!cc.active.length){cc.boundContractId=null;return null;}
+    if(abandoned){
+      cc.lastOutcome="Kontrakt porzucony: klauzule wygasły bez premii i bez kary klauzulowej. Stawka kontraktu przepada jak zwykle.";
+      cc.active=[];cc.boundContractId=null;cc.offerSeed++;ensureClauseOffers(state,true);
+      return {bonusCoins:0,bonusParts:0,penaltyCoins:0,fulfilled:0,broken:0,detail:cc.lastOutcome};
+    }
+    let bonusCoins=0,bonusParts=0,penaltyCoins=0,fulfilled=0,broken=0,precedentGain=0;
+    // Algebra kombinacji: premia dzieli się między aktywne klauzule,
+    // kara nie. Przyjmowanie wszystkiego nie jest optimum.
+    const comboDivisor=1+0.45*Math.max(0,cc.active.length-1);
+    const names=[];
+    for(const e of cc.active){
+      const def=CONTRACT_CLAUSES[e.id];
+      const isFulfilled=!e.broken&&(e.id==="swift_series"
+        ? success&&e.ballsSeen>0&&e.ballsSeen<=5
+        : e.progress>=def.target);
+      if(isFulfilled){fulfilled++;cc.fulfilled++;precedentGain++;
+        if(success){bonusCoins+=Math.round(contract.rewardCoins*def.rewardPct/100/comboDivisor);
+          if(def.rewardPct>=13&&cc.active.length===1)bonusParts++;}
+        names.push(`${def.name} ✓`);
+        emitEvent(state,"clause.fulfilled","contract",
+          `Klauzula „${def.name}” spełniona: ${success?`+${Math.round(contract.rewardCoins*def.rewardPct/100/comboDivisor)} monet premii (kombinacja dzieli premię)`:"kontrakt oblany, ale reguła dotrzymana"} i +1 Precedens.`);
+      }else if(e.broken){broken++;names.push(`${def.name} ✗`);
+        if(success)penaltyCoins+=Math.round(contract.rewardCoins*def.penaltyPct/100);
+        state.heat=clamp(state.heat+3,0,100);
+      }else{names.push(`${def.name} –`);}
+    }
+    if(precedentGain)cc.precedent=clamp(cc.precedent+precedentGain,0,99);
+    let recovered=false;
+    if(fulfilled>0&&cc.awaitingRecovery&&broken===0){cc.recoveries++;cc.awaitingRecovery=false;recovered=true;
+      emitEvent(state,"clause.recovered","player","Powrót po złamaniu klauzuli: następna umowa dotrzymana bez złamania.");}
+    cc.lastOutcome=`Klauzule kontraktu: ${names.join(", ")}. Premia +${bonusCoins} monet${bonusParts?` i +${bonusParts} części`:""}, kara -${penaltyCoins} monet, Precedens +${precedentGain} (razem ${cc.precedent}).${recovered?" Powrót po porażce zaliczony.":""}${broken?" Złamanie nie kasuje buildu; następna odmowa albo dotrzymana klauzula to powrót.":""}`;
+    cc.active=[];cc.boundContractId=null;cc.offerSeed++;
+    if(cc.refusedForContract===contract.id)cc.refusedForContract=null;
+    ensureClauseOffers(state,true);
+    return {bonusCoins,bonusParts,penaltyCoins,fulfilled,broken,precedentGain,recovered,detail:cc.lastOutcome};
   }
 
   // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
@@ -1344,16 +1663,19 @@
     }
     const gate=scaleGate(state);
     if(gate){
-      if(sc.lastGate!==gate.reason){sc.gateStops+=1;sc.lastGate=gate.reason;sc.lastOutcome=gate.reason;
-        emitEvent(state,"scale.gate_stop","policy",gate.reason);}
+      // Epizod bramki liczymy po id, nie po tekście: komunikat z liczbą
+      // zmienia się co kulkę i zawyżał gateStops bez nowej decyzji gracza.
+      if(sc.lastGateId!==gate.id){sc.gateStops+=1;sc.lastGateId=gate.id;}
+      sc.lastGate=gate.reason;sc.lastOutcome=gate.reason;
       return{ok:false,gate,detail:gate.reason,queueRemaining:sc.queueRemaining};
     }
-    sc.lastGate=null;
+    sc.lastGate=null;sc.lastGateId=null;
     const model=scaleModel(state);
     if(!model.ready){
       const reason=model.reason;
-      if(sc.lastGate!==reason){sc.gateStops+=1;sc.lastGate=reason;sc.lastOutcome=reason;
+      if(sc.lastGateId!=="threshold"){sc.gateStops+=1;sc.lastGateId="threshold";
         emitEvent(state,"scale.gate_stop","policy",reason);}
+      sc.lastGate=reason;sc.lastOutcome=reason;
       return{ok:false,gate:{id:"threshold",reason},detail:reason,queueRemaining:sc.queueRemaining};
     }
     let gain=1;
@@ -1606,7 +1928,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -1722,6 +2044,18 @@
         layer.evidence=layer.archived.evidence||{};layer.suppressed=layer.archived.suppressed||{};
         layer.biomass=clamp(layer.archived.archivedBiomass||0,0,4);layer.archived=null;}
       emitEvent(state,"layer.enabled","prototype","Ewolucja włączona; cechy, rodowód i reszta biomasy wróciły z archiwum.");
+    }
+    else if (!enabled && layerId === "contractClauses") {
+      const precedent=layer.precedent||0,parts=Math.floor(precedent/5);state.parts+=parts;
+      layer.archived={active:JSON.parse(JSON.stringify(layer.active)),offered:layer.offered.slice(),
+        archivedPrecedent:precedent%5};
+      layer.precedent=0;layer.active=[];layer.offered=[];layer.boundContractId=null;
+      conversion={precedent,parts,archivedPrecedent:precedent%5,rate:"5 Precedensów = 1 część, reszta oraz aktywne/oferowane klauzule do archiwum; aktywny kontrakt dokańcza się na bazowych zasadach"};
+      emitEvent(state,"layer.disabled","prototype",`Klauzule wyłączone; ${precedent} Precedensów zamieniono na ${parts} części, umowy zarchiwizowane.`);
+    } else if (enabled && layerId === "contractClauses") {
+      if(layer.archived){layer.active=layer.archived.active||[];layer.offered=layer.archived.offered||[];
+        layer.precedent=clamp(layer.archived.archivedPrecedent||0,0,4);layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype","Klauzule włączone; aktywne umowy, oferta i reszta Precedensów wróciły z archiwum.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -1952,7 +2286,7 @@
       lastMaterial: "standard",
       schemaVersion: 1,
       layers: defaultLayers(),
-      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97 },
+      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109 },
       eventLog: [],
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
@@ -2318,6 +2652,7 @@
     state.coins -= c.stake;
     state.activeContract = JSON.parse(JSON.stringify(c));
     state.offers = [];
+    bindClausesToContract(state,state.activeContract);
     if (c.rule === "hot_start") state.heat = Math.max(state.heat, 55);
     return { ok: true, contract: state.activeContract };
   }
@@ -2380,6 +2715,15 @@
         message = `Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}. +1 dane badawcze.${consolation}`;
       }
     }
+    const clauseResult = settleContractClauses(state,c,success,abandoned);
+    if (clauseResult && !abandoned) {
+      const net = clauseResult.bonusCoins - clauseResult.penaltyCoins;
+      state.coins = Math.max(0,state.coins + net);
+      state.parts += clauseResult.bonusParts;
+      message += " " + clauseResult.detail;
+    } else if (clauseResult && abandoned) {
+      message += " " + clauseResult.detail;
+    }
     if (success) {
       state.contractsSinceMutation = (state.contractsSinceMutation || 0) + 1;
       if (state.activeMutation && !state.permanentMutations.includes(state.activeMutation)) {
@@ -2402,7 +2746,7 @@
     refreshOffers(state);
     checkAchievements(state);
     return { ok: true, success, abandoned, lost: success ? 0 : c.stake,
-      researchDataGained, message, stageAdvanced, coreEarned, contract: c };
+      researchDataGained, message, stageAdvanced, coreEarned, contract: c, clauseResult };
   }
 
   function abandonContract(state) {
@@ -2527,6 +2871,8 @@
       layers.recursion.seal -= 1;
     }
     const c = state.activeContract;
+    const clauseUpdate = updateContractClauses(state,outcome,{chainResult});
+    if (clauseUpdate && clauseUpdate.events.length) messages.push(clauseUpdate.detail);
     let contractResult = null;
     // Kulka zalicza się wyłącznie do kontraktu aktywnego w chwili zrzutu.
     // Brak contractId (kulka sprzed kontraktu / stary outcome) nigdy nie zalicza.
@@ -2579,7 +2925,7 @@
     if(evolutionResult&&(evolutionResult.pendingChoice&&evolutionResult.detail.includes("może się utrwalić")||evolutionResult.bonusCoins>0))
       messages.push(evolutionResult.detail);
     checkAchievements(state);
-    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult };
+    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -3961,7 +4307,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -3991,6 +4337,7 @@
       ["scale", "Skala prestiżu i polityki", scaleUnlocked(state), "Odblokuje się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras. Paczki cykli rozwiązują się aktywną serią, a polityka zatrzymuje automat na bramkach."],
       ["liveTable", "Żywy stół lite", livingUnlocked(state), "Odblokuje się po 2 prestiżach, przy 200 Iskrach, po 2 kontraktach tras albo 10 cyklach skali. Stół ma nastrój z jawnych przyczyn, prośbę i Więź; sen przestawia moduł tylko po zapowiedzi i zgodzie."],
       ["evolution", "Ewolucja lite", evolutionUnlocked(state), "Odblokuje się po 3 prestiżach, przy 300 Iskrach, po 3 prośbach żywego stołu albo 25 cyklach skali. Cechy kulek dziedziczą się jawnie: rodzic, przyczyna i szansa przed wyborem."],
+      ["contractClauses", "Klauzule kontraktów", contractClausesUnlocked(state), "Odblokuje się po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po 4 prestiżach. Kontrakt stanie się umową o regułach: maks. 3 klauzule, jawna nagroda/kara i odmowa jako strategia."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -4072,6 +4419,12 @@
         `${def.desc} Postęp ${topology.route.progress}/${def.target}, zostało ${topology.route.ballsLeft} ręcznych kulek. Nagroda: Spoiwo i części.`,
         topology.route.progress, def.target, "tras", "table", "Zobacz trasę");
     }
+    const clauses=ensureLayers(state).contractClauses;
+    if(contractClausesUnlocked(state)&&clauses.enabled&&clauses.decisions===0&&!state.activeContract){
+      return goal("Klauzule kontraktów","Negocjuj pierwszą umowę albo odmów",
+        "W zakładce Kontrakty zobaczysz oferty klauzul z warunkiem, nagrodą, karą, czasem i prognozą. Maks. 3 aktywne różnych typów; odmowa bez kary jest realną strategią.",
+        0,1,"decyzja","contracts","Zobacz klauzule");
+    }
     const evolution=ensureLayers(state).evolution;
     if(evolutionUnlocked(state)&&evolution.enabled&&evolution.pendingChoice){
       const p=evolution.pendingChoice,def=EVOLUTION_TRAITS[p.trait];
@@ -4132,7 +4485,7 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
-    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, DECISION_DEFINITION, decisionRate,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -4156,7 +4509,8 @@
     livingUnlocked, livingConfig, livingMood, chooseLivingStance, spendBond,
     computeLivingDreamPlan, setLivingDreamAllowed, updateLivingTable, applyLivingSleep,
     liveTableUnlocked, liveTableConfig, previewLiveTableChange, applyLiveTableChange,
-    evolutionUnlocked, evolutionConfig, previewEvolution, applyEvolutionChoice, updateEvolution, applyEvolutionHypothesis,
+    evolutionUnlocked, evolutionConfig, previewEvolution, applyEvolutionChoice, updateEvolution, applyEvolutionHypothesis, evolutionStabilizeCost,
+    contractClausesUnlocked, contractClausesConfig, previewContractClause, applyContractClause, updateContractClauses, settleContractClauses,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };

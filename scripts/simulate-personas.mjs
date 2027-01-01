@@ -866,3 +866,132 @@ assert.ok(maxStrategyShare<=0.6,"jedna strategia P6 nie dominuje ponad 60% build
 assert.ok(Object.values(p6Best).every(r=>r.generation>2&&r.diversity>1&&r.decisions>5),"każda persona hoduje cechy i decyduje P6");
 assert.ok(evoDecOn>evoDecOff+2,"ablacja ewolucji zmienia decyzje");
 console.log("PERSONY P6 OK — werdykt wstępny: KEEP warunkowy ewolucji lite (nie final product, feel do testu z Puszkiem)");
+
+// ---------- Persony P7: klauzule kontraktów ----------
+console.log("\nPersony P7 klauzule (16 seedów × 105 ręcznych kulek, strategie negocjacji):");
+const P7_STRATEGIES={
+  refuse:{label:"odmowa/bazowy"},
+  safe:{label:"bezpieczna 1"},
+  greedy:{label:"zachłanna 3"},
+  adaptive:{label:"adaptacyjna ≤2"},
+  specialist:{label:"specjalistka tras"}
+};
+function runClausePersona(personaId,strategyId,seed,balls=105,clausesEnabled=true){
+  const base=PERSONAS[personaId],p4=P4_PERSONAS[personaId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=30;s.mutationOffers=[];s.prestiges=3;s.sparks=420;
+  s.stage=5;s.highestStage=5;s.coins=5000;s.parts=20;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};s.heat=50;
+  s.layers.recursion.entries=3;s.layers.topology.routesDone=3;s.layers.scale.cyclesDone=25;
+  s.layers.liveTable.requestsDone=3;s.layers.evolution.generation=3;
+  const types=["bumper","bubble","cooler","gate","rotor","pocket","portal","magnet","splitter","bumper","gate","rotor"];
+  C.SOCKETS.forEach((sock,i)=>{s.placedModules[sock.id]={type:types[i],hp:99};});
+  assert.equal(C.chooseFieldLaw(s,p4.law[0],p4.law[1]).ok,true);
+  assert.equal(C.setTopologyPreset(s,"zigzag").ok,true);
+  assert.equal(C.chooseDeepSlot(s,3).ok,true);
+  if(!clausesEnabled)C.setLayerEnabled(s,"contractClauses",false);
+  const board=C.createBoard(s),payouts=[];
+  let decisions=3,interventions=0,aimChanges=0,contracts=0;
+  const coinsStart=s.coins,partsStart=s.parts;
+  for(let i=0;i<balls;i++){
+    if(!s.activeContract){
+      if(s.mutationOffers.length)s.mutationOffers=[];
+      if(!s.offers.length)C.refreshOffers(s);
+      const offer=s.offers.find(o=>!o.boss)||s.offers[0];
+      if(offer&&C.startContract(s,offer.id).ok){decisions++;contracts++;
+        if(clausesEnabled){
+          const cfg=C.contractClausesConfig(s);
+          const offered=cfg.offered.slice().sort((a,b)=>b.forecast-a.forecast);
+          let accepted=0;
+          for(const o of offered){
+            const want=strategyId==="greedy" ? accepted<3
+              : strategyId==="safe" ? accepted<1&&o.forecast>=70
+              : strategyId==="adaptive" ? accepted<2&&o.forecast>=55
+              : strategyId==="specialist" ? accepted<2&&o.forecast>=45&&
+                  ["route_flow","field_borders","heat_band","light_series"].includes(o.id)
+              : false;
+            if(want){if(C.applyContractClause(s,o.id).ok){decisions++;accepted++;}}
+          }
+          if(accepted===0){if(C.applyContractClause(s,"refuse-all").ok)decisions++;}
+          // Odmowa pojedynczych ofert nie jest spamowana jako decyzje:
+          // negocjacja kontraktu to jeden wybór strategii na kontrakt.
+        }
+      }
+    }
+    const active=clausesEnabled?s.layers.contractClauses.active.map(e=>e.id):[];
+    let aim=base.aim[0]+rand()*(base.aim[1]-base.aim[0]);
+    let material=base.material,heatTarget=50;
+    if(active.includes("edge_duty")&&!s.layers.contractClauses.active.find(e=>e.id==="edge_duty").progress){aim=i%2?330+rand()*35:55+rand()*35;aimChanges++;}
+    else if(active.includes("center_rival")){aim=i%2?285+rand()*70:65+rand()*70;aimChanges++;}
+    else if(active.includes("slot_diversity")){aim=[60,140,210,280,350][i%5]+rand()*30-15;aimChanges++;}
+    if(active.includes("light_series")){material="light";aimChanges++;}
+    else if(active.includes("no_heavy")&&material==="heavy"){material="standard";aimChanges++;}
+    else if(active.includes("no_copper")&&material==="copper"){material="standard";aimChanges++;}
+    if(active.includes("heat_band"))heatTarget=55;
+    if(active.includes("cool_head"))heatTarget=30;
+    if(s.layers.chain.value>=4&&C.spendChain(s,"shield").ok){decisions++;interventions++;}
+    const power=base.power[0]+rand()*(base.power[1]-base.power[0]);
+    const ball=C.createBall(s,{x:aim,material,power,rng:rand});
+    const runtime={bubbles:{},rng:rand};
+    for(let step=0;step<1200&&!ball.settled;step++)C.stepBall(s,board,ball,1/60,runtime);
+    assert.ok(ball.settled,`P7 kulka musi się rozliczyć ${personaId}/${strategyId} seed=${seed}`);
+    let result=C.settleBall(s,{coins:C.payoutForBall(s,ball),slotIndex:ball.slotIndex,events:ball.events,
+      material:ball.material,heatAtSettle:s.heat,automated:false,countsForContract:true,
+      contractId:s.activeContract?s.activeContract.id:(resultContractId(s)),
+      fieldCrossings:ball.fieldCrossings||0,topologyEdges:ball.topologyEdges||[],topologyNodes:ball.topologyNodes||[],
+      topologyHits:ball.topologyHits||0,topologyOverloads:ball.topologyOverloads||0});
+    if(result.recursionPending){decisions++;result=C.cashOutRecursion(s);}
+    payouts.push(result.coins||0);
+    s.heat=Math.max(5,Math.min(90,s.heat+(heatTarget-s.heat)*0.15+(rand()*2-1)*4));
+    if(s.coins<500)s.coins=500;
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.contractClauses.precedent));
+  }
+  function resultContractId(){return null;}
+  const netCoins=(s.coins-coinsStart)+(s.parts-partsStart)*5;
+  const mean=netCoins/balls;
+  const payoutMean=payouts.reduce((a,v)=>a+v,0)/balls;
+  const variance=payouts.reduce((a,v)=>a+(v-payoutMean)**2,0)/balls;
+  const cfg=C.contractClausesConfig(s);
+  const score=mean+cfg.precedent*0.12-cfg.brokenTotal*0.35+cfg.recoveries*0.3;
+  return {persona:personaId,strategy:strategyId,coinsPerBall:mean,decisions,interventions,score,
+    contracts,aimChanges,precedent:cfg.precedent,fulfilled:cfg.fulfilled,broken:cfg.brokenTotal,
+    refused:cfg.refused,accepted:cfg.accepted,recoveries:cfg.recoveries,stdDev:Math.sqrt(variance)};
+}
+const P7_SEEDS=16,p7Best={},clauseWins={},clauseScores={};
+for(const id of Object.keys(P7_STRATEGIES)){clauseWins[id]=0;clauseScores[id]=[];}
+for(const personaId of Object.keys(PERSONAS)){
+  const runs=[];for(let seed=1;seed<=P7_SEEDS;seed++)runs.push(runClausePersona(personaId,"adaptive",seed*104729+personaId.length*7919));
+  const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
+  const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
+    fulfilled:avg("fulfilled"),broken:avg("broken"),refused:avg("refused"),recoveries:avg("recoveries"),
+    aimChanges:avg("aimChanges"),stdDev:avg("stdDev"),score:avg("score")};
+  p7Best[personaId]=r;
+  console.log(`${PERSONAS[personaId].label.padEnd(17)} adaptacyjna monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje/35 ${C.decisionRate(r.decisions,105).toFixed(1)} (/100 ${(r.decisions/105*100).toFixed(1)}), interwencje/35 ${C.decisionRate(r.interventions,105).toFixed(1)}, spełnione ${r.fulfilled.toFixed(1)}, złamane ${r.broken.toFixed(1)}, odmowy ${r.refused.toFixed(1)}, powroty ${r.recoveries.toFixed(1)}, zmiany serii ${r.aimChanges.toFixed(1)}, σ ${r.stdDev.toFixed(1)}`);
+}
+for(let seed=1;seed<=P7_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P7_STRATEGIES)){
+    const r=runClausePersona(personaId,strategyId,seed*424243+personaId.length*7919);
+    clauseScores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  clauseWins[best.strategy]++;
+}
+const clauseAvg=Object.fromEntries(Object.entries(clauseScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const clauseOptimum=Math.max(...Object.values(clauseAvg));
+const clauseWithin130=Object.entries(clauseAvg).filter(([,v])=>v>=clauseOptimum/1.3).map(([k])=>k);
+console.log("Strategie P7 per seed×persona:",JSON.stringify(clauseWins),"/",P7_SEEDS*5,"średnie wyniki",JSON.stringify(Object.fromEntries(Object.entries(clauseAvg).map(([k,v])=>[k,+v.toFixed(1)]))));
+console.log(`Strategie w 130% optimum: ${clauseWithin130.join(", ")} (${clauseWithin130.length}/5); odmowa wygrywa ${clauseWins.refuse} seedów`);
+let clauseOn=0,clauseOff=0,clauseDecOn=0,clauseDecOff=0;
+for(let seed=1;seed<=P7_SEEDS;seed++){
+  const on=runClausePersona("economic","adaptive",seed*1234567,105,true);
+  const off=runClausePersona("economic","adaptive",seed*1234567,105,false);
+  clauseOn+=on.score;clauseOff+=off.coinsPerBall;clauseDecOn+=on.decisions;clauseDecOff+=off.decisions;
+}
+clauseOn/=P7_SEEDS;clauseOff/=P7_SEEDS;clauseDecOn/=P7_SEEDS;clauseDecOff/=P7_SEEDS;
+console.log(`Ablacja klauzul: wynik ${clauseOn.toFixed(1)} vs bez ${clauseOff.toFixed(1)}, decyzje/35 ${C.decisionRate(clauseDecOn,105).toFixed(1)} vs ${C.decisionRate(clauseDecOff,105).toFixed(1)}`);
+const maxClauseShare=Math.max(...Object.values(clauseWins))/(P7_SEEDS*5);
+assert.ok(clauseWithin130.length>=3,"co najmniej 3 strategie P7 w 130% optimum");
+assert.ok(maxClauseShare<=0.6,"jedna strategia P7 nie dominuje ponad 60% buildów");
+assert.ok(clauseWins.refuse>0,"odmowa/brak klauzuli wygrywa część seedów");
+assert.ok(Object.values(p7Best).every(r=>r.decisions>5&&r.aimChanges>0),"każda persona negocjuje i zmienia serię pod klauzule");
+assert.ok(clauseDecOn>clauseDecOff+2,"ablacja klauzul zmienia decyzje");
+console.log("PERSONY P7 OK — werdykt wstępny: KEEP warunkowy klauzul kontraktów (nie final product, feel do testu z Puszkiem)");

@@ -1494,3 +1494,143 @@ test("P6: uszkodzony zapis ewolucji bez NaN i bez ukrytych cech", () => {
   assert.equal(clean.layers.evolution.traits.nope, undefined);
   assert.equal(clean.layers.evolution.pendingChoice, null);
 });
+
+function clauseState() {
+  const s = C.defaultState(0);
+  s.contractsDone = 12; s.coins = 1000; s.balls = 99;
+  s.materials = { heavy: 99, light: 99, copper: 99 };
+  s.mutationOffers = [];
+  C.refreshOffers(s);
+  return s;
+}
+function clauseBall(s, slotIndex, material = "light", heat = 50) {
+  return C.settleBall(s, { coins: 30, slotIndex, events: ["bumper", "gate", "rotor"],
+    material, heatAtSettle: heat, automated: false, countsForContract: true,
+    contractId: s.activeContract ? s.activeContract.id : null,
+    fieldCrossings: 1, topologyEdges: ["e1", "e2"], topologyNodes: [], topologyHits: 2, topologyOverloads: 0 });
+}
+
+test("P7: migracja P6, odblokowanie i pola kryteriów Puszka", () => {
+  const s = clauseState();
+  const cc = s.layers.contractClauses;
+  for (const f of ["enabled", "unlockedEver", "active", "offered", "decisions",
+    "interventions", "failures", "recoveries", "lastOutcome", "archived"])
+    assert.ok(f in cc, "pole " + f);
+  assert.equal(C.contractClausesUnlocked(s), true);
+  const cfg = C.contractClausesConfig(s);
+  assert.equal(cfg.offered.length, 3);
+  assert.equal(new Set(cfg.offered.map((o) => o.def.type)).size, 3, "oferta różnych typów");
+  const fresh = C.defaultState(0);
+  assert.equal(C.contractClausesUnlocked(fresh), false);
+  assert.equal(C.previewContractClause(fresh, "no_heavy").ok, false);
+});
+
+test("P7: jawny warunek, nagroda, kara, czas i prognoza przed przyjęciem", () => {
+  const s = clauseState();
+  assert.equal(C.startContract(s, s.offers[0].id).ok, true);
+  const prev = C.previewContractClause(s, "heat_band");
+  assert.equal(prev.ok, true);
+  assert.match(prev.condition, /40–70%/);
+  assert.match(prev.reward, /\+13%/);
+  assert.match(prev.penalty, /-11%/);
+  assert.match(prev.duration, /aktywnego kontraktu/);
+  assert.ok(prev.forecast >= 8 && prev.forecast <= 94);
+  assert.match(prev.decision, /ryzyko serii/);
+});
+
+test("P7: algebra maks. 3, konflikt typu i odmowa bez kary", () => {
+  const s = clauseState();
+  C.startContract(s, s.offers[0].id);
+  assert.equal(C.applyContractClause(s, "no_heavy").ok, true);
+  const conflict = C.applyContractClause(s, "no_copper");
+  assert.equal(conflict.ok, false);
+  assert.match(conflict.reason, /Konflikt algebry/);
+  assert.equal(C.applyContractClause(s, "heat_band").ok, true);
+  assert.equal(C.applyContractClause(s, "route_flow").ok, true);
+  const fourth = C.applyContractClause(s, "edge_duty");
+  assert.equal(fourth.ok, false);
+  assert.match(fourth.reason, /Maks\. 3/);
+  const s2 = clauseState();
+  C.startContract(s2, s2.offers[0].id);
+  const coins = s2.coins;
+  const refuse = C.applyContractClause(s2, "refuse-all");
+  assert.equal(refuse.ok, true);
+  assert.equal(s2.coins, coins, "odmowa bez kary monetowej");
+  assert.equal(C.applyContractClause(s2, "no_heavy").ok, false, "odmowa zamyka negocjacje tego kontraktu");
+});
+
+test("P7: spełnienie płaci premię i Precedens, złamanie nie kasuje buildu", () => {
+  const s = clauseState();
+  s.placedModules = { a: { type: "bumper", hp: 9 } };
+  C.startContract(s, s.offers[0].id);
+  C.applyContractClause(s, "no_heavy");
+  C.applyContractClause(s, "center_rival");
+  let r = clauseBall(s, 3, "heavy"); // łamie obie
+  assert.equal(s.layers.contractClauses.active.filter((e) => e.broken).length, 2);
+  assert.equal(s.placedModules.a.type, "bumper", "build zostaje");
+  r = clauseBall(s, 0, "light"); // powrót w tej samej serii
+  assert.ok(s.layers.contractClauses.recoveries >= 1);
+  for (let i = 0; i < 6 && s.activeContract; i++) r = clauseBall(s, 1, "light");
+  assert.ok(r.contractResult);
+  assert.equal(s.layers.contractClauses.active.length, 0);
+  assert.ok(s.layers.contractClauses.brokenTotal >= 2);
+  const s2 = clauseState();
+  C.startContract(s2, s2.offers[0].id);
+  s2.activeContract.target = 999; // seria ma trwać do limitu kulek
+  C.applyContractClause(s2, "light_series");
+  let r2;
+  for (let i = 0; i < 7 && s2.activeContract; i++) r2 = clauseBall(s2, 1, "light");
+  assert.ok(r2.contractResult.clauseResult.fulfilled >= 1);
+  assert.ok(s2.layers.contractClauses.precedent >= 1);
+});
+
+test("P7: usunięcie w serii kosztuje łańcuch, flaga archiwizuje bez duplikacji", () => {
+  const s = clauseState();
+  C.startContract(s, s.offers[0].id);
+  C.applyContractClause(s, "no_heavy");
+  assert.equal(C.applyContractClause(s, "remove:no_heavy").ok, true, "przed serią za darmo");
+  C.applyContractClause(s, "heat_band");
+  clauseBall(s, 1, "light", 50);
+  const denied = C.applyContractClause(s, "remove:heat_band");
+  assert.equal(denied.ok, false, "w serii wymaga łańcucha");
+  s.layers.chain.value = 4;
+  assert.equal(C.applyContractClause(s, "remove:heat_band").ok, true);
+  assert.equal(s.layers.chain.value, 2);
+  assert.equal(s.layers.contractClauses.interventions, 1);
+  s.layers.contractClauses.precedent = 12;
+  C.applyContractClause(s, "route_flow");
+  const parts = s.parts;
+  const off = C.setLayerEnabled(s, "contractClauses", false);
+  assert.equal(off.conversion.parts, 2);
+  assert.equal(off.conversion.archivedPrecedent, 2);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true, "baza grywalna bez P7");
+  assert.equal(C.setLayerEnabled(s, "contractClauses", true).ok, true);
+  assert.equal(s.layers.contractClauses.precedent, 2);
+  assert.equal(s.layers.contractClauses.active.length, 1);
+  assert.equal(s.parts, parts + 2, "brak duplikacji");
+});
+
+test("P7: uszkodzony zapis klauzul bez NaN i bez ukrytych umów", () => {
+  const raw = clauseState();
+  raw.layers.contractClauses = { enabled: true, precedent: Infinity,
+    active: [{ id: "no_heavy", progress: NaN }, { id: "no_copper" }, { id: "nope" },
+      { id: "heat_band" }, { id: "route_flow" }, { id: "edge_duty" }],
+    offered: ["nope", "heat_band", "heat_band"] };
+  const clean = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.ok(Number.isFinite(clean.layers.contractClauses.precedent));
+  assert.ok(clean.layers.contractClauses.active.length <= 3);
+  assert.equal(new Set(clean.layers.contractClauses.active.map((e) =>
+    C.CONTRACT_CLAUSES[e.id].type)).size, clean.layers.contractClauses.active.length);
+  assert.deepEqual(clean.layers.contractClauses.offered, ["heat_band"]);
+});
+
+test("P6/P7: koszt stabilizacji rośnie z generacją i różnorodnością", () => {
+  const s = clauseState();
+  s.prestiges = 3; s.sparks = 320;
+  const ev = s.layers.evolution;
+  assert.equal(C.evolutionStabilizeCost(ev), 2);
+  ev.generation = 36;
+  ev.traits = { edge: { level: 1 }, center: { level: 1 }, heat: { level: 1 },
+    cool: { level: 1 }, route: { level: 1 } };
+  assert.equal(C.evolutionStabilizeCost(ev), 2 + 3 + 2);
+});

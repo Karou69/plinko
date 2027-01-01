@@ -854,12 +854,15 @@
       ["liveTable", "Żywy stół lite", layers.liveTable.enabled,
         "Wyłączenie: Więź konwertuje się 5:1 na części, reszta Więzi oraz nastrój, odcisk, prośba i plan snu trafiają do archiwum i wracają po włączeniu bez duplikacji."],
       ["evolution", "Ewolucja lite", layers.evolution.enabled,
-        "Wyłączenie: biomasa konwertuje się 5:1 na części, reszta biomasy oraz cechy, rodowód i zapowiedziany wybór trafiają do archiwum i wracają po włączeniu bez duplikacji."]
+        "Wyłączenie: biomasa konwertuje się 5:1 na części, reszta biomasy oraz cechy, rodowód i zapowiedziany wybór trafiają do archiwum i wracają po włączeniu bez duplikacji."],
+      ["contractClauses", "Klauzule kontraktów", layers.contractClauses.enabled,
+        "Wyłączenie: Precedensy konwertują się 5:1 na części, reszta oraz aktywne/oferowane klauzule trafiają do archiwum; aktywny kontrakt dokańcza się na bazowych zasadach."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
       (id !== "liveTable" || unlocked("liveTable") || layers.liveTable.bond > 0 || layers.liveTable.archived) &&
-      (id !== "evolution" || unlocked("evolution") || layers.evolution.biomass > 0 || layers.evolution.archived));
+      (id !== "evolution" || unlocked("evolution") || layers.evolution.biomass > 0 || layers.evolution.archived) &&
+      (id !== "contractClauses" || unlocked("contractClauses") || layers.contractClauses.precedent > 0 || layers.contractClauses.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1117,6 +1120,25 @@
         <p class="next-unlock">${esc(goal.next)}</p>`;
     }
   }
+  function clausesHtml() {
+    const cfg=C.contractClausesConfig(state);
+    if(!cfg.unlocked)return `<h3>Klauzule kontraktów</h3>${lockedCard("contractClauses","Najpierw ewolucja: kontrakt stanie się umową o regułach, którą negocjujesz albo odmawiasz.")}`;
+    if(!cfg.enabled)return `<h3>Klauzule kontraktów</h3><div class="card"><p>Warstwa jest wyłączona. Kontrakty działają na bazowych zasadach, umowy i Precedensy czekają w archiwum.</p></div>${layerToggleHtml()}`;
+    const activeRows=cfg.active.length?cfg.active.map(a=>`<p><strong>${a.def.glyph} ${esc(a.def.name)} · ${esc(a.status)}</strong> ${Math.min(a.progress,a.target)}/${a.target}<br>
+      ${esc(a.def.condition)} Nagroda +${a.def.rewardPct}%, kara -${a.def.penaltyPct}% i +3% ciepła.
+      <button type="button" class="ghost-btn" data-action="clause-apply" data-id="remove:${a.id}">Usuń klauzulę${a.ballsSeen>0?" za 2 Łańcucha":" przed serią"}</button></p>`).join("")
+      :"<p>Brak aktywnych klauzul. Bazowy kontrakt też jest strategią.</p>";
+    const offerRows=cfg.offered.map(o=>`<p><strong>${o.def.glyph} ${esc(o.def.name)}</strong> · prognoza ${o.forecast}% · wartość oczekiwana ${o.expectedPct>0?"+":""}${o.expectedPct}% nagrody<br>
+      Warunek: ${esc(o.condition)}<br>Nagroda: ${esc(o.reward)}<br>Kara: ${esc(o.penalty)}<br>Czas: ${esc(o.duration)} Zmienia decyzję: ${esc(o.decision)}.${o.riskyCombo?" <strong>Kombinacja ryzykowna z aktywną klauzulą.</strong>":""}
+      <span class="policy-grid"><button type="button" class="policy-btn" data-action="clause-apply" data-id="${o.id}">Przyjmij: ${esc(o.def.name)}</button>
+      <button type="button" class="policy-btn" data-action="clause-apply" data-id="refuse:${o.id}">Odrzuć bez kary</button></span></p>`).join("");
+    return `<h3>Klauzule kontraktów</h3><div class="card">
+      <p><strong>Aktywne ${cfg.active.length}/3</strong> · Precedens ${cfg.precedent} · spełnione ${cfg.fulfilled} · złamane ${cfg.brokenTotal} · odmowy ${cfg.refused} · powroty ${cfg.recoveries}</p>
+      <p>${esc(cfg.lastOutcome)}</p>${activeRows}
+      ${cfg.offered.length?`<p><strong>Oferta negocjacji</strong> (różne typy, maks. 3 aktywne; przyjmowanie wszystkiego nie jest optimum):</p>${offerRows}
+      <button type="button" class="ghost-btn" data-action="clause-apply" data-id="refuse-all">Odmów negocjacji: kontrakt bazowy bez kary</button>`:"<p>Brak oferty dla tego kontraktu po odmowie albo przy 3 aktywnych klauzulach.</p>"}
+    </div>`;
+  }
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -1125,7 +1147,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
+        ${clausesHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -1135,7 +1157,7 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
-      ${fieldsHtml()}${mutationsHtml()}
+      ${clausesHtml()}${fieldsHtml()}${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
@@ -1246,7 +1268,7 @@
       ${t.level>0?`<button type="button" class="ghost-btn" data-action="evolution-choice" data-id="cull:${t.def.id}" ${cfg.biomass<1?"disabled":""}>Przytnij za 1 biomasę</button>`:""}</p>`).join("");
     const choiceButtons=p?`<div class="policy-grid">
       <button type="button" class="policy-btn" data-action="evolution-choice" data-id="breed:${p.trait}">Hoduj ${esc(p.def.name)} · ${p.chance}%</button>
-      <button type="button" class="policy-btn" data-action="evolution-choice" data-id="stabilize:${p.trait}" ${cfg.biomass<2?"disabled":""}>Stabilizuj za 2 biomasy · 100%</button>
+      <button type="button" class="policy-btn" data-action="evolution-choice" data-id="stabilize:${p.trait}" ${cfg.biomass<cfg.stabilizeCost?"disabled":""}>Stabilizuj za ${cfg.stabilizeCost} biomasy · 100%</button>
       <button type="button" class="policy-btn" data-action="evolution-choice" data-id="risk:${p.trait}">Ryzykuj skok · ${Math.max(30,Math.min(85,p.chance-15))}%</button>
       <button type="button" class="policy-btn" data-action="evolution-choice" data-id="reject:${p.trait}">Odrzuć · +2 biomasy</button></div>
       <p>Rodzic: ${esc(p.parent)}. Przyczyna: ${esc(p.cause)}. Porażka hodowli nic nie zabiera; porażka ryzyka cofa cechę o 1 poziom, zapowiedziane przed wyborem.</p>`:
@@ -1586,7 +1608,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1606,7 +1628,10 @@
           " Więzi oraz nastrój, odcisk, prośba i plan snu trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
         evolution: "<p>Biomasa: <strong>" + layers.evolution.biomass + "</strong> → <strong>" +
           Math.floor(layers.evolution.biomass / 5) + " części</strong> (5:1), reszta " + (layers.evolution.biomass % 5) +
-          " biomasy oraz cechy, rodowód i zapowiedziany wybór trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+          " biomasy oraz cechy, rodowód i zapowiedziany wybór trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
+        contractClauses: "<p>Precedensy: <strong>" + layers.contractClauses.precedent + "</strong> → <strong>" +
+          Math.floor(layers.contractClauses.precedent / 5) + " części</strong> (5:1), reszta " + (layers.contractClauses.precedent % 5) +
+          " oraz aktywne/oferowane klauzule trafią do archiwum. Aktywny kontrakt dokończy się na bazowych zasadach.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1697,6 +1722,9 @@
     }
     else if (action === "living-dream") {
       const r=C.setLivingDreamAllowed(state,id==="1"); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "clause-apply") {
+      const r=C.applyContractClause(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
@@ -1926,6 +1954,7 @@
     living: () => C.liveTableConfig(state),
     liveTable: () => C.liveTableConfig(state),
     evolution: () => C.evolutionConfig(state),
+    contractClauses: () => C.contractClausesConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

@@ -379,6 +379,35 @@ click("layer-toggle", "evolution");
 check("ponowne włączenie ewolucji przywraca cechy bez duplikacji",
   T.evolution().enabled && T.evolution().traits.find((x) => x.def.id === "center").level === 1);
 
+// --- P7: klauzule kontraktów ---
+T.state.contractsDone = 12; T.state.coins = 1000; T.state.mutationOffers = [];
+C.refreshOffers(T.state); T.refresh();
+check("klauzule odblokowane po kontraktach",
+  T.unlocks().find((l) => l.id === "contractClauses").unlocked);
+let clausePanel = T.openPanel("contracts");
+check("panel klauzul pokazuje warunek, nagrodę, karę, czas i prognozę",
+  /Klauzule kontraktów/.test(clausePanel) && /Warunek:/.test(clausePanel) &&
+  /Nagroda:/.test(clausePanel) && /Kara:/.test(clausePanel) && /Czas:/.test(clausePanel) &&
+  /prognoza/.test(clausePanel) && /Odmów negocjacji/.test(clausePanel));
+const offeredId = T.contractClauses().offered[0].id;
+click("clause-apply", offeredId);
+check("przyjęcie klauzuli z panelu działa", T.contractClauses().active.length === 1);
+clausePanel = T.openPanel("contracts");
+check("aktywna klauzula widoczna z postępem i usunięciem",
+  /Aktywne 1\/3/.test(clausePanel) && /Usuń klauzulę/.test(clausePanel));
+click("clause-apply", "refuse-all");
+check("odmowa negocjacji z panelu bez kary", T.contractClauses().refused >= 1);
+T.openPanel("contracts");
+click("layer-toggle", "contractClauses");
+check("flaga klauzul pokazuje konwersję Precedensów 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie klauzul archiwizuje umowy", !T.contractClauses().enabled);
+T.openPanel("contracts");
+click("layer-toggle", "contractClauses");
+check("ponowne włączenie klauzul przywraca aktywną umowę bez duplikacji",
+  T.contractClauses().enabled && T.contractClauses().active.length === 1);
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

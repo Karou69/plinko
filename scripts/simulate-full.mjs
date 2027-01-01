@@ -15,6 +15,7 @@ const runtime = { bubbles: {}, rng };
 let board = C.createBoard(s);
 let activeSec = 0, offlineSec = 0, drops = 0, autoDrops = 0, offlineCoins = 0, offlineParts = 0;
 let decisions = 0, interventions = 0;
+const negotiatedContracts = new Set();
 const milestones = {};
 const seen = { modules: new Set(), generators: new Set(), doctrines: new Set(), galaxies: new Set(), duty: new Set() };
 const fmtT = (sec) => sec < 3600 ? (sec / 60).toFixed(1) + " min" : (sec / 3600).toFixed(2) + " h";
@@ -87,10 +88,28 @@ function spend() {
       const level = ev.traits[trait]?.level || 0;
       let choice = `breed:${trait}`;
       if (trait === "center" && cfg.diversity >= 3 && level >= 2) choice = `reject:${trait}`;
-      else if (ev.biomass >= 4 && level >= 1) choice = `stabilize:${trait}`;
+      else if (ev.biomass >= C.evolutionStabilizeCost(ev) + 2 && level >= 1) choice = `stabilize:${trait}`;
       const r = C.applyEvolutionChoice(s, choice);
       if (r.ok) { decisions++; if (choice.startsWith("stabilize")) interventions++;
         mark("generacja ewolucji: " + choice); }
+    }
+  }
+  // P7: klauzule — bot negocjuje jak gracz: maks. 2 o dobrej prognozie,
+  // inaczej świadoma odmowa. Decyzje liczone osobno od checklisty endgame.
+  if (C.contractClausesUnlocked(s) && s.activeContract &&
+      s.layers.contractClauses.boundContractId === s.activeContract.id &&
+      !negotiatedContracts.has(s.activeContract.id)) {
+    negotiatedContracts.add(s.activeContract.id);
+    mark("klauzule kontraktów odblokowane");
+    const offered = C.contractClausesConfig(s).offered.slice().sort((a, b) => b.forecast - a.forecast);
+    let accepted = 0;
+    for (const o of offered) {
+      if (accepted < 2 && o.forecast >= 55 && C.applyContractClause(s, o.id).ok) {
+        decisions++; accepted++; mark("klauzula przyjęta: " + o.id);
+      }
+    }
+    if (accepted === 0 && C.applyContractClause(s, "refuse-all").ok) {
+      decisions++; mark("klauzule: odmowa negocjacji");
     }
   }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
@@ -180,6 +199,10 @@ function dropOne(automated) {
     else if (target === "edge" || target === "route") aimX = drops % 2 ? 300 + rng() * 60 : 60 + rng() * 60;
     else if (target === "field") aimX = 150 + rng() * 120;
   }
+  const clauseIds = !automated ? s.layers.contractClauses.active.map((e) => e.id) : [];
+  if (clauseIds.includes("edge_duty")) aimX = drops % 2 ? 320 + rng() * 45 : 55 + rng() * 45;
+  else if (clauseIds.includes("center_rival")) aimX = drops % 2 ? 290 + rng() * 65 : 65 + rng() * 65;
+  else if (clauseIds.includes("slot_diversity")) aimX = [60, 140, 210, 280, 350][drops % 5] + rng() * 30 - 15;
   const route = s.layers.topology.route;
   if (!automated && route) aimX = route.id === "center" ? 175 + rng() * 70
     : route.id === "edge" ? (rng() < 0.5 ? 55 + rng() * 70 : 295 + rng() * 70)
@@ -260,6 +283,8 @@ while (activeSec < maxActive) {
   if (s.automation.unlocked) mark("automatyzacja");
   if (s.permanentMutations.length >= 1) mark("mutacja trwała");
   if (s.achievements.length >= 6) mark("wszystkie osiągnięcia");
+  if (s.layers.contractClauses.fulfilled >= 6 && s.layers.contractClauses.decisions >= 10 &&
+      s.layers.contractClauses.refused >= 2) mark("checklista klauzul P7 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -276,6 +301,8 @@ while (activeSec < maxActive) {
     s.layers.liveTable.dreamShifts >= 1 &&
     s.layers.evolution.generation >= 18 && s.layers.evolution.decisions >= 18 &&
     C.evolutionConfig(s).diversity >= 6 &&
+    s.layers.contractClauses.fulfilled >= 6 && s.layers.contractClauses.decisions >= 10 &&
+    s.layers.contractClauses.refused >= 2 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -365,6 +392,10 @@ console.log(JSON.stringify({
     biomass: s.layers.evolution.biomass, decisions: s.layers.evolution.decisions,
     interventions: s.layers.evolution.interventions, failures: s.layers.evolution.failures,
     recoveries: s.layers.evolution.recoveries, parents: s.layers.evolution.parents.length },
+  klauzule: { precedent: s.layers.contractClauses.precedent, accepted: s.layers.contractClauses.accepted,
+    refused: s.layers.contractClauses.refused, fulfilled: s.layers.contractClauses.fulfilled,
+    broken: s.layers.contractClauses.brokenTotal, recoveries: s.layers.contractClauses.recoveries,
+    decisions: s.layers.contractClauses.decisions, interventions: s.layers.contractClauses.interventions },
   decyzjeAktywne: decisions, interwencje: interventions,
   decyzjeNa35: Math.round(C.decisionRate(decisions, Math.max(1, drops - autoDrops)) * 10) / 10,
   interwencjeNa35: Math.round(C.decisionRate(interventions, Math.max(1, drops - autoDrops)) * 10) / 10,

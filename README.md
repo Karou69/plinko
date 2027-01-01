@@ -183,7 +183,7 @@ Kryteria P5 Puszka: `docs/LIVE_TABLE_CRITERIA_P5.md`, `npm run simulate:live-tab
 
 Persony P5 Puszka: `docs/P5_PERSONAS.md`.
 
-## Ewolucja lite (P6) oraz kryteria P7
+## Ewolucja lite (P6)
 
 Po 3 prestiżach, przy 300 Iskrach, po 3 prośbach żywego stołu albo 25 cyklach
 skali populacja kulek staje się ekosystemem. Sześć cech (Biegacz krawędzi,
@@ -203,7 +203,34 @@ API: `evolutionUnlocked`, `evolutionConfig`, `previewEvolution`,
 namespace `layers.evolution` z polami generation/traits/parents/pendingChoice/
 decisions/interventions/failures/recoveries/lastOutcome/archived.
 
-Kryteria P7 klauzul kontraktów Puszka: `docs/CONTRACT_CLAUSES_CRITERIA_P7.md`,
-`npm run simulate:clauses`; API na przyszłość
-`contractClausesUnlocked/contractClausesConfig/previewContractClause/applyContractClause`,
-namespace `layers.contractClauses`.
+Koszt stabilizacji rośnie z generacją i różnorodnością populacji.
+
+## Klauzule kontraktów (P7) oraz kryteria P8/P9
+
+Po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po
+4 prestiżach kontrakt staje się umową o regułach. Gracz negocjuje maks.
+3 aktywne klauzule różnych typów z katalogu 13 reguł (zakazy, pasma ciepła,
+trasy, sekwencje, limity, obowiązki, terytorium pola/środka). Każda oferta
+pokazuje warunek, nagrodę, karę, czas, prognozę z jawnego stanu stołu i to,
+jaką decyzję zmienia w serii: aim, materiał, pole, topologię albo
+interwencję. Kombinacja klauzul dzieli premię, kara zostaje pełna, więc
+przyjmowanie wszystkiego nie jest optimum. Odmowa negocjacji bez kary jest
+realną strategią. Złamana miękka klauzula nie kończy kontraktu ani nie
+kasuje buildu; powrót możliwy w tej samej albo następnej serii. Spełnienie
+daje premię monet i Precedens (cap 99). Wyłączenie warstwy konwertuje
+Precedensy 5:1 na części, aktywne/oferowane klauzule trafiają do archiwum,
+aktywny kontrakt dokańcza się na bazowych zasadach.
+
+Kryteria P7 Puszka: `docs/CONTRACT_CLAUSES_CRITERIA_P7.md`,
+`npm run simulate:clauses`. API: `contractClausesUnlocked`,
+`contractClausesConfig`, `previewContractClause(state, clauseId)`,
+`applyContractClause(state, clauseId)` (id / `refuse:id` / `remove:id` /
+`refuse-all`), `setLayerEnabled(state,"contractClauses",enabled)`;
+namespace `layers.contractClauses` z polami active/offered/decisions/
+interventions/failures/recoveries/lastOutcome/archived oraz precedent/
+accepted/refused/fulfilled/brokenTotal.
+
+Kryteria P8 frakcji i reaktorów statystycznych Puszka:
+`docs/FACTIONS_REACTORS_CRITERIA_P8.md`, `npm run simulate:factions`.
+Kryteria P9 fabryki stołów Puszka: `docs/FACTORY_CRITERIA_P9.md`,
+`npm run simulate:factory`.
