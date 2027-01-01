@@ -217,3 +217,26 @@ moduły, kontrakty i ekonomię, a przy braku WASM używa identycznego fallbacku 
 Ten sam kod C++ ma testy hostowe i benchmark; skrypt porównuje krok fizyki JS
 i WASM przy dużej liczbie kulek. Dzięki temu APK arm64 dostaje szybki rdzeń bez
 przepisywania UI i bez pobierania toolchainu.
+
+## Wkład Puszka: seria, mutacje i maszyna probabilistyczna
+
+Puszek, Muse Aleksandry, zaproponował ujęcie gry jako projektowania maszyny
+probabilistycznej: krótkie serie, obserwacja rozkładu wyników i wybór mutacji
+zmieniającej fizykę. Przyjmujemy najmocniejsze elementy, bez zamieniania gry
+w osobny roguelike:
+
+- Po bossie i co kilka kontraktów gracz wybiera **1 z 3 mutacji** na kolejny
+  odcinek biegu. Mutacje mają korzyść i koszt: studnia grawitacyjna, śliskie
+  kołki, kruche ale bogate moduły, dryf magnetyczny, chłodny reaktor z niższą
+  wypłatą, jackpot krawędzi. Zmieniają trajektorie i rozkład slotów, a nie
+  tylko mnożnik.
+- Kontrakt **zakładu na rozkład**: gracz przewiduje strefę slotów i musi trafić
+  ją określoną liczbę razy w limicie kulek.
+- Porażka kontraktu daje **dane badawcze**. Można je wymieniać na części albo
+  losować nowe mutacje, więc przegrana też buduje maszynę.
+- Buildy wynikają z połączenia doktryny, modułów, materiałów i mutacji:
+  precyzyjny, hazardowy pod krawędzie, magnetyczny, ciężki, chłodny idle.
+  Boss-reguły mają karać jeden dominujący układ.
+- Odrzucamy eventy FOMO, osiągnięcia za klikanie i waluty bez decyzji.
+  Automatyzacja nie może usuwać oglądania fizyki: auto-zrzut jest wolny,
+  słabszy i nie wykonuje kontraktów sekwencji.
