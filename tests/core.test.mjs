@@ -1214,3 +1214,151 @@ test("P4: uszkodzony zapis skali i wielkie prestiże bez NaN/Infinity", () => {
   assert.ok(C.SCALE_PACKS.includes(clean.layers.scale.packSize));
   assert.ok(Number.isFinite(clean.layers.scale.queueRemaining));
 });
+
+function livingState() {
+  const s = scaleState();
+  s.sparks = 220; s.heat = 50;
+  return s;
+}
+function settleLivingManual(s, extra = {}) {
+  return C.settleBall(s, { coins: 20, slotIndex: 2, events: [], material: "standard",
+    heatAtSettle: 50, automated: false, countsForContract: true, contractId: null,
+    fieldCrossings: 0, topologyEdges: [], topologyNodes: [], topologyHits: 0,
+    topologyOverloads: 0, ...extra });
+}
+
+test("P5: migracja P4 dodaje żywy stół, odblokowanie stopniowe i przyczyny nastroju", () => {
+  const old = scaleState(); delete old.layers.liveTable; old.sparks = 120; old.prestiges = 1;
+  old.layers.topology.routesDone = 1; old.layers.scale.cyclesDone = 0;
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(old)), 1000);
+  assert.equal(s.layers.liveTable.enabled, true);
+  assert.equal(C.liveTableUnlocked(s), false);
+  s.prestiges = 2;
+  assert.equal(C.liveTableUnlocked(s), true);
+  s.layers.liveTable.burn = 80; s.layers.liveTable.satiety = 20;
+  const cfg = C.liveTableConfig(s);
+  assert.equal(cfg.mood.id, "burned");
+  assert.ok(cfg.causes.length >= 1 && cfg.causes.length <= 2);
+  assert.match(cfg.prediction, /bez kary|ukojenie/);
+  assert.ok(s.rngStreams.liveTable > 0);
+});
+
+test("P5: postawa i prośba zmieniają decyzje, porażka bez kary i powrót po porażce", () => {
+  const s = livingState();
+  assert.equal(C.chooseLivingStance(s, "feed").ok, true);
+  for (let i = 0; i < 7; i++) settleLivingManual(s, { slotIndex: 2, material: "standard" });
+  assert.equal(s.layers.liveTable.requestsFailed, 1);
+  assert.equal(s.layers.liveTable.awaitingRecovery, true);
+  const coins = s.coins;
+  assert.equal(C.chooseLivingStance(s, "heal").ok, true);
+  for (let i = 0; i < 3; i++) settleLivingManual(s, { slotIndex: i, heatAtSettle: 50 });
+  assert.equal(s.layers.liveTable.requestsDone, 1);
+  assert.equal(s.layers.liveTable.recoveries, 1);
+  assert.ok(s.layers.liveTable.bond >= 2);
+  assert.ok(s.coins >= coins);
+  assert.ok(s.layers.liveTable.decisions >= 2);
+});
+
+test("P5: metabolizm jest przewidywalny: różnorodność syci, przegrzanie i przeciążenie oparzają", () => {
+  const s = livingState();
+  C.chooseLivingStance(s, "feed");
+  const sat0 = s.layers.liveTable.satiety;
+  settleLivingManual(s, { slotIndex: 1, material: "heavy", topologyEdges: ["s0-s3", "s3-s7"], fieldCrossings: 1 });
+  assert.ok(s.layers.liveTable.satiety > sat0);
+  const burn0 = s.layers.liveTable.burn;
+  settleLivingManual(s, { slotIndex: 1, heatAtSettle: 90, topologyOverloads: 2, overheated: true });
+  assert.ok(s.layers.liveTable.burn > burn0 + 20);
+  assert.equal(s.layers.liveTable.imprintSlot, 1);
+  assert.ok(s.layers.liveTable.imprintCount >= 2);
+  const autoBond = s.layers.liveTable.bond;
+  settleLivingManual(s, { automated: true, slotIndex: 5, heatAtSettle: 50 });
+  assert.equal(s.layers.liveTable.bond, autoBond, "automatyka nie farmi Więzi");
+});
+
+test("P5: Więź wydaje się na ukojenie i kotwicę odcisku, nie na czysty mnożnik", () => {
+  const s = livingState();
+  s.layers.liveTable.bond = 6; s.layers.liveTable.burn = 70; s.heat = 80;
+  assert.equal(C.spendBond(s, "soothe").ok, true);
+  assert.equal(s.layers.liveTable.burn, 35);
+  assert.equal(s.heat, 68);
+  assert.equal(C.spendBond(s, "anchor", 3).ok, true);
+  const coins = s.coins;
+  const r = settleLivingManual(s, { coins: 100, slotIndex: 2 });
+  assert.ok(r.liveTableResult.bonusCoins >= 2);
+  assert.ok(s.coins > coins + 100);
+  assert.equal(s.layers.liveTable.interventions, 2);
+});
+
+test("P5: sen offline nie farmi Więzi i przestawia moduł tylko po zapowiedzi oraz zgodzie", () => {
+  const s = livingState();
+  s.generators.peg_bot = 2; s.layers.liveTable.bond = 3; s.layers.liveTable.burn = 60;
+  const before = JSON.stringify(s.placedModules);
+  s.lastSavedAt = 0;
+  let report = C.applyOffline(s, 3600 * 1000);
+  assert.equal(s.layers.liveTable.bond, 3);
+  assert.equal(JSON.stringify(s.placedModules), before, "bez zgody build nieruchomy");
+  assert.ok(s.layers.liveTable.burn < 60);
+  assert.equal(report.liveTableDreamShift, null);
+  const plan = C.setLivingDreamAllowed(s, true);
+  assert.equal(plan.ok, true);
+  assert.ok(plan.plan.from && plan.plan.to && plan.plan.reason.length > 10);
+  s.lastSavedAt = 0;
+  report = C.applyOffline(s, 3600 * 1000);
+  assert.ok(report.liveTableDreamShift);
+  assert.equal(s.layers.liveTable.dreamShifts, 1);
+  assert.equal(Object.keys(s.placedModules).length, JSON.parse(before) ? Object.keys(JSON.parse(before)).length : 0);
+});
+
+test("P5: flaga wyłączenia konwertuje Więź i archiwizuje pamięć bez duplikacji", () => {
+  const s = livingState();
+  C.chooseLivingStance(s, "train");
+  s.layers.liveTable.bond = 12; s.layers.liveTable.satiety = 73; s.layers.liveTable.burn = 22;
+  const parts = s.parts;
+  const off = C.setLayerEnabled(s, "liveTable", false);
+  assert.equal(off.ok, true);
+  assert.equal(off.conversion.parts, 2);
+  assert.equal(off.conversion.archivedBond, 2);
+  assert.equal(s.parts, parts + 2);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true, "wcześniejsze warstwy grywalne bez P5");
+  const on = C.setLayerEnabled(s, "liveTable", true);
+  assert.equal(on.ok, true);
+  assert.equal(s.layers.liveTable.bond, 2);
+  assert.equal(s.layers.liveTable.stance, "train");
+  assert.equal(s.layers.liveTable.satiety, 73);
+  assert.equal(s.parts, parts + 2, "brak duplikacji części");
+});
+
+test("P5: uszkodzony zapis żywego stołu bez NaN/Infinity i bez losowej kary", () => {
+  const raw = livingState();
+  raw.layers.liveTable = { enabled: true, bond: Infinity, satiety: NaN, burn: 999,
+    stance: "nope", request: { stance: "nope" }, dreamPlan: { from: "x", to: "y" },
+    imprintSlot: 99, lastCauses: [123] };
+  const clean = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.ok(Number.isFinite(clean.layers.liveTable.bond));
+  assert.ok(Number.isFinite(clean.layers.liveTable.satiety));
+  assert.equal(clean.layers.liveTable.burn, 100);
+  assert.equal(clean.layers.liveTable.stance, "feed");
+  assert.equal(clean.layers.liveTable.request, null);
+  assert.equal(clean.layers.liveTable.dreamPlan, null);
+});
+
+test("P5: API kryteriów Puszka — liveTable, preview/apply i zapowiedź zmiany", () => {
+  const s = livingState();
+  assert.equal(C.liveTableUnlocked(s), true);
+  const cfg = C.liveTableConfig(s);
+  assert.equal(cfg.mode, s.layers.liveTable.mode);
+  assert.ok("pendingChange" in s.layers.liveTable);
+  assert.ok("announcedAt" in s.layers.liveTable);
+  assert.ok("failures" in s.layers.liveTable);
+  const preview = C.previewLiveTableChange(s, "heal");
+  assert.equal(preview.ok, true);
+  assert.equal(preview.seed, s.rngStreams.liveTable);
+  assert.ok(preview.before.samples === 160 && preview.after.samples === 160);
+  assert.ok(Number.isFinite(preview.delta.meanPayout));
+  assert.equal(s.layers.liveTable.stance, "feed", "preview nie mutuje stanu");
+  const applied = C.applyLiveTableChange(s, "heal");
+  assert.equal(applied.ok, true);
+  assert.equal(s.layers.liveTable.mode, "heal");
+  assert.equal(s.layers.liveTable.pendingChange.id, "heal");
+  assert.equal(C.applyLiveTableChange(s, "nope").ok, false);
+});

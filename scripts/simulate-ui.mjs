@@ -313,6 +313,42 @@ click("layer-toggle", "scale");
 check("ponowne włączenie skali przywraca paczkę bez duplikacji",
   T.scale().enabled && T.scale().queueRemaining === 10 && T.scale().policy.id === "cartographer");
 
+// --- P5 żywy stół lite ---
+T.state.sparks = Math.max(T.state.sparks, 220);
+T.state.layers.liveTable.bond = 6;
+T.state.layers.liveTable.burn = 70;
+T.refresh();
+check("żywy stół odblokowany po prestiżach/Iskrach",
+  T.unlocks().find((l) => l.id === "liveTable").unlocked);
+let livingPanel = T.openPanel("table");
+check("panel żywego stołu pokazuje nastrój, przyczyny, prośbę i postawy",
+  /Żywy stół lite/.test(livingPanel) && /Nastrój:/.test(livingPanel) &&
+  /Przyczyny:/.test(livingPanel) && /Prośba:/.test(livingPanel) &&
+  /Karmienie/.test(livingPanel) && /Tresura/.test(livingPanel) && /Leczenie/.test(livingPanel) &&
+  /Offline nie farmi Więzi/.test(livingPanel));
+click("living-stance", "heal");
+check("postawa leczenia zmienia prośbę stołu",
+  T.liveTable().stance.id === "heal" && T.liveTable().request.stance === "heal");
+click("living-soothe");
+check("ukojenie wydaje Więź i obniża oparzenie",
+  T.liveTable().bond === 4 && T.liveTable().burn === 35);
+click("living-anchor", "3");
+check("kotwica odcisku ustawia slot za Więź",
+  T.liveTable().bond === 1 && T.liveTable().anchorSlot === 3 && T.liveTable().anchorBalls === 12);
+click("living-dream", "1");
+check("sen pokazuje plan i wymaga zgody na przestawienie",
+  T.liveTable().dreamPlan && T.liveTable().dreamPlan.allowed && /Sen zapowiedziany/.test(T.panelHtml()));
+T.openPanel("table");
+click("layer-toggle", "liveTable");
+check("flaga żywego stołu pokazuje konwersję Więzi 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie żywego stołu archiwizuje pamięć", !T.liveTable().enabled);
+T.openPanel("table");
+click("layer-toggle", "liveTable");
+check("ponowne włączenie żywego stołu przywraca pamięć bez duplikacji",
+  T.liveTable().enabled && T.liveTable().stance.id === "heal");
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

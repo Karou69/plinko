@@ -505,6 +505,18 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
       desc:"Wysoki próg: czeka na mocne cykle, daje więcej Iskier i Cykli, ale paczka stoi, gdy model jest za słaby. Rekurencja nurkuje do poziomu 2." }
   });
   const SCALE_PACKS = Object.freeze([1,10,100,1000]);
+  // P5 żywy stół lite: nastrój jest funkcją jawnych zmiennych, prośba ma
+  // znany warunek, a sen offline przestawia moduł tylko po zapowiedzi.
+  const LIVING_STANCES = Object.freeze({
+    feed:{id:"feed",name:"Karmienie",glyph:"◍",request:"Różnorodna seria",desc:"Stół prosi o różne sloty/materiały. Nagroda: Więź i części.",target:3,balls:7},
+    train:{id:"train",name:"Tresura",glyph:"⌁",request:"Seria przepływu",desc:"Stół prosi o trasy topologii, granice pola albo sukces łańcucha. Nagroda: Więź i Spoiwo.",target:3,balls:7},
+    heal:{id:"heal",name:"Leczenie",glyph:"✚",request:"Chłodna seria",desc:"Stół prosi o ciepło 20–80% i maks. 1 przeciążenie. Nagroda: więcej Więzi, chłodzenie, naprawa organu i tarcza łańcucha.",target:3,balls:7}
+  });
+  const LIVING_MOODS = Object.freeze({
+    calm:{id:"calm",name:"spokojny",glyph:"○"}, content:{id:"content",name:"zadowolony",glyph:"●"},
+    hungry:{id:"hungry",name:"głodny",glyph:"◍"}, restless:{id:"restless",name:"niespokojny",glyph:"◐"},
+    burned:{id:"burned",name:"oparzone",glyph:"▲"}, sleepy:{id:"sleepy",name:"senny",glyph:"☾"}
+  });
   const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
@@ -546,7 +558,13 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
         threshold:16, packSize:10, queueRemaining:0, queueTotal:0, progress:0,
         packsDone:0, cyclesDone:0, prestigesFromPacks:0, sparksFromPacks:0,
         gateStops:0, decisions:0, policyChanges:0, lastGate:null, lastReport:null, archived:null,
-        lastOutcome:"Skala prestiżu otworzy się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras." }
+        lastOutcome:"Skala prestiżu otworzy się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras." },
+      liveTable:{enabled:true,unlockedEver:false,bond:0,archivedBond:0,satiety:50,burn:0,
+        imprintSlot:null,imprintCount:0,lastSlot:null,lastMaterial:null,stance:"feed",request:null,restBalls:0,
+        anchorSlot:null,anchorBalls:0,anchorHits:0,dreamPlan:null,sleepDebt:0,manualBalls:0,
+        mode:"feed",pendingChange:null,announcedAt:0,failures:0,decisions:0,interventions:0,requestsDone:0,requestsFailed:0,recoveries:0,awaitingRecovery:false,
+        sleepReports:0,dreamShifts:0,lastMood:"calm",lastCauses:[],archived:null,
+        lastOutcome:"Żywy stół obudzi się po 2 prestiżach, przy 200 Iskrach, po 2 kontraktach tras albo 10 cyklach skali."}
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -588,7 +606,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -716,17 +734,55 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
       progress:clamp(num(sc.archived.progress,0),0,20)
     } : null;
     out.scale.lastOutcome = typeof sc.lastOutcome==="string" ? sc.lastOutcome.slice(0,220) : base.scale.lastOutcome;
+    const lv=isObj(raw&&raw.liveTable)?raw.liveTable:{};
+    const cleanDream=d=>isObj(d)&&SOCKETS.some(x=>x.id===d.from)&&SOCKETS.some(x=>x.id===d.to)&&d.from!==d.to?{
+      from:d.from,to:d.to,moduleType:MODULES[d.moduleType]?d.moduleType:null,allowed:!!d.allowed,
+      reason:typeof d.reason==="string"?d.reason.slice(0,180):"Zapowiedziane przestawienie po śnie."}:null;
+    const cleanRequest=r=>isObj(r)&&LIVING_STANCES[r.stance]?{stance:r.stance,
+      target:clamp(int(r.target,3),1,9),progress:clamp(int(r.progress,0),0,9),
+      ballsLeft:clamp(int(r.ballsLeft,7),0,20)}:null;
+    out.liveTable={...base.liveTable,...lv};
+    out.liveTable.enabled=lv.enabled!==false; out.liveTable.unlockedEver=!!lv.unlockedEver;
+    out.liveTable.bond=clamp(int(lv.bond,0),0,12); out.liveTable.archivedBond=clamp(int(lv.archivedBond,0),0,4);
+    out.liveTable.satiety=clamp(num(lv.satiety,50),0,100); out.liveTable.burn=clamp(num(lv.burn,0),0,100);
+    out.liveTable.imprintSlot=Number.isFinite(Number(lv.imprintSlot))&&lv.imprintSlot!==null?clamp(int(lv.imprintSlot,0),0,6):null;
+    out.liveTable.imprintCount=clamp(int(lv.imprintCount,0),0,99);
+    out.liveTable.lastSlot=Number.isFinite(Number(lv.lastSlot))&&lv.lastSlot!==null?clamp(int(lv.lastSlot,0),0,6):null;
+    out.liveTable.lastMaterial=MATERIALS[lv.lastMaterial]?lv.lastMaterial:null;
+    out.liveTable.stance=LIVING_STANCES[lv.stance]?lv.stance:"feed";
+    out.liveTable.request=out.liveTable.enabled?cleanRequest(lv.request):null;
+    if(out.liveTable.request&&out.liveTable.request.ballsLeft<=0)out.liveTable.request=null;
+    out.liveTable.restBalls=clamp(int(lv.restBalls,0),0,30);
+    out.liveTable.anchorSlot=Number.isFinite(Number(lv.anchorSlot))&&lv.anchorSlot!==null?clamp(int(lv.anchorSlot,0),0,6):null;
+    out.liveTable.anchorBalls=clamp(int(lv.anchorBalls,0),0,30); out.liveTable.anchorHits=clamp(int(lv.anchorHits,0),0,99);
+    out.liveTable.dreamPlan=cleanDream(lv.dreamPlan); out.liveTable.sleepDebt=clamp(int(lv.sleepDebt,0),0,3);
+    for(const k of ["manualBalls","decisions","interventions","requestsDone","requestsFailed","recoveries","sleepReports","dreamShifts"])
+      out.liveTable[k]=clamp(int(lv[k],0),0,1000000000);
+    out.liveTable.awaitingRecovery=!!lv.awaitingRecovery;
+    out.liveTable.lastMood=LIVING_MOODS[lv.lastMood]?lv.lastMood:"calm";
+    out.liveTable.lastCauses=Array.isArray(lv.lastCauses)?lv.lastCauses.slice(0,3).map(x=>String(x).slice(0,80)):[];
+    out.liveTable.archived=isObj(lv.archived)?{stance:LIVING_STANCES[lv.archived.stance]?lv.archived.stance:"feed",
+      satiety:clamp(num(lv.archived.satiety,50),0,100),burn:clamp(num(lv.archived.burn,0),0,100),
+      imprintSlot:Number.isFinite(Number(lv.archived.imprintSlot))&&lv.archived.imprintSlot!==null?clamp(int(lv.archived.imprintSlot,0),0,6):null,
+      imprintCount:clamp(int(lv.archived.imprintCount,0),0,99),request:cleanRequest(lv.archived.request),
+      dreamPlan:cleanDream(lv.archived.dreamPlan)}:null;
+    out.liveTable.lastOutcome=typeof lv.lastOutcome==="string"?lv.lastOutcome.slice(0,240):base.liveTable.lastOutcome;
+    out.liveTable.mode=LIVING_STANCES[lv.mode]?lv.mode:out.liveTable.stance;
+    out.liveTable.pendingChange=isObj(lv.pendingChange)?JSON.parse(JSON.stringify(lv.pendingChange)):null;
+    out.liveTable.announcedAt=clamp(int(lv.announcedAt,0),0,1000000000);
+    out.liveTable.failures=clamp(int(lv.failures,out.liveTable.requestsFailed),0,1000000000);
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
+    if (!Number.isFinite(Number(state.rngStreams.liveTable))) state.rngStreams.liveTable = 79;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -913,6 +969,253 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
       return setTopologyMembrane(state,t.membrane,true);
     }
     return {ok:false,reason:"Nieznane wydanie Spoiwa."};
+  }
+
+
+  // P5: żywy stół. Poprzednie warstwy stają się ciałem organizmu:
+  // topologia/pola karmią, ciepło/przeciążenia oparzają, polityki zmieniają
+  // charakter serii, a gracz wybiera postawę i wydaje Więź na interwencje.
+  function livingUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.liveTable.unlockedEver||(state.prestiges||0)>=2||(state.sparks||0)>=200||
+      layers.topology.routesDone>=2||layers.scale.cyclesDone>=10;
+  }
+  function livingMood(state){
+    const lv=ensureLayers(state).liveTable, causes=[];
+    if(lv.burn>=40)causes.push([`oparzenie ${Math.round(lv.burn)}%`,lv.burn]);
+    if(lv.satiety<=35)causes.push([`głód: sytość ${Math.round(lv.satiety)}%`,70-lv.satiety]);
+    if(lv.imprintCount>=4&&lv.imprintSlot!=null)causes.push([`odcisk slotu ${lv.imprintSlot+1} ×${lv.imprintCount}`,45+lv.imprintCount*3]);
+    if(lv.sleepDebt>0)causes.push(["sen offline bez aktywnej serii",42]);
+    if(lv.satiety>=60&&lv.burn<=25)causes.push([`sytość ${Math.round(lv.satiety)}% i niskie oparzenie`,55]);
+    if(lv.bond>=6)causes.push([`Więź ${lv.bond}`,40+lv.bond]);
+    if(!causes.length)causes.push([`sytość ${Math.round(lv.satiety)}%, oparzenie ${Math.round(lv.burn)}%`,10]);
+    causes.sort((a,b)=>b[1]-a[1]);
+    const id=lv.burn>=65?"burned":lv.satiety<=30?"hungry":lv.sleepDebt>0&&lv.manualBalls<3?"sleepy":
+      (lv.burn>=40||lv.imprintCount>=5)?"restless":(lv.satiety>=60&&lv.burn<=25)?"content":"calm";
+    return {mood:LIVING_MOODS[id],causes:causes.slice(0,2).map(x=>x[0]),
+      prediction:id==="burned"?"Prośba leczenia albo ukojenie za Więź; bez kary za ignorowanie.":
+        id==="hungry"?"Różnorodne sloty i materiały szybko podniosą sytość.":
+        id==="restless"?"Zmień slot/trasę albo lecz; powtarzanie wzmacnia odcisk.":
+        id==="content"?"Spełniona prośba daje +1 dodatkowej Więzi.":
+        id==="sleepy"?"Pierwsza aktywna seria budzi stół; offline nie farmi Więzi.":
+        "Reakcja zależy od wybranej postawy i charakteru serii."};
+  }
+  function ensureLivingRequest(state){
+    const lv=ensureLayers(state).liveTable;
+    if(!lv.enabled||!livingUnlocked(state)||lv.request||lv.restBalls>0)return lv.request;
+    const def=LIVING_STANCES[lv.stance];
+    lv.request={stance:lv.stance,target:def.target,progress:0,ballsLeft:def.balls};lv.announcedAt=state.drops||0;syncLiveTableFields(state);
+    lv.lastOutcome=`Stół prosi: ${def.request} (${def.target} sukcesy w ${def.balls} ręcznych kulkach). Ignorowanie nie karze.`;
+    emitEvent(state,"table.request","table",lv.lastOutcome);
+    return lv.request;
+  }
+  function syncLiveTableFields(state){
+    const lv=ensureLayers(state).liveTable;
+    lv.mode=lv.stance;lv.failures=lv.requestsFailed;
+    lv.pendingChange=lv.dreamPlan&&lv.dreamPlan.allowed?{id:"dream",from:lv.dreamPlan.from,to:lv.dreamPlan.to,reason:lv.dreamPlan.reason}:
+      lv.request?{id:lv.request.stance,progress:lv.request.progress,target:lv.request.target,ballsLeft:lv.request.ballsLeft}:null;
+    return lv;
+  }
+  function livingConfig(state){
+    const layers=ensureLayers(state),lv=syncLiveTableFields(state),m=livingMood(state);
+    if(lv.enabled&&livingUnlocked(state)){lv.unlockedEver=true;ensureLivingRequest(state);}
+    return {enabled:lv.enabled,unlocked:livingUnlocked(state),mode:lv.mode,pendingChange:lv.pendingChange,
+      announcedAt:lv.announcedAt,failures:lv.failures,bond:lv.bond,satiety:Math.round(lv.satiety),
+      burn:Math.round(lv.burn),imprintSlot:lv.imprintSlot,imprintCount:lv.imprintCount,stance:LIVING_STANCES[lv.stance],
+      stances:Object.values(LIVING_STANCES),request:lv.request?{...lv.request,def:LIVING_STANCES[lv.request.stance]}:null,
+      restBalls:lv.restBalls,anchorSlot:lv.anchorSlot,anchorBalls:lv.anchorBalls,dreamPlan:lv.dreamPlan,
+      mood:m.mood,causes:m.causes,prediction:m.prediction,decisions:lv.decisions,interventions:lv.interventions,
+      requestsDone:lv.requestsDone,requestsFailed:lv.requestsFailed,recoveries:lv.recoveries,
+      dreamShifts:lv.dreamShifts,lastOutcome:lv.lastOutcome};
+  }
+  function chooseLivingStance(state,stanceId){
+    const lv=ensureLayers(state).liveTable;
+    if(!lv.enabled)return{ok:false,reason:"Warstwa żywego stołu jest wyłączona w prototypie."};
+    if(!livingUnlocked(state))return{ok:false,reason:"Żywy stół obudzi się po 2 prestiżach, przy 200 Iskrach, po 2 kontraktach tras albo 10 cyklach skali."};
+    if(!LIVING_STANCES[stanceId])return{ok:false,reason:"Nieznana postawa wobec stołu."};
+    if(lv.stance===stanceId&&lv.request)return{ok:true,stance:LIVING_STANCES[stanceId],detail:lv.lastOutcome};
+    lv.stance=stanceId;lv.request=null;lv.restBalls=0;lv.decisions++;lv.unlockedEver=true;
+    ensureLivingRequest(state);
+    emitEvent(state,"table.stance","player",`Postawa: ${LIVING_STANCES[stanceId].name}. ${lv.lastOutcome}`);
+    return{ok:true,stance:LIVING_STANCES[stanceId],detail:lv.lastOutcome};
+  }
+  function computeLivingDreamPlan(state){
+    const lv=ensureLayers(state).liveTable, placed=SOCKETS.filter(x=>state.placedModules&&state.placedModules[x.id]);
+    if(!placed.length)return null;
+    const ratio=x=>{const m=state.placedModules[x.id];return m.hp/Math.max(1,moduleMaxHp(state,m.type));};
+    const from=[...placed].sort((a,b)=>ratio(a)-ratio(b))[0];
+    const targetX=lv.imprintSlot==null?210:45+lv.imprintSlot*55;
+    const empty=SOCKETS.filter(x=>!(state.placedModules&&state.placedModules[x.id]));
+    let to=empty.sort((a,b)=>Math.abs(a.x-targetX)-Math.abs(b.x-targetX))[0];
+    if(!to)to=[...placed].filter(x=>x.id!==from.id).sort((a,b)=>
+      ((state.placedModules[b.id].type==="cooler")-(state.placedModules[a.id].type==="cooler"))||ratio(b)-ratio(a))[0];
+    if(!to||to.id===from.id)return null;
+    return {from:from.id,to:to.id,moduleType:state.placedModules[from.id].type,allowed:false,
+      reason:`Po śnie co najmniej 30 min najbardziej uszkodzony moduł ${MODULES[state.placedModules[from.id].type].name} może przejść z ${from.id} do ${to.id}. Bez zgody nic się nie ruszy.`};
+  }
+  function setLivingDreamAllowed(state,allowed){
+    const lv=ensureLayers(state).liveTable;
+    if(!lv.enabled||!livingUnlocked(state))return{ok:false,reason:"Żywy stół nie jest aktywny."};
+    if(!lv.dreamPlan)lv.dreamPlan=computeLivingDreamPlan(state);
+    if(!lv.dreamPlan)return{ok:false,reason:"Brak modułu, który stół mógłby przestawić po śnie."};
+    lv.dreamPlan.allowed=!!allowed;lv.decisions++;lv.announcedAt=state.drops||0;syncLiveTableFields(state);
+    lv.lastOutcome=allowed?`Sen zapowiedziany i dozwolony: ${lv.dreamPlan.reason}`:
+      `Sen bez przestawienia: ${lv.dreamPlan.reason}`;
+    emitEvent(state,allowed?"table.dream_allowed":"table.dream_denied","player",lv.lastOutcome);
+    return{ok:true,plan:lv.dreamPlan,detail:lv.lastOutcome};
+  }
+  function spendBond(state,action,slot){
+    const lv=ensureLayers(state).liveTable;
+    if(!lv.enabled||!livingUnlocked(state))return{ok:false,reason:"Żywy stół nie jest aktywny."};
+    const costs={soothe:2,anchor:3,wake:1};
+    if(!costs[action])return{ok:false,reason:"Nieznana interwencja Więzi."};
+    if(lv.bond<costs[action])return{ok:false,reason:`Interwencja kosztuje ${costs[action]} Więzi, masz ${lv.bond}. Spełniaj prośby stołu.`};
+    if(action==="anchor"&&!(Number.isFinite(Number(slot))&&slot!==null))return{ok:false,reason:"Wybierz slot kotwicy odcisku."};
+    lv.bond-=costs[action];lv.decisions++;lv.interventions++;
+    let detail="";
+    if(action==="soothe"){const b=lv.burn;lv.burn=clamp(lv.burn-35,0,100);state.heat=clamp(state.heat-12,0,100);
+      detail=`Ukojenie: oparzenie ${Math.round(b)}% → ${Math.round(lv.burn)}%, ciepło -12%.`;}
+    else if(action==="anchor"){lv.anchorSlot=clamp(int(slot,3),0,6);lv.anchorBalls=12;lv.anchorHits=0;
+      detail=`Kotwica odcisku na slocie ${lv.anchorSlot+1} przez 12 ręcznych kulek: sąsiedni slot daje premię monet, co 3 trafienia +1 Więź.`;}
+    else{lv.sleepDebt=0;lv.restBalls=0;ensureLivingRequest(state);detail="Stół obudzony aktywną decyzją; prośba jest jawna i bez kary za ignorowanie.";}
+    lv.lastOutcome=detail;emitEvent(state,"table.bond_spent","player",detail);
+    return{ok:true,action,cost:costs[action],bond:lv.bond,detail};
+  }
+  function updateLivingTable(state,outcome,context){
+    const layers=ensureLayers(state),lv=layers.liveTable;
+    if(!lv.enabled||!livingUnlocked(state)||outcome.automated||outcome.countsForContract===false)return null;
+    lv.unlockedEver=true;ensureLivingRequest(state);
+    const prevSlot=lv.lastSlot,prevMaterial=lv.lastMaterial,slot=clamp(int(outcome.slotIndex,3),0,6);
+    const heat=num(outcome.heatAtSettle,state.heat||0),edges=(outcome.topologyEdges||[]).length;
+    const varied=prevSlot==null||slot!==prevSlot||outcome.material!==prevMaterial;
+    lv.manualBalls++;if(lv.sleepDebt>0&&lv.manualBalls>=3)lv.sleepDebt=0;
+    lv.satiety=clamp(lv.satiety-1+(varied?2:-4)+(outcome.material!=="standard"?1:0)+
+      Math.min(2,edges)+Math.min(1,outcome.fieldCrossings||0),0,100);
+    let burnDelta=heat>75?8:heat>60?4:heat>=35&&heat<=65?-3:0;
+    burnDelta+=(outcome.topologyOverloads||0)*6+(outcome.overheated?18:0);
+    if(layers.scale.policy==="sprinter"&&heat>60)burnDelta+=1;
+    if(layers.scale.policy==="guardian")burnDelta-=1;
+    if(context&&context.routeId==="edge"&&context.routeDone)burnDelta-=4;
+    lv.burn=clamp(lv.burn+burnDelta,0,100);
+    if(lv.imprintSlot===slot)lv.imprintCount++;else{lv.imprintSlot=slot;lv.imprintCount=1;}
+    lv.lastSlot=slot;lv.lastMaterial=outcome.material||"standard";
+    let bonusCoins=0,bondGained=0;
+    if(lv.anchorBalls>0){
+      lv.anchorBalls--;
+      if(Math.abs(slot-lv.anchorSlot)===1){lv.anchorHits++;bonusCoins=Math.max(2,Math.round((context&&context.coins||0)*0.08));
+        state.coins+=bonusCoins;state.runCoins+=bonusCoins;state.lifetimeCoins+=bonusCoins;
+        if(lv.anchorHits===3&&lv.bond<12){lv.bond++;bondGained++;}}
+      if(lv.anchorBalls<=0)lv.anchorSlot=null;
+    }
+    let requestResult=null;
+    if(lv.request){
+      const req=lv.request;
+      const success=req.stance==="feed"?varied:
+        req.stance==="train"?(edges>=2||(outcome.fieldCrossings||0)>0||(context&&context.chainSuccess)):
+        (heat>=20&&heat<=80&&(outcome.topologyOverloads||0)<=1&&!outcome.overheated);
+      if(success)req.progress++;
+      req.ballsLeft--;
+      if(req.progress>=req.target){
+        const moodBefore=livingMood(state).mood.id;
+        let reward=2+(moodBefore==="content"?1:0)+(req.stance==="heal"?1:0);
+        lv.bond=clamp(lv.bond+reward,0,12);bondGained+=reward;lv.requestsDone++;
+        if(lv.awaitingRecovery){lv.recoveries++;lv.awaitingRecovery=false;}
+        let extra="";
+        if(req.stance==="feed"){state.parts+=2;lv.satiety=clamp(lv.satiety+8,0,100);extra="+2 części, sytość +8%";}
+        else if(req.stance==="train"){lv.burn=clamp(lv.burn+6,0,100);lv.satiety=clamp(lv.satiety-6,0,100);
+          if(layers.topology.enabled)layers.topology.binder=clamp(layers.topology.binder+1,0,999);extra="+1 Spoiwo, wysiłek: oparzenie +6%, sytość -6%";}
+        else if(req.stance==="heal"){state.heat=clamp(state.heat-12,0,100);lv.burn=clamp(lv.burn-25,0,100);
+          let repaired=null;for(const sock of SOCKETS){const m=state.placedModules&&state.placedModules[sock.id];
+            if(m&&(!repaired||m.hp/moduleMaxHp(state,m.type)<repaired.ratio))repaired={sock,m,ratio:m.hp/moduleMaxHp(state,m.type)};}
+          if(repaired&&repaired.ratio<1){const max=moduleMaxHp(state,repaired.m.type);repaired.m.hp=clamp(repaired.m.hp+max*0.35,0,max);
+            extra=`ciepło -12%, oparzenie -25%, organ ${MODULES[repaired.m.type].name} naprawiony`;}
+          else extra="ciepło -12%, oparzenie -25%";
+          if(layers.chain.enabled&&fieldsUnlocked(state)&&!layers.chain.shield){layers.chain.shield=true;extra+=", tarcza łańcucha";}}
+        if(layers.scale.policy==="archivist"&&layers.scale.enabled){layers.scale.cycles=clamp(layers.scale.cycles+1,0,1000000000);extra+=(extra?", ":"")+"+1 Cykl archiwisty";}
+        lv.lastOutcome=`Prośba stołu spełniona (${LIVING_STANCES[req.stance].request}): +${reward} Więzi${extra?", "+extra:""}.`;
+        requestResult={done:true,stance:req.stance,reward,extra};lv.request=null;lv.restBalls=10;
+        emitEvent(state,"table.request_done","player",lv.lastOutcome);
+      }else if(req.ballsLeft<=0){
+        lv.requestsFailed++;lv.awaitingRecovery=true;lv.restBalls=3;
+        lv.lastOutcome=`Prośba stołu niespełniona (${req.progress}/${req.target}). Bez kary: zmień postawę, celowanie albo lecz oparzenie i spróbuj ponownie.`;
+        requestResult={done:false,failed:true,stance:req.stance,progress:req.progress,target:req.target};lv.request=null;
+        emitEvent(state,"table.request_failed","table",lv.lastOutcome);
+      }else{
+        lv.lastOutcome=`Prośba stołu: ${req.progress}/${req.target}, zostało ${req.ballsLeft} ręcznych kulek. ${success?"Ta kulka spełniła warunek.":"Ta kulka nie spełniła warunku, bez kary."}`;
+        requestResult={done:false,stance:req.stance,progress:req.progress,target:req.target,ballsLeft:req.ballsLeft,success};
+      }
+    }else if(lv.restBalls>0){lv.restBalls--;if(lv.restBalls===0)ensureLivingRequest(state);}
+    const m=livingMood(state);
+    if(m.mood.id!==lv.lastMood)emitEvent(state,"table.mood_changed","table",
+      `Nastrój stołu: ${m.mood.name}. Przyczyny: ${m.causes.join("; ")}. ${m.prediction}`);
+    lv.lastMood=m.mood.id;lv.lastCauses=m.causes;
+    return {mood:m.mood,causes:m.causes,prediction:m.prediction,satiety:Math.round(lv.satiety),burn:Math.round(lv.burn),
+      bond:lv.bond,bondGained,bonusCoins,request:requestResult,detail:lv.lastOutcome};
+  }
+  function applyLivingSleep(state,elapsed){
+    const lv=ensureLayers(state).liveTable;
+    if(!lv.enabled||!livingUnlocked(state)||elapsed<=5)return null;
+    lv.unlockedEver=true;lv.sleepReports++;
+    const hours=elapsed/3600;
+    lv.burn=clamp(lv.burn-Math.min(35,hours*8),0,100);
+    lv.satiety=clamp(lv.satiety+(50-lv.satiety)*Math.min(0.5,hours*0.08),0,100);
+    if(elapsed>=1800){lv.sleepDebt=1;lv.manualBalls=0;}
+    let shifted=null;
+    const plan=lv.dreamPlan;
+    if(elapsed>=1800&&plan&&plan.allowed&&!(state.activeContract&&state.activeContract.boss)){
+      const fromMod=state.placedModules&&state.placedModules[plan.from];
+      if(fromMod&&(!plan.moduleType||fromMod.type===plan.moduleType)){
+        const toMod=state.placedModules[plan.to]||null;
+        state.placedModules[plan.to]=fromMod;
+        if(toMod)state.placedModules[plan.from]=toMod;else delete state.placedModules[plan.from];
+        shifted={from:plan.from,to:plan.to,moduleType:fromMod.type,swapped:!!toMod};
+        lv.dreamShifts++;lv.dreamPlan=null;
+        lv.lastOutcome=`Sen stołu: zapowiedziany moduł ${MODULES[fromMod.type].name} przeszedł z ${plan.from} do ${plan.to}${toMod?" (zamiana, nic nie zniknęło)":""}.`;
+        emitEvent(state,"table.moved_module","table",lv.lastOutcome);
+      }
+    }
+    if(!shifted)lv.lastOutcome=`Sen stołu: oparzenie spadło do ${Math.round(lv.burn)}%, sytość ${Math.round(lv.satiety)}%. Offline nie dał Więzi ani nie spełnił prośby.`;
+    const m=livingMood(state);lv.lastMood=m.mood.id;lv.lastCauses=m.causes;
+    return {mood:m.mood,causes:m.causes,satiety:Math.round(lv.satiety),burn:Math.round(lv.burn),
+      shifted,detail:lv.lastOutcome};
+  }
+
+
+  function liveTableUnlocked(state){return livingUnlocked(state);}
+  function liveTableConfig(state){return livingConfig(state);}
+  function previewLiveTableChange(state,changeId){
+    const lv=ensureLayers(state).liveTable;
+    if(!lv.enabled||!livingUnlocked(state))return{ok:false,reason:"Żywy stół nie jest aktywny."};
+    const id=String(changeId||"");
+    const clone=JSON.parse(JSON.stringify(state));ensureLayers(clone);
+    let applied=null;
+    if(LIVING_STANCES[id])applied=chooseLivingStance(clone,id);
+    else if(id==="soothe"||id==="wake")applied=spendBond(clone,id);
+    else if(id.startsWith("anchor:"))applied=spendBond(clone,"anchor",Number(id.split(":")[1]));
+    else if(id==="dream")applied=setLivingDreamAllowed(clone,true);
+    else return{ok:false,reason:"Nieznana zmiana żywego stołu."};
+    if(!applied.ok)return applied;
+    const seed=(state.rngStreams&&state.rngStreams.liveTable)||79;
+    const before=sampleDistribution(state,{samples:160,seed});
+    let afterState=clone;
+    if(id==="dream"&&clone.layers.liveTable.dreamPlan){
+      const plan=clone.layers.liveTable.dreamPlan,fromMod=clone.placedModules[plan.from],toMod=clone.placedModules[plan.to]||null;
+      if(fromMod){clone.placedModules[plan.to]=fromMod;if(toMod)clone.placedModules[plan.from]=toMod;else delete clone.placedModules[plan.from];}
+    }
+    const after=sampleDistribution(afterState,{samples:160,seed});
+    return {ok:true,changeId:id,seed,announcedAt:state.drops||0,pendingChange:syncLiveTableFields(clone).pendingChange,
+      detail:applied.detail||clone.layers.liveTable.lastOutcome,before,after,
+      delta:{meanPayout:after.meanPayout-before.meanPayout,centerRate:after.centerRate-before.centerRate,
+        edgeRate:after.edgeRate-before.edgeRate,routeRate:after.routeRate-before.routeRate}};
+  }
+  function applyLiveTableChange(state,changeId){
+    const id=String(changeId||"");
+    if(LIVING_STANCES[id])return chooseLivingStance(state,id);
+    if(id==="soothe"||id==="wake")return spendBond(state,id);
+    if(id.startsWith("anchor:"))return spendBond(state,"anchor",Number(id.split(":")[1]));
+    if(id==="dream")return setLivingDreamAllowed(state,true);
+    if(id==="dream-off")return setLivingDreamAllowed(state,false);
+    return{ok:false,reason:"Nieznana zmiana żywego stołu."};
   }
 
   // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
@@ -1340,7 +1643,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -1426,6 +1729,21 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
         layer.queueTotal=layer.archived.queueTotal;layer.progress=layer.archived.progress;layer.archived=null;}
       layer.cycles=clamp(layer.archivedCycles||0,0,4);layer.archivedCycles=0;
       emitEvent(state,"layer.enabled","prototype","Skala prestiżu włączona; polityka, paczka i reszta Cykli wróciły z archiwum.");
+    }
+    else if (!enabled && layerId === "liveTable") {
+      const bond=layer.bond||0,parts=Math.floor(bond/5);state.parts+=parts;layer.archivedBond=bond%5;
+      layer.archived={stance:layer.stance,satiety:layer.satiety,burn:layer.burn,imprintSlot:layer.imprintSlot,
+        imprintCount:layer.imprintCount,request:layer.request?{...layer.request}:null,
+        dreamPlan:layer.dreamPlan?{...layer.dreamPlan}:null};
+      layer.bond=0;layer.request=null;layer.anchorSlot=null;layer.anchorBalls=0;layer.dreamPlan=null;
+      conversion={bond,parts,archivedBond:layer.archivedBond,rate:"5 Więzi = 1 część, reszta i pamięć stołu do archiwum"};
+      emitEvent(state,"layer.disabled","prototype",`Żywy stół wyłączony; ${bond} Więzi zamieniono na ${parts} części, pamięć zarchiwizowana.`);
+    } else if (enabled && layerId === "liveTable") {
+      if(layer.archived){layer.stance=layer.archived.stance;layer.satiety=layer.archived.satiety;layer.burn=layer.archived.burn;
+        layer.imprintSlot=layer.archived.imprintSlot;layer.imprintCount=layer.archived.imprintCount;
+        layer.request=layer.archived.request;layer.dreamPlan=layer.archived.dreamPlan;layer.archived=null;}
+      layer.bond=clamp(layer.archivedBond||0,0,4);layer.archivedBond=0;
+      emitEvent(state,"layer.enabled","prototype","Żywy stół włączony; pamięć, prośba i reszta Więzi wróciły z archiwum.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -2273,8 +2591,14 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
       contractDone:!!(contractResult&&contractResult.success),
       recursionReturn:!!outcome.recursionReturn});
     if(scaleResult&&(scaleResult.cycles||scaleResult.gate))messages.push(scaleResult.detail);
+    const livingResult=updateLivingTable(state,outcome,{coins,
+      chainSuccess:!!(chainResult&&chainResult.result==="success"),
+      routeDone:!!(topologyResult&&topologyResult.route&&topologyResult.route.done),
+      routeId:topologyResult&&topologyResult.route?topologyResult.route.id:null});
+    if(livingResult&&(livingResult.request&&(livingResult.request.done||livingResult.request.failed)||livingResult.bonusCoins))
+      messages.push(livingResult.detail+(livingResult.bonusCoins?` Kotwica odcisku: +${livingResult.bonusCoins} monet.`:""));
     checkAchievements(state);
-    return { coins, messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult };
+    return { coins:coins+(livingResult?livingResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -2657,6 +2981,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
     let effectiveSeconds = 0;
     let avgDecay = 1;
     let calibration = null;
+    let livingSleep = null;
     if (elapsed > 5) {
       const rates = idleRates(state);
       const baseEff = offlineEfficiency(state);
@@ -2730,6 +3055,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
         state.researchData += 2;
         researchData += 2;
       }
+      livingSleep = applyLivingSleep(state, elapsed);
       tick(state, elapsed, { idle: false });
       state.offlineAgeSeconds = ageBefore + elapsed;
       if (elapsed > 1800) {
@@ -2752,7 +3078,8 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
       calibrationTarget: calibration ? calibration.target : 0,
       calibrationReward: calibration ? calibration.rewardCoins : 0,
       calibrationExpectedFive: calibration ? calibration.expectedFive : 0,
-      calibrationMedianFive: calibration ? calibration.medianFive : 0
+      calibrationMedianFive: calibration ? calibration.medianFive : 0,
+      livingSleep, liveTableSleep: livingSleep, livingDreamShift: livingSleep ? livingSleep.shifted : null, liveTableDreamShift: livingSleep ? livingSleep.shifted : null
     };
   }
 
@@ -3650,7 +3977,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -3678,6 +4005,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
       ["recursion", "Rekurencja lite", recursionUnlocked(state), "Odblokuje się po pierwszym prestiżu albo przy 50 Iskrach. Jeden slot otworzy się do mini-stołu: wypłać albo nurkuj głębiej."],
       ["topology", "Topologia stołu", topologyUnlocked(state), "Odblokuje się po 3 wejściach w głęboki slot albo przy 100 Iskrach. Moduły staną się węzłami sieci, a krawędzie i membrana poprowadzą przepływ kulek."],
       ["scale", "Skala prestiżu i polityki", scaleUnlocked(state), "Odblokuje się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras. Paczki cykli rozwiązują się aktywną serią, a polityka zatrzymuje automat na bramkach."],
+      ["liveTable", "Żywy stół lite", livingUnlocked(state), "Odblokuje się po 2 prestiżach, przy 200 Iskrach, po 2 kontraktach tras albo 10 cyklach skali. Stół ma nastrój z jawnych przyczyn, prośbę i Więź; sen przestawia moduł tylko po zapowiedzi i zgodzie."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -3759,6 +4087,13 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
         `${def.desc} Postęp ${topology.route.progress}/${def.target}, zostało ${topology.route.ballsLeft} ręcznych kulek. Nagroda: Spoiwo i części.`,
         topology.route.progress, def.target, "tras", "table", "Zobacz trasę");
     }
+    const living=ensureLayers(state).liveTable;
+    if(livingUnlocked(state)&&living.enabled&&living.request){
+      const def=LIVING_STANCES[living.request.stance],m=livingMood(state);
+      return goal("Żywy stół",`Nastrój: ${m.mood.name}. ${def.request}`,
+        `${living.lastOutcome} Przyczyny: ${m.causes.join("; ")}. ${m.prediction} Postawę zmienisz w zakładce Stół; ignorowanie prośby nie karze.`,
+        living.request.progress,living.request.target,"sukcesów","table","Zobacz żywy stół");
+    }
     const scale=ensureLayers(state).scale;
     if(scaleUnlocked(state)&&scale.enabled&&scale.queueRemaining>0&&scale.lastGate){
       return goal("Skala prestiżu: bramka",scale.lastGate,
@@ -3805,7 +4140,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
-    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, DECISION_DEFINITION, decisionRate,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -3826,6 +4161,9 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
     topologyUnlocked, topologyConfig, setTopologyPreset, toggleTopologyEdge,
     scaleUnlocked, scaleConfig, scaleGate, scaleModel, simulatePrestigePack,
     applyScalePolicy, setScaleThreshold, startPrestigePack, advancePrestigePack,
+    livingUnlocked, livingConfig, livingMood, chooseLivingStance, spendBond,
+    computeLivingDreamPlan, setLivingDreamAllowed, updateLivingTable, applyLivingSleep,
+    liveTableUnlocked, liveTableConfig, previewLiveTableChange, applyLiveTableChange,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };
@@ -4690,10 +5028,13 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       ["topology", "Topologia stołu", layers.topology.enabled,
         "Wyłączenie: Spoiwo konwertuje się 5:1 na części, reszta Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafiają do archiwum i wracają po włączeniu bez duplikacji."],
       ["scale", "Skala prestiżu i polityki", layers.scale.enabled,
-        "Wyłączenie: Cykle konwertują się 5:1 na Iskry, reszta Cykli oraz polityka, próg i aktywna paczka trafiają do archiwum i wracają po włączeniu bez duplikacji."]
+        "Wyłączenie: Cykle konwertują się 5:1 na Iskry, reszta Cykli oraz polityka, próg i aktywna paczka trafiają do archiwum i wracają po włączeniu bez duplikacji."],
+      ["liveTable", "Żywy stół lite", layers.liveTable.enabled,
+        "Wyłączenie: Więź konwertuje się 5:1 na części, reszta Więzi oraz nastrój, odcisk, prośba i plan snu trafiają do archiwum i wracają po włączeniu bez duplikacji."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
-      (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived));
+      (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
+      (id !== "liveTable" || unlocked("liveTable") || layers.liveTable.bond > 0 || layers.liveTable.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -5047,13 +5388,36 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         : `<div class="locked-card"><h4>🔒 Automatyzacja</h4><p>Odblokuje się później przez badania albo Rdzenie. Na razie graj aktywnie.</p></div>`}`;
   }
 
+  function livingHtml() {
+    const cfg=C.liveTableConfig(state);
+    if(!cfg.unlocked)return `<h3>Żywy stół lite</h3>${lockedCard("liveTable","Najpierw poznaj topologię i skalę: stół stanie się organizmem, a moduły jego organami.")}`;
+    if(!cfg.enabled)return `<h3>Żywy stół lite</h3><div class="card"><p>Warstwa jest wyłączona. Stół jest nieruchomy i przewidywalny, pamięć czeka w archiwum.</p></div>${layerToggleHtml()}`;
+    const stanceButtons=cfg.stances.map(st=>`<button type="button" class="policy-btn ${cfg.stance.id===st.id?"active":""}" data-action="living-stance" data-id="${st.id}" ${cfg.stance.id===st.id&&cfg.request?"disabled":""}>${cfg.stance.id===st.id?"✓ ":""}${st.glyph} ${esc(st.name)}</button>`).join("");
+    const anchorButtons=[0,1,2,3,4,5,6].map(i=>`<button type="button" class="policy-btn ${cfg.anchorSlot===i?"active":""}" data-action="living-anchor" data-id="${i}" ${cfg.bond<3?"disabled":""}>Slot ${i+1}</button>`).join("");
+    const plan=cfg.dreamPlan;
+    return `<h3>Żywy stół lite</h3><div class="card">
+      <p><strong>${cfg.mood.glyph} Nastrój: ${esc(cfg.mood.name)}</strong> · Więź ${cfg.bond}/12 · sytość ${cfg.satiety}% · oparzenie ${cfg.burn}%${cfg.imprintSlot!=null?` · odcisk slotu ${cfg.imprintSlot+1} ×${cfg.imprintCount}`:""}</p>
+      <p>Przyczyny: ${esc(cfg.causes.join("; "))}. ${esc(cfg.prediction)}</p>
+      <p>${cfg.request?`<strong>Prośba: ${esc(cfg.request.def.request)}</strong> ${cfg.request.progress}/${cfg.request.target}, zostało ${cfg.request.ballsLeft} ręcznych kulek. Ignorowanie nie karze.`:`Stół odpoczywa po prośbie (${cfg.restBalls} ręcznych kulek), potem pokaże kolejną.`}</p>
+      <p>${esc(cfg.lastOutcome)}</p>
+      <div class="policy-grid">${stanceButtons}</div>
+      <p>${esc(cfg.stance.desc)} Postawa zmienia prośbę i nagrodę, nie jest mnożnikiem.</p>
+      <div class="meta"><span class="pill">Prośby ${cfg.requestsDone}</span><span class="pill">Powroty ${cfg.recoveries}</span><span class="pill">Sny z przestawieniem ${cfg.dreamShifts}</span></div>
+      <button type="button" class="primary-btn" data-action="living-soothe" ${cfg.bond<2?"disabled":""}>Ukojenie za 2 Więzi: oparzenie -35%, ciepło -12%</button>
+      <button type="button" class="ghost-btn" data-action="living-wake" ${cfg.bond<1?"disabled":""}>Obudź stół za 1 Więź</button>
+      <p>Kotwica odcisku za 3 Więzi przez 12 ręcznych kulek: sąsiedni slot daje premię monet, co 3 trafienia +1 Więź.${cfg.anchorBalls?` Aktywna: slot ${cfg.anchorSlot+1}, zostało ${cfg.anchorBalls}.`:""}</p>
+      <div class="policy-grid">${anchorButtons}</div>
+      <p>Sen offline: ${plan?esc(plan.reason)+(plan.allowed?" <strong>Zgoda włączona.</strong>":" <strong>Bez zgody nic się nie ruszy.</strong>"):"plan pojawi się po wyborze zgody, jeśli stoi choć jeden moduł."} Offline nie farmi Więzi ani próśb.</p>
+      <button type="button" class="ghost-btn" data-action="living-dream" data-id="${plan&&plan.allowed?"0":"1"}">${plan&&plan.allowed?"Cofnij zgodę na senne przestawienie":"Pokaż plan snu i pozwól na przestawienie"}</button>
+    </div>`;
+  }
   function panelTable() {
     if (!unlocked("table")) {
-      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}`;
+      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}${livingHtml()}`;
     }
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
-      ${recursionHtml()}${topologyHtml()}
+      ${recursionHtml()}${topologyHtml()}${livingHtml()}
       <p class="sub">Wybierz moduł, potem gniazdo na planszy albo poniżej. Przestawianie jest darmowe między kontraktami; podczas bossa stół jest zablokowany. Moduły zużywają się i trzeba je naprawiać.</p>
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
@@ -5374,7 +5738,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -5388,7 +5752,10 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
           " Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
         scale: "<p>Cykle: <strong>" + layers.scale.cycles + "</strong> → <strong>" +
           Math.floor(layers.scale.cycles / 5) + " Iskier</strong> (5:1), reszta " + (layers.scale.cycles % 5) +
-          " Cykli oraz polityka, próg i aktywna paczka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+          " Cykli oraz polityka, próg i aktywna paczka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
+        liveTable: "<p>Więź: <strong>" + layers.liveTable.bond + "</strong> → <strong>" +
+          Math.floor(layers.liveTable.bond / 5) + " części</strong> (5:1), reszta " + (layers.liveTable.bond % 5) +
+          " Więzi oraz nastrój, odcisk, prośba i plan snu trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -5464,6 +5831,21 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     }
     else if (action === "scale-pack") {
       const r=C.startPrestigePack(state,Number(id)); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-stance") {
+      const r=C.chooseLivingStance(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-soothe") {
+      const r=C.spendBond(state,"soothe"); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-wake") {
+      const r=C.spendBond(state,"wake"); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-anchor") {
+      const r=C.spendBond(state,"anchor",Number(id)); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-dream") {
+      const r=C.setLivingDreamAllowed(state,id==="1"); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
@@ -5648,7 +6030,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       ? ` Estymacja symulacji stołu (${offlineReport.histogramSamples || 0} próbek, wejścia wokół ostatniego emitera), sloty: ` + offlineReport.histogram.join("/") + ". To nie gwarancja rozkładu aktywnej gry." : "";
     const seq = offlineReport.bestSequence ? ` Najlepsza sekwencja: slot ${offlineReport.bestSequence.slot + 1} ×${offlineReport.bestSequence.length}.` : "";
     const anomaly = offlineReport.anomaly ? " Anomalia: " + offlineReport.anomaly + "." : "";
-    toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly} Mutacje czekają w Kontraktach.`, 12000);
+    const living = offlineReport.liveTableSleep ? " " + offlineReport.liveTableSleep.detail : "";
+    toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly}${living} Mutacje czekają w Kontraktach.`, 12000);
     if (offlineReport.calibrationTarget > 0 && !state.activeContract) {
       state.offers.unshift({
         id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
@@ -5685,6 +6068,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     recursion: () => C.recursionConfig(state),
     topology: () => C.topologyConfig(state),
     scale: () => C.scaleConfig(state),
+    living: () => C.liveTableConfig(state),
+    liveTable: () => C.liveTableConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

@@ -654,3 +654,113 @@ assert.ok(maxPolicyShare<=0.6,"jedna polityka nie dominuje ponad 60% buildów P4
 assert.ok(Object.values(p4Best).every(r=>r.cyclesDone>5&&r.packsDone>0.5),"każda persona rozwiązuje paczki aktywną grą");
 assert.ok(scaleDecOn>scaleDecOff+2,"ablacja skali zmienia decyzje");
 console.log("PERSONY P4 OK — werdykt wstępny: KEEP warunkowy skali prestiżu (nie final product, feel do testu z Puszkiem)");
+
+// ---------- Persony P5: żywy stół lite ----------
+console.log("\nPersony P5 żywy stół (16 seedów × 105 ręcznych kulek, postawy i adaptacja):");
+const P5_MODES=["feed","train","heal","adaptive"];
+function runLivingPersona(personaId,mode,seed,balls=105,livingEnabled=true){
+  const base=PERSONAS[personaId],p4=P4_PERSONAS[personaId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=30;s.mutationOffers=[];s.prestiges=2;s.sparks=220;
+  s.stage=5;s.highestStage=5;s.coins=5000;s.parts=20;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};
+  const scenario=Math.abs(seed)%3;
+  s.heat=scenario===1?78:scenario===2?55:42;
+  s.layers.recursion.entries=3;s.layers.topology.routesDone=3;s.layers.scale.cycles=25;
+  const types=["bumper","bubble","cooler","gate","rotor","pocket","portal","magnet","splitter","bumper","gate","rotor"];
+  C.SOCKETS.forEach((sock,i)=>{s.placedModules[sock.id]={type:types[i],hp:99};});
+  assert.equal(C.chooseFieldLaw(s,p4.law[0],p4.law[1]).ok,true);
+  assert.equal(C.setTopologyPreset(s,p4.preset).ok,true);
+  assert.equal(C.chooseDeepSlot(s,3).ok,true);
+  assert.equal(C.applyScalePolicy(s,p4.policy).ok,true);
+  let decisions=3,interventions=0,coins=0,causeHits=0,moodChanges=0,lastMood=null;
+  if(livingEnabled){
+    s.layers.liveTable.satiety=scenario===0?24:scenario===1?55:48;
+    s.layers.liveTable.burn=scenario===1?68:scenario===2?28:12;
+    const stance=mode==="adaptive"?(scenario===0?"feed":scenario===1?"heal":"train"):mode;
+    if(C.chooseLivingStance(s,stance).ok)decisions++;
+  }else C.setLayerEnabled(s,"liveTable",false);
+  const board=C.createBoard(s),payouts=[],parts0=s.parts,binder0=s.layers.topology.binder;
+  for(let i=0;i<balls;i++){
+    const lv=s.layers.liveTable;
+    if(livingEnabled&&mode==="adaptive"&&i>0&&i%21===0){
+      const want=lv.burn>=55?"heal":lv.satiety<=35?"feed":"train";
+      if(lv.stance!==want&&C.chooseLivingStance(s,want).ok)decisions++;
+    }
+    if(livingEnabled&&lv.bond>=2&&lv.burn>=65&&C.spendBond(s,"soothe").ok){decisions++;interventions++;}
+    else if(livingEnabled&&lv.bond>=5&&lv.anchorBalls<=0&&lv.imprintSlot!=null&&C.spendBond(s,"anchor",lv.imprintSlot).ok){decisions++;interventions++;}
+    if(s.layers.chain.value>=4&&C.spendChain(s,"shield").ok){decisions++;interventions++;}
+    let aim=base.aim[0]+rand()*(base.aim[1]-base.aim[0]);
+    if(livingEnabled&&lv.request){
+      if(lv.request.stance==="feed")aim=i%2?70+rand()*80:270+rand()*80;
+      else if(lv.request.stance==="train")aim=p4.preset==="edges"?(i%2?65+rand()*70:285+rand()*70):175+rand()*70;
+      else aim=p4.preset==="edges"?(i%2?65+rand()*70:285+rand()*70):175+rand()*70;
+    }
+    const power=base.power[0]+rand()*(base.power[1]-base.power[0]);
+    const material=lv.request&&lv.request.stance==="feed"&&i%3===0?"light":base.material;
+    const ball=C.createBall(s,{x:aim,material,power,rng:rand});
+    const runtime={bubbles:{},rng:rand};
+    for(let step=0;step<1200&&!ball.settled;step++)C.stepBall(s,board,ball,1/60,runtime);
+    assert.ok(ball.settled,`P5 kulka musi się rozliczyć ${personaId}/${mode} seed=${seed}`);
+    let result=C.settleBall(s,{coins:C.payoutForBall(s,ball),slotIndex:ball.slotIndex,events:ball.events,
+      material:ball.material,heatAtSettle:s.heat,automated:false,countsForContract:true,contractId:null,
+      fieldCrossings:ball.fieldCrossings||0,topologyEdges:ball.topologyEdges||[],topologyNodes:ball.topologyNodes||[],
+      topologyHits:ball.topologyHits||0,topologyOverloads:ball.topologyOverloads||0});
+    if(result.recursionPending){decisions++;result=C.cashOutRecursion(s);}
+    coins+=result.coins||0;payouts.push(result.coins||0);
+    if(result.liveTableResult){
+      if(result.liveTableResult.causes.length>=1)causeHits++;
+      if(lastMood&&result.liveTableResult.mood.id!==lastMood)moodChanges++;
+      lastMood=result.liveTableResult.mood.id;
+    }
+    const heatTarget=lv.request&&lv.request.stance==="heal"?50:55;
+    s.heat=Math.max(0,Math.min(90,s.heat+(heatTarget-s.heat)*0.08+(rand()*2-1)*5));
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(lv.satiety)&&Number.isFinite(lv.burn));
+  }
+  const mean=coins/balls,variance=payouts.reduce((a,v)=>a+(v-mean)**2,0)/balls;
+  const lv=s.layers.liveTable;
+  const score=mean+lv.requestsDone*2.2+lv.bond*1.4+(s.parts-parts0)*0.25+
+    Math.max(0,s.layers.topology.binder-binder0)*0.45-lv.burn*0.045+(100-lv.burn)*0.06-lv.requestsFailed*1.8+lv.recoveries*1.5;
+  return {persona:personaId,mode,coinsPerBall:mean,decisions,interventions,score,
+    requestsDone:lv.requestsDone,requestsFailed:lv.requestsFailed,recoveries:lv.recoveries,
+    bond:lv.bond,satiety:lv.satiety,burn:lv.burn,causeRate:causeHits/balls,moodChanges,
+    partsGained:s.parts-parts0,binderGained:s.layers.topology.binder-binder0,stdDev:Math.sqrt(variance),
+    gateStops:s.layers.scale.gateStops,policy:s.layers.scale.policy};
+}
+const P5_SEEDS=16,p5Best={},modeWins={feed:0,train:0,heal:0,adaptive:0},modeScores={feed:[],train:[],heal:[],adaptive:[]};
+for(const personaId of Object.keys(PERSONAS)){
+  const runs=[];for(let seed=1;seed<=P5_SEEDS;seed++)runs.push(runLivingPersona(personaId,"adaptive",seed*8675309+personaId.length*104729));
+  const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
+  const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
+    requestsDone:avg("requestsDone"),requestsFailed:avg("requestsFailed"),recoveries:avg("recoveries"),
+    bond:avg("bond"),satiety:avg("satiety"),burn:avg("burn"),causeRate:avg("causeRate"),
+    moodChanges:avg("moodChanges"),stdDev:avg("stdDev"),score:avg("score")};
+  p5Best[personaId]=r;
+  console.log(`${PERSONAS[personaId].label.padEnd(17)} adaptacyjnie monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje/35 ${C.decisionRate(r.decisions,105).toFixed(1)} (/100 ${(r.decisions/105*100).toFixed(1)}), interwencje/35 ${C.decisionRate(r.interventions,105).toFixed(1)}, prośby ${r.requestsDone.toFixed(1)}/${(r.requestsDone+r.requestsFailed).toFixed(1)}, powroty ${r.recoveries.toFixed(1)}, Więź ${r.bond.toFixed(1)}, sytość ${r.satiety.toFixed(0)}%, oparzenie ${r.burn.toFixed(0)}%, przyczyny ${(r.causeRate*100).toFixed(0)}%, σ ${r.stdDev.toFixed(1)}`);
+}
+for(let seed=1;seed<=P5_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const mode of P5_MODES){
+    const r=runLivingPersona(personaId,mode,seed*424243+personaId.length*7919);
+    modeScores[mode].push(r.score);if(!best||r.score>best.score)best={mode,score:r.score};
+  }
+  modeWins[best.mode]++;
+}
+const modeAvg=Object.fromEntries(Object.entries(modeScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const modeOptimum=Math.max(...Object.values(modeAvg));
+const modesWithin130=Object.entries(modeAvg).filter(([,v])=>v>=modeOptimum/1.3).map(([k])=>k);
+console.log("Postawy P5 per seed×persona:",JSON.stringify(modeWins),"/",P5_SEEDS*5,"średnie wyniki",JSON.stringify(Object.fromEntries(Object.entries(modeAvg).map(([k,v])=>[k,+v.toFixed(1)]))));
+console.log(`Postawy w 130% optimum: ${modesWithin130.join(", ")} (${modesWithin130.length}/4)`);
+let livingOn=0,livingOff=0,livingDecOn=0,livingDecOff=0;
+for(let seed=1;seed<=P5_SEEDS;seed++){
+  const on=runLivingPersona("economic","adaptive",seed*1234567,105,true);
+  const off=runLivingPersona("economic","adaptive",seed*1234567,105,false);
+  livingOn+=on.score;livingOff+=off.coinsPerBall;livingDecOn+=on.decisions;livingDecOff+=off.decisions;
+}
+livingOn/=P5_SEEDS;livingOff/=P5_SEEDS;livingDecOn/=P5_SEEDS;livingDecOff/=P5_SEEDS;
+console.log(`Ablacja żywego stołu: wynik ${livingOn.toFixed(1)} vs bez ${livingOff.toFixed(1)}, decyzje/35 ${C.decisionRate(livingDecOn,105).toFixed(1)} vs ${C.decisionRate(livingDecOff,105).toFixed(1)}`);
+const maxModeShare=Math.max(...Object.values(modeWins))/(P5_SEEDS*5);
+assert.ok(modesWithin130.length>=3,"co najmniej 3 postawy/strategie P5 w 130% optimum");
+assert.ok(maxModeShare<=0.6,"jedna postawa P5 nie dominuje ponad 60% buildów");
+assert.ok(Object.values(p5Best).every(r=>r.requestsDone>1&&r.causeRate>0.9&&r.decisions>5),"każda persona spełnia prośby i widzi przyczyny P5");
+assert.ok(livingDecOn>livingDecOff+2,"ablacja żywego stołu zmienia decyzje");
+console.log("PERSONY P5 OK — werdykt wstępny: KEEP warunkowy żywego stołu lite (nie final product, feel do testu z Puszkiem)");

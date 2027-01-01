@@ -850,10 +850,13 @@
       ["topology", "Topologia stołu", layers.topology.enabled,
         "Wyłączenie: Spoiwo konwertuje się 5:1 na części, reszta Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafiają do archiwum i wracają po włączeniu bez duplikacji."],
       ["scale", "Skala prestiżu i polityki", layers.scale.enabled,
-        "Wyłączenie: Cykle konwertują się 5:1 na Iskry, reszta Cykli oraz polityka, próg i aktywna paczka trafiają do archiwum i wracają po włączeniu bez duplikacji."]
+        "Wyłączenie: Cykle konwertują się 5:1 na Iskry, reszta Cykli oraz polityka, próg i aktywna paczka trafiają do archiwum i wracają po włączeniu bez duplikacji."],
+      ["liveTable", "Żywy stół lite", layers.liveTable.enabled,
+        "Wyłączenie: Więź konwertuje się 5:1 na części, reszta Więzi oraz nastrój, odcisk, prośba i plan snu trafiają do archiwum i wracają po włączeniu bez duplikacji."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
-      (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived));
+      (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
+      (id !== "liveTable" || unlocked("liveTable") || layers.liveTable.bond > 0 || layers.liveTable.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1207,13 +1210,36 @@
         : `<div class="locked-card"><h4>🔒 Automatyzacja</h4><p>Odblokuje się później przez badania albo Rdzenie. Na razie graj aktywnie.</p></div>`}`;
   }
 
+  function livingHtml() {
+    const cfg=C.liveTableConfig(state);
+    if(!cfg.unlocked)return `<h3>Żywy stół lite</h3>${lockedCard("liveTable","Najpierw poznaj topologię i skalę: stół stanie się organizmem, a moduły jego organami.")}`;
+    if(!cfg.enabled)return `<h3>Żywy stół lite</h3><div class="card"><p>Warstwa jest wyłączona. Stół jest nieruchomy i przewidywalny, pamięć czeka w archiwum.</p></div>${layerToggleHtml()}`;
+    const stanceButtons=cfg.stances.map(st=>`<button type="button" class="policy-btn ${cfg.stance.id===st.id?"active":""}" data-action="living-stance" data-id="${st.id}" ${cfg.stance.id===st.id&&cfg.request?"disabled":""}>${cfg.stance.id===st.id?"✓ ":""}${st.glyph} ${esc(st.name)}</button>`).join("");
+    const anchorButtons=[0,1,2,3,4,5,6].map(i=>`<button type="button" class="policy-btn ${cfg.anchorSlot===i?"active":""}" data-action="living-anchor" data-id="${i}" ${cfg.bond<3?"disabled":""}>Slot ${i+1}</button>`).join("");
+    const plan=cfg.dreamPlan;
+    return `<h3>Żywy stół lite</h3><div class="card">
+      <p><strong>${cfg.mood.glyph} Nastrój: ${esc(cfg.mood.name)}</strong> · Więź ${cfg.bond}/12 · sytość ${cfg.satiety}% · oparzenie ${cfg.burn}%${cfg.imprintSlot!=null?` · odcisk slotu ${cfg.imprintSlot+1} ×${cfg.imprintCount}`:""}</p>
+      <p>Przyczyny: ${esc(cfg.causes.join("; "))}. ${esc(cfg.prediction)}</p>
+      <p>${cfg.request?`<strong>Prośba: ${esc(cfg.request.def.request)}</strong> ${cfg.request.progress}/${cfg.request.target}, zostało ${cfg.request.ballsLeft} ręcznych kulek. Ignorowanie nie karze.`:`Stół odpoczywa po prośbie (${cfg.restBalls} ręcznych kulek), potem pokaże kolejną.`}</p>
+      <p>${esc(cfg.lastOutcome)}</p>
+      <div class="policy-grid">${stanceButtons}</div>
+      <p>${esc(cfg.stance.desc)} Postawa zmienia prośbę i nagrodę, nie jest mnożnikiem.</p>
+      <div class="meta"><span class="pill">Prośby ${cfg.requestsDone}</span><span class="pill">Powroty ${cfg.recoveries}</span><span class="pill">Sny z przestawieniem ${cfg.dreamShifts}</span></div>
+      <button type="button" class="primary-btn" data-action="living-soothe" ${cfg.bond<2?"disabled":""}>Ukojenie za 2 Więzi: oparzenie -35%, ciepło -12%</button>
+      <button type="button" class="ghost-btn" data-action="living-wake" ${cfg.bond<1?"disabled":""}>Obudź stół za 1 Więź</button>
+      <p>Kotwica odcisku za 3 Więzi przez 12 ręcznych kulek: sąsiedni slot daje premię monet, co 3 trafienia +1 Więź.${cfg.anchorBalls?` Aktywna: slot ${cfg.anchorSlot+1}, zostało ${cfg.anchorBalls}.`:""}</p>
+      <div class="policy-grid">${anchorButtons}</div>
+      <p>Sen offline: ${plan?esc(plan.reason)+(plan.allowed?" <strong>Zgoda włączona.</strong>":" <strong>Bez zgody nic się nie ruszy.</strong>"):"plan pojawi się po wyborze zgody, jeśli stoi choć jeden moduł."} Offline nie farmi Więzi ani próśb.</p>
+      <button type="button" class="ghost-btn" data-action="living-dream" data-id="${plan&&plan.allowed?"0":"1"}">${plan&&plan.allowed?"Cofnij zgodę na senne przestawienie":"Pokaż plan snu i pozwól na przestawienie"}</button>
+    </div>`;
+  }
   function panelTable() {
     if (!unlocked("table")) {
-      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}`;
+      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}${livingHtml()}`;
     }
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
-      ${recursionHtml()}${topologyHtml()}
+      ${recursionHtml()}${topologyHtml()}${livingHtml()}
       <p class="sub">Wybierz moduł, potem gniazdo na planszy albo poniżej. Przestawianie jest darmowe między kontraktami; podczas bossa stół jest zablokowany. Moduły zużywają się i trzeba je naprawiać.</p>
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
@@ -1534,7 +1560,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1548,7 +1574,10 @@
           " Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
         scale: "<p>Cykle: <strong>" + layers.scale.cycles + "</strong> → <strong>" +
           Math.floor(layers.scale.cycles / 5) + " Iskier</strong> (5:1), reszta " + (layers.scale.cycles % 5) +
-          " Cykli oraz polityka, próg i aktywna paczka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+          " Cykli oraz polityka, próg i aktywna paczka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
+        liveTable: "<p>Więź: <strong>" + layers.liveTable.bond + "</strong> → <strong>" +
+          Math.floor(layers.liveTable.bond / 5) + " części</strong> (5:1), reszta " + (layers.liveTable.bond % 5) +
+          " Więzi oraz nastrój, odcisk, prośba i plan snu trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1624,6 +1653,21 @@
     }
     else if (action === "scale-pack") {
       const r=C.startPrestigePack(state,Number(id)); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-stance") {
+      const r=C.chooseLivingStance(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-soothe") {
+      const r=C.spendBond(state,"soothe"); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-wake") {
+      const r=C.spendBond(state,"wake"); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-anchor") {
+      const r=C.spendBond(state,"anchor",Number(id)); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "living-dream") {
+      const r=C.setLivingDreamAllowed(state,id==="1"); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
@@ -1808,7 +1852,8 @@
       ? ` Estymacja symulacji stołu (${offlineReport.histogramSamples || 0} próbek, wejścia wokół ostatniego emitera), sloty: ` + offlineReport.histogram.join("/") + ". To nie gwarancja rozkładu aktywnej gry." : "";
     const seq = offlineReport.bestSequence ? ` Najlepsza sekwencja: slot ${offlineReport.bestSequence.slot + 1} ×${offlineReport.bestSequence.length}.` : "";
     const anomaly = offlineReport.anomaly ? " Anomalia: " + offlineReport.anomaly + "." : "";
-    toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly} Mutacje czekają w Kontraktach.`, 12000);
+    const living = offlineReport.liveTableSleep ? " " + offlineReport.liveTableSleep.detail : "";
+    toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly}${living} Mutacje czekają w Kontraktach.`, 12000);
     if (offlineReport.calibrationTarget > 0 && !state.activeContract) {
       state.offers.unshift({
         id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
@@ -1845,6 +1890,8 @@
     recursion: () => C.recursionConfig(state),
     topology: () => C.topologyConfig(state),
     scale: () => C.scaleConfig(state),
+    living: () => C.liveTableConfig(state),
+    liveTable: () => C.liveTableConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

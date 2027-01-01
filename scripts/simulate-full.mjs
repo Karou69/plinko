@@ -65,6 +65,17 @@ function spend() {
       if (C.startPrestigePack(s, size).ok) { decisions++; mark("paczka prestiżu " + size); }
     }
   }
+  // P5: żywy stół — bot wybiera postawę z nastroju, wydaje Więź i pozwala
+  // na senne przestawienie tylko po zapowiedzianym planie.
+  if (C.liveTableUnlocked(s)) {
+    mark("żywy stół odblokowany");
+    const lv = s.layers.liveTable;
+    const wantStance = lv.burn >= 55 ? "heal" : lv.satiety <= 35 ? "feed" : "train";
+    if (lv.stance !== wantStance && C.chooseLivingStance(s, wantStance).ok) { decisions++; mark("postawa żywego stołu: " + wantStance); }
+    if (lv.bond >= 2 && lv.burn >= 65 && C.spendBond(s, "soothe").ok) { decisions++; interventions++; mark("ukojenie żywego stołu"); }
+    else if (lv.bond >= 5 && lv.anchorBalls <= 0 && lv.imprintSlot != null && C.spendBond(s, "anchor", lv.imprintSlot).ok) { decisions++; interventions++; mark("kotwica odcisku"); }
+    if (!lv.dreamPlan && lv.dreamShifts < 1 && C.setLivingDreamAllowed(s, true).ok) { decisions++; mark("sen żywego stołu zapowiedziany"); }
+  }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -191,6 +202,7 @@ function offline(hours, mode) {
   s.lastSavedAt = 0;
   const report = C.applyOffline(s, hours * 3600 * 1000);
   offlineSec += report.seconds; offlineCoins += report.coins; offlineParts += report.parts;
+  if (report.liveTableDreamShift) { board = C.createBoard(s); mark("sen żywego stołu: moduł przestawiony"); }
   mark("dyżur offline: " + mode);
   return report;
 }
@@ -233,6 +245,8 @@ while (activeSec < maxActive) {
     seen.doctrines.size >= 4 && s.permanentMutations.length >= 4 &&
     s.layers.topology.routesDone >= 6 && s.layers.topology.decisions >= 12 &&
     s.layers.scale.cyclesDone >= 500 && s.layers.scale.packsDone >= 5 && s.layers.scale.policyChanges >= 2 &&
+    s.layers.liveTable.requestsDone >= 3 && s.layers.liveTable.decisions >= 4 && s.layers.liveTable.interventions >= 1 &&
+    s.layers.liveTable.dreamShifts >= 1 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -311,6 +325,12 @@ console.log(JSON.stringify({
     packsDone: s.layers.scale.packsDone, sparksFromPacks: s.layers.scale.sparksFromPacks,
     gateStops: s.layers.scale.gateStops, policyChanges: s.layers.scale.policyChanges,
     lastReport: s.layers.scale.lastReport },
+  zywyStol: { mood: s.layers.liveTable.lastMood, bond: s.layers.liveTable.bond,
+    satiety: Math.round(s.layers.liveTable.satiety), burn: Math.round(s.layers.liveTable.burn),
+    stance: s.layers.liveTable.stance, requestsDone: s.layers.liveTable.requestsDone,
+    requestsFailed: s.layers.liveTable.requestsFailed, recoveries: s.layers.liveTable.recoveries,
+    decisions: s.layers.liveTable.decisions, interventions: s.layers.liveTable.interventions,
+    dreamShifts: s.layers.liveTable.dreamShifts, causes: s.layers.liveTable.lastCauses },
   decyzjeAktywne: decisions, interwencje: interventions,
   decyzjeNa35: Math.round(C.decisionRate(decisions, Math.max(1, drops - autoDrops)) * 10) / 10,
   interwencjeNa35: Math.round(C.decisionRate(interventions, Math.max(1, drops - autoDrops)) * 10) / 10,
