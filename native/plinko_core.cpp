@@ -40,6 +40,7 @@ int g_peg_count = 0;
 int g_field_type = 0;
 float g_field_x0 = 0, g_field_x1 = 0, g_field_y0 = 0, g_field_y1 = 0;
 float g_field_direction = 1.0f;
+float g_field_heat = 0.0f;
 
 inline float clampf(float v, float lo, float hi) {
   return v < lo ? lo : (v > hi ? hi : v);
@@ -57,10 +58,11 @@ __attribute__((visibility("default"))) int plinko_ball_stride() { return (int)si
 __attribute__((visibility("default"))) int plinko_peg_stride() { return (int)sizeof(Peg); }
 
 __attribute__((visibility("default"))) void plinko_set_field(int type, float x0, float x1,
-                                                              float y0, float y1, float direction) {
+                                                              float y0, float y1, float direction, float heat) {
   g_field_type = type < 0 || type > 3 ? 0 : type;
   g_field_x0 = x0; g_field_x1 = x1; g_field_y0 = y0; g_field_y1 = y1;
   g_field_direction = direction < 0 ? -1.0f : 1.0f;
+  g_field_heat = heat;
 }
 
 __attribute__((visibility("default"))) void plinko_set_counts(int balls, int pegs) {
@@ -94,11 +96,13 @@ __attribute__((visibility("default"))) int plinko_step(float dt, float gravity,
       if (inside) {
         b.field_time += dt;
         if (g_field_type == 1) {
-          const float damp_x = 1.0f - 1.2f * dt;
-          const float damp_y = 1.0f - 0.9f * dt;
+          const bool hot = g_field_heat >= 75.0f;
+          const bool camped = b.field_time > 0.9f;
+          const float damp_x = 1.0f - (hot || camped ? 0.45f : 1.2f) * dt;
+          const float damp_y = 1.0f - (hot ? 0.35f : camped ? 0.4f : 0.9f) * dt;
           b.vx *= damp_x > 0.9f ? damp_x : 0.9f;
           b.vy *= damp_y > 0.94f ? damp_y : 0.94f;
-          b.vx += g_field_direction * 14.0f * dt;
+          b.vx += g_field_direction * (camped ? -26.0f : 14.0f) * dt;
         } else if (g_field_type == 3) {
           const float center_x = (g_field_x0 + g_field_x1) * 0.5f;
           b.vx += (center_x - b.x) * 4.0f * g_field_direction * dt;

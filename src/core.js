@@ -122,7 +122,7 @@
   ]);
 
   const FIELD_LAWS = Object.freeze({
-    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość. Dobra do kontroli toru, słabsza przy szybkich seriach." },
+    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość malejąco: szybki początek, słaby długi postój. Przy cieple powyżej 75% ładunek i tłumienie słabną." },
     mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą, ale kosztuje 16% wartości kulki. Buduje trasy lewa–prawa i ratuje zły kąt za cenę." },
     well: { id: "well", name: "Studnia", icon: "◎", glyph: "◎", desc: "Strefa przyciąga kulkę do swojego środka. Obrót pola zamienia przyciąganie w odpychanie." }
   });
@@ -141,7 +141,30 @@
     rotate: { id: "rotate", name: "Obróć pole", cost: 3, desc: "Odwraca kierunek działania pola." },
     move: { id: "move", name: "Przesuń pole", cost: 4, desc: "Przenosi pole do sąsiedniej strefy w trakcie serii." },
     shield: { id: "shield", name: "Tarcza łańcucha", cost: 4, desc: "Chroni przed jednym złamaniem warunku." },
-    condition: { id: "condition", name: "Zmień warunek", cost: 3, desc: "Losuje następny warunek serii bez utraty łańcucha." }
+    condition: { id: "condition", name: "Zmień warunek", cost: 3, desc: "Losuje następny warunek serii bez utraty łańcucha." },
+    reroute: { id: "reroute", name: "Odwróć membranę", cost: 4, desc: "Zmienia kierunek membrany topologii w trakcie serii." }
+  });
+  // P3 topologia lite: moduły są węzłami, krawędzie prowadzą przepływ,
+  // jedna membrana jest jednokierunkowa, trasy mają obciążenie.
+  const TOPOLOGY_EDGES = Object.freeze([
+    ["s0","s3"],["s0","s4"],["s1","s4"],["s1","s5"],["s2","s5"],["s2","s6"],
+    ["s3","s7"],["s4","s7"],["s4","s8"],["s5","s8"],["s5","s9"],["s6","s9"],
+    ["s7","s10"],["s8","s10"],["s8","s11"],["s9","s11"],
+    ["s3","s4"],["s5","s6"],["s7","s8"],["s8","s9"]
+  ].map(([from,to]) => Object.freeze({ id: from+"-"+to, from, to })));
+  const TOPOLOGY_EDGE_BY_ID = Object.freeze(Object.fromEntries(TOPOLOGY_EDGES.map(e=>[e.id,e])));
+  const TOPOLOGY_PRESETS = Object.freeze({
+    funnel: { id:"funnel", name:"Lejek środka", glyph:"▽", desc:"Prowadzi przepływ do środka i głębokiego slotu centralnego. Ryzyko: przeciążenie tras i słabsze kontrakty krawędzi.",
+      edges:["s0-s4","s2-s5","s4-s8","s5-s8","s7-s8"], membrane:"s5-s8", membraneDir:1 },
+    edges: { id:"edges", name:"Trasy krawędzi", glyph:"⇤⇥", desc:"Rozdziela przepływ na boki. Dobra do kontraktów krawędzi i omijania pieczęci środka, słabsza w środku.",
+      edges:["s0-s3","s2-s6","s3-s7","s6-s9","s9-s11"], membrane:"s3-s7", membraneDir:1 },
+    zigzag: { id:"zigzag", name:"Zygzak", glyph:"⌁", desc:"Przerzuca kulkę między stronami. Buduje łańcuch przeciwnej strony i trasy mieszane, ale rozrzut rośnie.",
+      edges:["s0-s4","s4-s7","s5-s9","s8-s11","s7-s8"], membrane:"s7-s8", membraneDir:1 }
+  });
+  const TOPOLOGY_ROUTES = Object.freeze({
+    center: { id:"center", name:"Kontrakt trasy: środek", glyph:"◎", desc:"W 7 ręcznych kulkach 3 razy przejdź co najmniej 2 krawędzie i wyląduj w slotach 2–6, nie na skraju.", target:3, balls:7 },
+    edge: { id:"edge", name:"Kontrakt trasy: krawędzie", glyph:"⇤⇥", desc:"W 7 ręcznych kulkach 3 razy przejdź krawędź i wyląduj poza środkiem (sloty 1–2 albo 6–7).", target:3, balls:7 },
+    zigzag: { id:"zigzag", name:"Kontrakt trasy: zygzak", glyph:"⌁", desc:"W 7 ręcznych kulkach 3 razy połącz węzły lewej i prawej strony jedną trasą.", target:3, balls:7 }
   });
   // P2 rekurencja lite: jeden głęboki slot, poziom 1 fizyczny,
   // poziom 2 statystyczny z rozkładu samplera/blueprintu.
@@ -194,7 +217,11 @@
         depth: 0, archivedDepth: 0, archived: null, policy: "ask", pending: null,
         seal: 0, echo: 0, entries: 0, cashes: 0, dives: 0, deepDives: 0,
         returns: 0, failures: 0, recoveries: 0, awaitingRecovery: false,
-        bestMult: 1, lastOutcome: "Slot otworzy się po pierwszym prestiżu albo przy 50 Iskrach." }
+        bestMult: 1, lastOutcome: "Slot otworzy się po pierwszym prestiżu albo przy 50 Iskrach." },
+      topology: { enabled: true, unlockedEver: false, binder: 0, archivedBinder: 0,
+        edges: [], membrane: null, membraneDir: 1, loads: {}, blueprints: [null,null,null],
+        route: null, archived: null, traversals: 0, overloads: 0, routesDone: 0, routesFailed: 0,
+        decisions: 0, lastOutcome: "Topologia otworzy się po poznaniu rekurencji: 3 wejścia w głęboki slot albo 100 Iskier." }
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -236,7 +263,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -298,15 +325,47 @@
       seal: clamp(int(r.archived.seal, 0), 0, 9),
       echo: clamp(int(r.archived.echo, 0), 0, 3)
     } : null;
+    const t = isObj(raw && raw.topology) ? raw.topology : {};
+    const cleanEdges = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter((id) => TOPOLOGY_EDGE_BY_ID[id]))].slice(0, 5);
+    const cleanBlueprint = (bp) => isObj(bp) ? { edges: cleanEdges(bp.edges),
+      membrane: TOPOLOGY_EDGE_BY_ID[bp.membrane] && cleanEdges(bp.edges).includes(bp.membrane) ? bp.membrane : null,
+      membraneDir: bp.membraneDir === -1 ? -1 : 1 } : null;
+    out.topology = { ...base.topology, ...t };
+    out.topology.enabled = t.enabled !== false;
+    out.topology.unlockedEver = !!t.unlockedEver;
+    out.topology.binder = clamp(int(t.binder, 0), 0, 999);
+    out.topology.archivedBinder = clamp(int(t.archivedBinder, 0), 0, 9);
+    out.topology.edges = cleanEdges(t.edges);
+    out.topology.membrane = TOPOLOGY_EDGE_BY_ID[t.membrane] && out.topology.edges.includes(t.membrane) ? t.membrane : null;
+    out.topology.membraneDir = t.membraneDir === -1 ? -1 : 1;
+    out.topology.loads = {};
+    if (isObj(t.loads)) for (const id of out.topology.edges) out.topology.loads[id] = clamp(num(t.loads[id], 0), 0, 20);
+    out.topology.blueprints = [0,1,2].map((i) => cleanBlueprint(Array.isArray(t.blueprints) ? t.blueprints[i] : null));
+    out.topology.route = isObj(t.route) && TOPOLOGY_ROUTES[t.route.id] ? {
+      id: t.route.id, progress: clamp(int(t.route.progress, 0), 0, TOPOLOGY_ROUTES[t.route.id].target),
+      ballsLeft: clamp(int(t.route.ballsLeft, TOPOLOGY_ROUTES[t.route.id].balls), 0, TOPOLOGY_ROUTES[t.route.id].balls)
+    } : null;
+    if (out.topology.route && out.topology.route.ballsLeft <= 0) out.topology.route = null;
+    out.topology.archived = isObj(t.archived) ? { edges: cleanEdges(t.archived.edges),
+      membrane: TOPOLOGY_EDGE_BY_ID[t.archived.membrane] && cleanEdges(t.archived.edges).includes(t.archived.membrane) ? t.archived.membrane : null,
+      membraneDir: t.archived.membraneDir === -1 ? -1 : 1,
+      blueprints: [0,1,2].map((i) => cleanBlueprint(Array.isArray(t.archived.blueprints) ? t.archived.blueprints[i] : null)),
+      route: isObj(t.archived.route) && TOPOLOGY_ROUTES[t.archived.route.id] ? {
+        id: t.archived.route.id, progress: clamp(int(t.archived.route.progress, 0), 0, 9),
+        ballsLeft: clamp(int(t.archived.route.ballsLeft, 0), 0, 9) } : null } : null;
+    for (const k of ["traversals","overloads","routesDone","routesFailed","decisions"])
+      out.topology[k] = clamp(int(t[k], 0), 0, 1000000000);
+    out.topology.lastOutcome = typeof t.lastOutcome === "string" ? t.lastOutcome.slice(0, 220) : base.topology.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
+    if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -376,6 +435,124 @@
       recoveries: r.recoveries, bestMult: r.bestMult, lastOutcome: r.lastOutcome
     };
   }
+  function topologyUnlocked(state) {
+    const layers = ensureLayers(state);
+    return layers.topology.unlockedEver || layers.topology.edges.length > 0 ||
+      layers.recursion.entries >= 3 || (state.sparks || 0) >= 100 ||
+      ((state.prestiges || 0) >= 2 && layers.recursion.slotChosen);
+  }
+  function topologyConfig(state) {
+    const layers = ensureLayers(state), t = layers.topology;
+    return { enabled:t.enabled, unlocked:topologyUnlocked(state), binder:t.binder,
+      edges:[...t.edges], membrane:t.membrane, membraneDir:t.membraneDir,
+      loads:{...t.loads}, blueprints:t.blueprints.map(b=>b?{...b,edges:[...b.edges]}:null),
+      route:t.route?{...t.route,def:TOPOLOGY_ROUTES[t.route.id]}:null,
+      traversals:t.traversals, overloads:t.overloads, routesDone:t.routesDone,
+      routesFailed:t.routesFailed, decisions:t.decisions, lastOutcome:t.lastOutcome,
+      maxEdges:5, freeEdges:3 };
+  }
+  function topologyEdgesFromConfig(cfg) {
+    if (!cfg || cfg.enabled === false) return [];
+    const ids = [...new Set((cfg.edges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))].slice(0,5);
+    return ids.map(id=>({ ...TOPOLOGY_EDGE_BY_ID[id],
+      membrane: cfg.membrane === id, membraneDir: cfg.membraneDir === -1 ? -1 : 1,
+      load: clamp(num(cfg.loads && cfg.loads[id],0),0,20) }));
+  }
+  function applyTopologyConfig(state, cfg, cost, label) {
+    const t = ensureLayers(state).topology;
+    const edges = [...new Set((cfg.edges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))].slice(0,5);
+    if (t.binder < cost) return { ok:false, reason:`Brakuje Spoiwa: potrzeba ${cost}, masz ${t.binder}. Zdobywaj je trasami co najmniej 2 krawędzi i kontraktami tras.` };
+    t.binder -= cost; t.edges = edges;
+    t.membrane = edges.includes(cfg.membrane) ? cfg.membrane : null;
+    t.membraneDir = cfg.membraneDir === -1 ? -1 : 1;
+    for (const id of Object.keys(t.loads)) if (!edges.includes(id)) delete t.loads[id];
+    for (const id of edges) if (!Number.isFinite(t.loads[id])) t.loads[id]=0;
+    t.unlockedEver = true; t.decisions += 1;
+    t.lastOutcome = label;
+    emitEvent(state,"topology.changed","player",label);
+    return { ok:true, cost, binder:t.binder, edges:[...edges], membrane:t.membrane, membraneDir:t.membraneDir, detail:label };
+  }
+  function setTopologyPreset(state, presetId) {
+    const t=ensureLayers(state).topology, preset=TOPOLOGY_PRESETS[presetId];
+    if (!t.enabled) return {ok:false,reason:"Warstwa topologii jest wyłączona w prototypie."};
+    if (!topologyUnlocked(state)) return {ok:false,reason:"Topologia odblokuje się po 3 wejściach w głęboki slot albo przy 100 Iskrach."};
+    if (!preset) return {ok:false,reason:"Nieznany blueprint topologii."};
+    const same = t.edges.join(",")===preset.edges.join(",") && t.membrane===preset.membrane;
+    if (same) return {ok:false,reason:"Ten układ tras jest już aktywny."};
+    const cost = t.edges.length ? 1 : 0;
+    return applyTopologyConfig(state,preset,cost,`Topologia: ${preset.glyph} ${preset.name}. Krawędzie prowadzą przepływ między modułami, membrana ${preset.membrane} działa tylko w dół trasy.`);
+  }
+  function toggleTopologyEdge(state, edgeId) {
+    const t=ensureLayers(state).topology;
+    if (!t.enabled) return {ok:false,reason:"Warstwa topologii jest wyłączona w prototypie."};
+    if (!topologyUnlocked(state)) return {ok:false,reason:"Topologia odblokuje się po 3 wejściach w głęboki slot albo przy 100 Iskrach."};
+    if (!TOPOLOGY_EDGE_BY_ID[edgeId]) return {ok:false,reason:"Nieznana krawędź topologii."};
+    const has=t.edges.includes(edgeId);
+    if (!has && t.edges.length>=5) return {ok:false,reason:"Maksymalnie 5 krawędzi. Zdejmij jedną, żeby projektować inną trasę."};
+    const edges=has?t.edges.filter(id=>id!==edgeId):[...t.edges,edgeId];
+    const cost=!has && edges.length>3 ? 2 : 0;
+    return applyTopologyConfig(state,{edges,membrane:edges.includes(t.membrane)?t.membrane:null,membraneDir:t.membraneDir},
+      cost, has?`Zdjęto krawędź ${edgeId}. Przepływ wraca do zwykłych odbić modułów.`:`Dodano krawędź ${edgeId}. Kulka trafiająca węzeł dostanie impuls wzdłuż trasy; powtarzanie przeciąża krawędź.`);
+  }
+  function setTopologyMembrane(state, edgeId, flip) {
+    const t=ensureLayers(state).topology;
+    if (!t.enabled || !topologyUnlocked(state)) return {ok:false,reason:"Topologia nie jest aktywna."};
+    if (!t.edges.includes(edgeId)) return {ok:false,reason:"Membranę postawisz tylko na aktywnej krawędzi."};
+    const cost=t.membrane===edgeId && !flip ? 0 : 1;
+    return applyTopologyConfig(state,{edges:t.edges,membrane:edgeId,
+      membraneDir:flip?-t.membraneDir:(t.membrane===edgeId?t.membraneDir:1)},cost,
+      `Membrana na ${edgeId}: przepływ tylko ${flip||t.membraneDir<0?"pod prąd układu":"w dół układu"}. Odwrotne wejście jest odbijane.`);
+  }
+  function saveTopologyBlueprint(state, slot) {
+    const t=ensureLayers(state).topology, i=clamp(int(slot,0),0,2);
+    if (!t.enabled || !topologyUnlocked(state)) return {ok:false,reason:"Topologia nie jest aktywna."};
+    if (!t.edges.length) return {ok:false,reason:"Najpierw ułóż co najmniej jedną krawędź."};
+    t.blueprints[i]={edges:[...t.edges],membrane:t.membrane,membraneDir:t.membraneDir}; t.decisions+=1;
+    t.lastOutcome=`Zapisano blueprint topologii ${"ABC"[i]}: ${t.edges.join(", ")}.`;
+    emitEvent(state,"topology.blueprint_saved","player",t.lastOutcome);
+    return {ok:true,slot:i,blueprint:t.blueprints[i],detail:t.lastOutcome};
+  }
+  function applyTopologyBlueprint(state, slot) {
+    const t=ensureLayers(state).topology, i=clamp(int(slot,0),0,2), bp=t.blueprints[i];
+    if (!t.enabled || !topologyUnlocked(state)) return {ok:false,reason:"Topologia nie jest aktywna."};
+    if (!bp) return {ok:false,reason:"Ten slot blueprintu jest pusty."};
+    const same=t.edges.join(",")===bp.edges.join(",")&&t.membrane===bp.membrane&&t.membraneDir===bp.membraneDir;
+    if (same) return {ok:false,reason:"Ten blueprint jest już aktywny."};
+    return applyTopologyConfig(state,bp,1,`Zastosowano blueprint topologii ${"ABC"[i]} za 1 Spoiwo.`);
+  }
+  function startTopologyRoute(state, routeId) {
+    const t=ensureLayers(state).topology, def=TOPOLOGY_ROUTES[routeId];
+    if (!t.enabled || !topologyUnlocked(state)) return {ok:false,reason:"Topologia nie jest aktywna."};
+    if (!def) return {ok:false,reason:"Nieznany kontrakt trasy."};
+    if (t.route) return {ok:false,reason:"Masz już aktywny kontrakt trasy."};
+    if (!t.edges.length) return {ok:false,reason:"Najpierw ułóż krawędzie topologii."};
+    t.route={id:routeId,progress:0,ballsLeft:def.balls}; t.decisions+=1;
+    t.lastOutcome=`${def.name}: ${def.desc} Nagroda 3 Spoiwa i 2 części; prawo inne niż lepkie daje +1 Spoiwo.`;
+    emitEvent(state,"topology.route_started","player",t.lastOutcome);
+    return {ok:true,route:{...t.route,def},detail:t.lastOutcome};
+  }
+  function abandonTopologyRoute(state) {
+    const t=ensureLayers(state).topology;
+    if (!t.route) return {ok:false,reason:"Brak aktywnego kontraktu trasy."};
+    t.route=null; t.routesFailed+=1; t.lastOutcome="Porzucono kontrakt trasy bez kary. Krawędzie zostają.";
+    return {ok:true,detail:t.lastOutcome};
+  }
+  function spendBinder(state, actionId) {
+    const t=ensureLayers(state).topology;
+    if (!t.enabled || !topologyUnlocked(state)) return {ok:false,reason:"Topologia nie jest aktywna."};
+    if (actionId==="vent") {
+      if (t.binder<1) return {ok:false,reason:`Odciążenie tras kosztuje 1 Spoiwo, masz ${t.binder}.`};
+      t.binder-=1; for (const id of Object.keys(t.loads)) t.loads[id]=0; t.decisions+=1;
+      t.lastOutcome="Odciążono wszystkie trasy: obciążenie 0, impulsy znów pełne.";
+      emitEvent(state,"topology.vented","player",t.lastOutcome);
+      return {ok:true,action:"vent",cost:1,binder:t.binder,detail:t.lastOutcome};
+    }
+    if (actionId==="flip") {
+      if (!t.membrane) return {ok:false,reason:"Nie masz membrany do odwrócenia."};
+      return setTopologyMembrane(state,t.membrane,true);
+    }
+    return {ok:false,reason:"Nieznane wydanie Spoiwa."};
+  }
   // Wspólny blueprint stołu: ten sam opis zasila stół główny, mini-stół,
   // sampler histogramu, prognozę rekurencji i przyszłe reaktory/fabrykę.
   // Blueprint jest danymi, nie runtime; nie mutuje stanu.
@@ -405,6 +582,7 @@
       modules: Object.entries(state.placedModules || {}).map(([socketId, placed]) => ({
         socketId, type: placed.type, hp: placed.hp
       })),
+      topology: topologyConfig(state),
       series: {
         chainCondition: layers.chain.condition,
         chainValue: layers.chain.value,
@@ -457,6 +635,16 @@
         clone.layers.fields.direction = options.field.direction === -1 ? -1 : 1;
       }
     }
+    if (Object.prototype.hasOwnProperty.call(options, "topology")) {
+      if (!options.topology) { clone.layers.topology.edges=[]; clone.layers.topology.membrane=null; clone.layers.topology.loads={}; }
+      else {
+        clone.layers.topology.enabled=true; clone.layers.topology.unlockedEver=true;
+        clone.layers.topology.edges=[...new Set((options.topology.edges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))].slice(0,5);
+        clone.layers.topology.membrane=clone.layers.topology.edges.includes(options.topology.membrane)?options.topology.membrane:null;
+        clone.layers.topology.membraneDir=options.topology.membraneDir===-1?-1:1;
+        clone.layers.topology.loads={};
+      }
+    }
     return clone;
   }
   // Sampler rozkładów: fizyczne widma na kopii stanu/blueprintu.
@@ -476,7 +664,9 @@
       simState.layers.fields.zone = simState.layers.fields.zone === "left" ? "right"
         : simState.layers.fields.zone === "right" ? "left" : "center";
     }
-    const board = createBoard(simState, blueprint);
+    const effectiveBlueprint = (Object.prototype.hasOwnProperty.call(opts,"topology") || Object.prototype.hasOwnProperty.call(opts,"field"))
+      ? tableBlueprint(simState, depth) : blueprint;
+    const board = createBoard(simState, effectiveBlueprint);
     const material = MATERIALS[opts.material] ? opts.material : "standard";
     const aimX = clamp(num(opts.aimX, state.lastEmitterX || 210), 36, 384);
     const aimSpread = clamp(num(opts.aimSpread, depth === 1 ? 6 : 55), 0, 160);
@@ -485,22 +675,25 @@
     const slotCount = depth === 1 ? 5 : 7;
     const slots = new Array(slotCount).fill(0);
     const payouts = [];
-    let crossings = 0;
+    let crossings = 0, routeBalls = 0, topologyHits = 0, fieldCharge = 0, fieldTime = 0;
     for (let i = 0; i < samples; i++) {
       const ball = createBall(simState, {
         x: clamp(aimX + (rng() * 2 - 1) * aimSpread, 36, 384),
         material,
         power: clamp(power + (rng() * 2 - 1) * powerSpread, 0, 1),
         automated: false, countsForContract: false, rng,
-        tableDepth: depth, blueprint
+        tableDepth: depth, blueprint: effectiveBlueprint
       });
       const runtime = { bubbles: {}, rng };
       for (let step = 0; step < 900 && !ball.settled; step++) {
         stepBall(simState, board, ball, 1 / 60, runtime);
       }
+      if (!ball.settled) { ball.settled=true; ball.slotIndex=clamp(Math.floor((ball.x/BOARD.width)*slotCount),0,slotCount-1); }
       const slot = clamp(int(ball.slotIndex, Math.floor(slotCount / 2)), 0, slotCount - 1);
       slots[slot] += 1;
       crossings += ball.fieldCrossings || 0;
+      topologyHits += ball.topologyHits || 0; fieldCharge += ball.fieldCharge || 0; fieldTime += ball.fieldTime || 0;
+      if ((ball.topologyEdges || []).length >= 2) routeBalls++;
       const mirrorCost = depth === 1 && blueprint.field && blueprint.field.law === "mirror"
         ? Math.pow(0.84, Math.min(2, ball.fieldCrossings || 0)) : 1;
       payouts.push(depth === 1 ? blueprint.innerSlots[slot].mult * mirrorCost : payoutForBall(simState, ball));
@@ -517,7 +710,8 @@
       centerRate: probabilities[Math.floor(slotCount / 2)] || 0,
       edgeRate: (probabilities[0] || 0) + (probabilities[slotCount - 1] || 0),
       boundaryRate: crossings / samples,
-      blueprint
+      routeRate: routeBalls / samples, topologyHitsPerBall: topologyHits / samples, fieldChargePerBall: fieldCharge / samples, fieldTimePerBall: fieldTime / samples,
+      blueprint: effectiveBlueprint
     };
   }
   function recursionLevel2Distribution(state, blueprint) {
@@ -597,7 +791,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -637,6 +831,15 @@
         rate: "10 Głębi = 1 Iskra, reszta do archiwum", cashedCoins: cashed ? cashed.coins : 0 };
       emitEvent(state, "layer.disabled", "prototype",
         `Rekurencja wyłączona; ${depth} Głębi zamieniono na ${sparks} Iskier, reszta zarchiwizowana.`);
+    } else if (!enabled && layerId === "topology") {
+      const binder=layer.binder||0, parts=Math.floor(binder/5);
+      state.parts+=parts; layer.archivedBinder=binder%5;
+      layer.archived={edges:[...layer.edges],membrane:layer.membrane,membraneDir:layer.membraneDir,
+        blueprints:layer.blueprints.map(b=>b?{...b,edges:[...b.edges]}:null),
+        route:layer.route?{...layer.route}:null};
+      layer.binder=0; layer.edges=[]; layer.membrane=null; layer.loads={}; layer.route=null;
+      conversion={binder,parts,archivedBinder:layer.archivedBinder,rate:"5 Spoiwa = 1 część, reszta i układ tras do archiwum"};
+      emitEvent(state,"layer.disabled","prototype",`Topologia wyłączona; ${binder} Spoiwa zamieniono na ${parts} części, układ tras zarchiwizowany.`);
     } else if (enabled && layerId === "fields" && layer.archived) {
       layer.law = layer.archived.law;
       layer.zone = layer.archived.zone;
@@ -659,6 +862,18 @@
       layer.depth = clamp(layer.archivedDepth || 0, 0, 9);
       layer.archivedDepth = 0;
       emitEvent(state, "layer.enabled", "prototype", "Rekurencja włączona; głęboki slot i reszta Głębi wróciły z archiwum.");
+    }
+    else if (enabled && layerId === "topology") {
+      if (layer.archived) {
+        layer.edges=[...layer.archived.edges]; layer.membrane=layer.archived.membrane;
+        layer.membraneDir=layer.archived.membraneDir;
+        layer.blueprints=layer.archived.blueprints.map(b=>b?{...b,edges:[...b.edges]}:null);
+        layer.route=layer.archived.route?{...layer.archived.route}:null;
+        layer.archived=null;
+      }
+      layer.binder=clamp(layer.archivedBinder||0,0,9); layer.archivedBinder=0;
+      layer.loads={}; for (const id of layer.edges) layer.loads[id]=0;
+      emitEvent(state,"layer.enabled","prototype","Topologia włączona; układ tras, blueprinty i reszta Spoiwa wróciły z archiwum.");
     }
     layer.enabled = !!enabled;
     return { ok: true, layerId, enabled: layer.enabled, conversion };
@@ -701,6 +916,9 @@
     if (!layers.fields.enabled && (interventionId === "rotate" || interventionId === "move")) {
       return { ok: false, reason: "Warstwa pól jest wyłączona w prototypie." };
     }
+    if (interventionId === "reroute" && (!layers.topology.enabled || !layers.topology.membrane)) {
+      return { ok: false, reason: "Najpierw postaw membranę topologii na aktywnej krawędzi." };
+    }
     let detail = "";
     if (interventionId === "rotate") {
       layers.fields.direction *= -1;
@@ -717,6 +935,10 @@
       if (layers.chain.shield) return { ok: false, reason: "Tarcza łańcucha jest już aktywna." };
       layers.chain.shield = true;
       detail = "Tarcza ochroni łańcuch przed jednym złamaniem warunku.";
+    } else if (interventionId === "reroute") {
+      layers.topology.membraneDir *= -1; layers.topology.decisions += 1;
+      detail = `Membrana ${layers.topology.membrane} odwrócona w trakcie serii.`;
+      layers.topology.lastOutcome = detail;
     } else if (interventionId === "condition") {
       const condition = nextChainCondition(state);
       detail = `Nowy warunek serii: ${condition.name}.`;
@@ -728,7 +950,7 @@
     layers.chain.lastReason = detail;
     emitEvent(state, "chain.spent", "player", `${def.name} za ${def.cost}. ${detail}`);
     if (interventionId === "rotate" || interventionId === "move") {
-      emitEvent(state, interventionId === "rotate" ? "field.rotated" : "field.moved", "chain", detail);
+      emitEvent(state, interventionId === "reroute" ? "topology.membrane_flipped" : interventionId === "rotate" ? "field.rotated" : "field.moved", "chain", detail);
     }
     return { ok: true, intervention: def, cost: def.cost, chain: layers.chain.value, detail };
   }
@@ -870,7 +1092,7 @@
       lastMaterial: "standard",
       schemaVersion: 1,
       layers: defaultLayers(),
-      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41 },
+      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41, topology: 53 },
       eventLog: [],
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
@@ -1359,6 +1581,56 @@
       emitEvent(state, "field.boundary_crossed", "player",
         `Kontrolowane przekroczenie granicy: +${fieldResult.shardsGained} Odłamek Prawa.`);
     }
+    let topologyResult=null;
+    {
+      const t=layers.topology;
+      const edgeIds=[...new Set((outcome.topologyEdges||[]).filter(id=>TOPOLOGY_EDGE_BY_ID[id]))];
+      const nodeIds=[...new Set((outcome.topologyNodes||[]).filter(id=>SOCKETS.some(x=>x.id===id)))];
+      if (t.enabled && topologyUnlocked(state) && !outcome.automated && outcome.countsForContract!==false && !(state.activeContract && state.activeContract.boss)) {
+        let binderGained=0;
+        if (edgeIds.length>=2) {
+          t.flowBalls=(t.flowBalls||0)+1;
+          if (t.flowBalls%12===0) { binderGained=1; t.binder=clamp(t.binder+1,0,999); }
+        }
+        let routeResult=null;
+        if (t.route) {
+          const route=t.route, def=TOPOLOGY_ROUTES[route.id];
+          const left=nodeIds.some(id=>SOCKETS.find(x=>x.id===id).x<180);
+          const right=nodeIds.some(id=>SOCKETS.find(x=>x.id===id).x>240);
+          const success=route.id==="center" ? edgeIds.length>=2 && outcome.slotIndex>=1 && outcome.slotIndex<=5
+            : route.id==="edge" ? edgeIds.length>=1 && (outcome.slotIndex<=1||outcome.slotIndex>=5)
+            : left&&right&&edgeIds.length>=1;
+          if (success) route.progress+=1;
+          route.ballsLeft-=1;
+          if (route.progress>=def.target) {
+            const lawBonus=layers.fields.law && layers.fields.law!=="sticky" ? 1 : 0;
+            const rewardBinder=3+lawBonus;
+            t.binder=clamp(t.binder+rewardBinder,0,999); state.parts+=2; t.routesDone+=1;
+            binderGained+=rewardBinder;
+            routeResult={id:route.id,done:true,progress:route.progress,target:def.target,ballsLeft:route.ballsLeft,rewardBinder,rewardParts:2,lawBonus};
+            t.lastOutcome=`${def.name} ukończony: +${rewardBinder} Spoiwa i +2 części${lawBonus?" (premia za prawo inne niż lepkie)":""}.`;
+            t.route=null; messages.push(t.lastOutcome);
+            emitEvent(state,"topology.route_done","player",t.lastOutcome);
+          } else if (route.ballsLeft<=0) {
+            t.routesFailed+=1;
+            routeResult={id:route.id,done:false,failed:true,progress:route.progress,target:def.target,ballsLeft:0};
+            t.lastOutcome=`${def.name} nieukończony: ${route.progress}/${def.target}. Zmień blueprint albo celowanie; krawędzie zostają.`;
+            t.route=null; messages.push(t.lastOutcome);
+            emitEvent(state,"topology.route_failed","player",t.lastOutcome);
+          } else {
+            routeResult={id:route.id,done:false,progress:route.progress,target:def.target,ballsLeft:route.ballsLeft,success};
+            t.lastOutcome=`${def.name}: ${route.progress}/${def.target}, zostało ${route.ballsLeft} kulek. ${success?"Trasa zaliczona.":"Ta kulka nie spełniła trasy."}`;
+          }
+        }
+        if (edgeIds.length) {
+          topologyResult={edges:edgeIds,nodes:nodeIds,hits:outcome.topologyHits||edgeIds.length,
+            overloads:outcome.topologyOverloads||0,binderGained,binder:t.binder,route:routeResult};
+          if (binderGained && !routeResult) messages.push(`Trasa ${edgeIds.join(" → ")}: kamień milowy przepływu, +${binderGained} Spoiwo.`);
+          emitEvent(state,"topology.flow_measured","player",`Przepływ ${edgeIds.join(" → ")}; Spoiwo +${binderGained}.`);
+        } else if (routeResult) topologyResult={edges:[],nodes:nodeIds,hits:0,overloads:0,binderGained,binder:t.binder,route:routeResult};
+        for (const id of Object.keys(t.loads)) t.loads[id]=Math.max(0,t.loads[id]*0.84-0.04);
+      }
+    }
     const chainResult = evaluateChain(state, outcome);
     if (chainResult && chainResult.result === "break" && chainResult.after < chainResult.before) {
       messages.push(`Łańcuch ${chainResult.before} → ${chainResult.after}: ${chainResult.reason}`);
@@ -1428,7 +1700,7 @@
       else if (c.ballsLeft <= 0) contractResult = finishContract(state, false, "skończyły się kulki kontraktu");
     }
     checkAchievements(state);
-    return { coins, messages, contractResult, chainResult, fieldResult };
+    return { coins, messages, contractResult, chainResult, fieldResult, topologyResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -1632,7 +1904,10 @@
           contractId: outcome.contractId == null ? null : outcome.contractId,
           countsForContract: outcome.countsForContract !== false,
           automated: false,
-          fieldCrossings: outcome.fieldCrossings || 0
+          fieldCrossings: outcome.fieldCrossings || 0,
+          topologyEdges: Array.isArray(outcome.topologyEdges)?[...outcome.topologyEdges]:[],
+          topologyNodes: Array.isArray(outcome.topologyNodes)?[...outcome.topologyNodes]:[],
+          topologyHits: outcome.topologyHits||0, topologyOverloads: outcome.topologyOverloads||0
         }
       };
       r.pending = pending;
@@ -1641,7 +1916,7 @@
       if (r.policy === "dive1" || r.policy === "dive2") beginRecursionDive(state);
       return {
         coins: 0, messages: [r.lastOutcome], contractResult: null,
-        chainResult: null, fieldResult: null,
+        chainResult: null, fieldResult: null, topologyResult: null,
         recursionPending: true, pending,
         recursion: { pending: true, baseCoins: coins, heldCoins: coins,
           deepSlot: r.deepSlot, policy: r.policy, message: r.lastOutcome }
@@ -1693,6 +1968,8 @@
         }
       }
     }
+    const topo=ensureLayers(state).topology;
+    if (topo.enabled) for (const id of Object.keys(topo.loads)) topo.loads[id]=Math.max(0,topo.loads[id]*Math.exp(-dt/45));
     if (state.overheatLock > 0) state.overheatLock = Math.max(0, state.overheatLock - dt);
     if (state.heat > 0) state.heat = Math.max(0, state.heat - coolingRate(state) * dt);
     if (state.balls < maxBalls(state)) {
@@ -2096,7 +2373,7 @@
         layers.recursion.unlockedEver = true;
         layers.recursion.pending = null; layers.recursion.seal = 0; layers.recursion.echo = 0;
         return layers; })(),
-      rngStreams: state.rngStreams || { contracts: state.contractSeed, fields: 17, chain: 29, recursion: 41 },
+      rngStreams: state.rngStreams || { contracts: state.contractSeed, fields: 17, chain: 29, recursion: 41, topology: 53 },
       eventLog: (state.eventLog || []).slice(-20),
       mutationOffers: generateMutationOffers(state),
       migratedFrom: state.migratedFrom
@@ -2163,6 +2440,7 @@
         return { socketId, type: placed.type, hp: placed.hp, x: socket.x, y: socket.y, r: MODULES[placed.type].radius };
       }),
       blueprint: blueprint || null,
+      topologyEdges: topologyEdgesFromConfig(blueprint && blueprint.topology ? blueprint.topology : topologyConfig(state)),
       inner: false
     };
   }
@@ -2219,6 +2497,7 @@
       fieldCharge: 0,
       fieldTime: 0,
       fieldCooldown: 0,
+      topologyEdges: [], topologyNodes: [], topologyHits: 0, topologyOverloads: 0, topologyCooldowns: {},
       contractId: state.activeContract ? state.activeContract.id : null,
       countsForContract: options.countsForContract !== false,
       settled: false,
@@ -2243,6 +2522,18 @@
     }
   }
 
+  function stickyChargeDelta(ball, dt, heat) {
+    // Diagnoza P3: sticky wygrywał tłumieniem + brakiem kosztu, średni ładunek
+    // tylko ok. 4,4%, nie kap +18%. Ładunek maleje z czasem w strefie,
+    // a gorący reaktor osłabia bezpieczne trzymanie toru.
+    const charge=ball.fieldCharge||0;
+    const cap=heat>=75?0.11:0.18;
+    if (charge>=cap) return 0;
+    let rate=charge<0.04?0.05:charge<0.1?0.02:0.008;
+    if (heat>=75) rate*=0.45; else if (heat<35) rate*=1.15;
+    if ((ball.fieldTime||0)>0.9) rate*=0.45;
+    return Math.min(cap-charge,dt*rate);
+  }
   function applyFieldPhysics(state, ball, dt, events) {
     let cfg = fieldConfig(state);
     if (ball.tableDepth === 1 && ball.blueprint && ball.blueprint.field) {
@@ -2267,12 +2558,13 @@
     if (inside) {
       ball.fieldTime = (ball.fieldTime || 0) + dt;
       if (cfg.law.id === "sticky") {
-        const dampX = Math.max(0.9, 1 - 1.2 * dt);
-        const dampY = Math.max(0.94, 1 - 0.9 * dt);
+        const hot=(state.heat||0)>=75, camped=(ball.fieldTime||0)>0.9;
+        const dampX = Math.max(0.9, 1 - (hot?0.45:camped?0.45:1.2) * dt);
+        const dampY = Math.max(0.94, 1 - (hot?0.35:camped?0.4:0.9) * dt);
         ball.vx *= dampX;
         ball.vy *= dampY;
-        ball.vx += cfg.direction * 14 * dt;
-        const charge = Math.min(0.18 - (ball.fieldCharge || 0), dt * 0.04);
+        ball.vx += cfg.direction * (camped?-26:14) * dt;
+        const charge = stickyChargeDelta(ball, dt, state.heat||0);
         if (charge > 0) { ball.fieldCharge = (ball.fieldCharge || 0) + charge; ball.valueMult += charge; }
       } else if (cfg.law.id === "well") {
         const centerX = (z.x0 + z.x1) / 2;
@@ -2285,6 +2577,42 @@
     ball.fieldInside = inside;
   }
 
+  function applyTopologyHit(state, board, ball, mod, events) {
+    if (ball.tableDepth===1 || !board.topologyEdges || !board.topologyEdges.length || (ball.topologyHits||0)>=3) return;
+    const layers=ensureLayers(state), t=layers.topology;
+    if (!t.enabled) return;
+    for (const edge of board.topologyEdges) {
+      if (edge.from!==mod.socketId && edge.to!==mod.socketId) continue;
+      if ((ball.topologyCooldowns[edge.id]||0)>ball.age) continue;
+      const forward=edge.from===mod.socketId;
+      const targetId=forward?edge.to:edge.from;
+      const target=SOCKETS.find(x=>x.id===targetId); if (!target) continue;
+      ball.topologyCooldowns[edge.id]=ball.age+1.4;
+      const dx=target.x-mod.x, dy=target.y-mod.y, len=Math.hypot(dx,dy)||1;
+      if (edge.membrane && ((edge.membraneDir>0)!==forward)) {
+        ball.vx-=dx/len*95; ball.vy-=dy/len*45;
+        ball.events.push("topology_membrane"); events.push("topology_membrane");
+        continue;
+      }
+      const load=clamp(num(t.loads[edge.id],0),0,20);
+      const overloaded=load>=4;
+      const impulse=(overloaded?20:44)*(ball.material==="heavy"?0.78:ball.material==="light"?1.12:1);
+      ball.vx+=dx/len*impulse; ball.vy+=dy/len*impulse*0.55+18;
+      if ((ball.topologyHits||0)<3) ball.valueMult+=0.02;
+      ball.topologyHits=(ball.topologyHits||0)+1;
+      if (!ball.topologyEdges.includes(edge.id)) ball.topologyEdges.push(edge.id);
+      for (const node of [edge.from,edge.to]) if (!ball.topologyNodes.includes(node)) ball.topologyNodes.push(node);
+      t.loads[edge.id]=clamp(load+1,0,20); t.traversals+=1;
+      ball.events.push("topology_edge"); events.push("topology_edge");
+      if (overloaded) {
+        ball.topologyOverloads=(ball.topologyOverloads||0)+1; t.overloads+=1;
+        state.heat=clamp(state.heat+0.7,0,100);
+        ball.events.push("topology_overload"); events.push("topology_overload");
+        emitEvent(state,"node.overloaded","player",`Trasa ${edge.id} przeciążona: impuls słabszy i +0,7% ciepła. Zmień blueprint albo odciąż trasy Spoiwem.`);
+      }
+      break;
+    }
+  }
   function stepBall(state, board, ball, dt, runtime, options) {
     const events = [];
     if (ball.settled) return events;
@@ -2295,6 +2623,7 @@
       if (ball.captured <= 0) {
         ball.vx = (BOARD.width / 2 - ball.x) * 0.55;
         ball.vy = 90;
+        if (ball.captureSocket) ball.hitCooldowns[ball.captureSocket] = ball.age + 1.2;
         events.push("pocket_eject");
       }
       return events;
@@ -2313,7 +2642,7 @@
       }
       const cfg = fieldConfig(state);
       if (cfg && cfg.law.id === "sticky" && options.fieldTimeDelta > 0) {
-        const charge = Math.min(0.18 - (ball.fieldCharge || 0), options.fieldTimeDelta * 0.04);
+        const charge = stickyChargeDelta(ball, options.fieldTimeDelta, state.heat||0);
         if (charge > 0) { ball.fieldCharge = (ball.fieldCharge || 0) + charge; ball.valueMult += charge; }
       }
     } else {
@@ -2358,6 +2687,7 @@
       const dx = ball.x - mod.x, dy = ball.y - mod.y;
       const dist = Math.hypot(dx, dy);
       const cooldown = ball.hitCooldowns[mod.socketId] || 0;
+      if (dist < mod.r + ball.r + 4) applyTopologyHit(state, board, ball, mod, events);
       if (cooldown > ball.age) continue;
 
       if (mod.type === "cooler" && dist < 72 && !(state.activeContract && state.activeContract.rule === "no_cooler")) {
@@ -2429,6 +2759,7 @@
         damageModule(state, mod.socketId, 0.8);
       } else if (mod.type === "pocket") {
         ball.captured = 0.85;
+        ball.captureSocket = mod.socketId;
         ball.captureX = mod.x + (BOARD.width / 2 - mod.x) * 0.28;
         ball.vx = 0; ball.vy = 0;
         ball.valueMult += 0.38 * (1 + masteryLevel(state, "modules", "pocket") * 0.1);
@@ -2518,8 +2849,13 @@
     mult *= 1 + masteryLevel(state, "materials", material) * 0.03;
     mult *= 1 + Math.min(0.2, Object.keys(state.placedModules || {}).length * 0.02);
     const field = fieldConfig(state);
-    if (field) mult *= field.law.id === "sticky" ? 1.04 : field.law.id === "mirror" ? 1.02 :
+    if (field) mult *= field.law.id === "sticky" ? 1.025 : field.law.id === "mirror" ? 1.02 :
       field.zone.id === "center" ? 1.06 : 0.98;
+    const topo=ensureLayers(state).topology;
+    if (topo.enabled && topologyUnlocked(state) && topo.edges.length) {
+      const avgLoad=topo.edges.reduce((a,id)=>a+(topo.loads[id]||0),0)/topo.edges.length;
+      mult *= 1 + Math.min(0.08, topo.edges.length*0.016) - Math.min(0.05, Math.max(0,avgLoad-3)*0.01);
+    }
     return 5.2 * slotAvg * mat.value * (1.08 + clamp(power || 0, 0, 1) * 0.12) *
       heatPayoutMultiplier(state, state.heat || 0) * (1 + (state.stage - 1) * 0.16) * mult;
   }
@@ -2719,7 +3055,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -2745,6 +3081,7 @@
       ["sparksTree", "Drzewo Iskier", (state.prestiges || 0) >= 1 || (state.sparks || 0) > 0 || ((state.trees || {}).sparks || []).length > 0, "Odblokuje się po pierwszym prestiżu, gdy zdobędziesz Iskry."],
       ["galaxies", "Galaktyki", (state.prestiges || 0) >= 1, "Odblokuje się po pierwszym prestiżu. Galaktykę wybierasz na początku biegu."],
       ["recursion", "Rekurencja lite", recursionUnlocked(state), "Odblokuje się po pierwszym prestiżu albo przy 50 Iskrach. Jeden slot otworzy się do mini-stołu: wypłać albo nurkuj głębiej."],
+      ["topology", "Topologia stołu", topologyUnlocked(state), "Odblokuje się po 3 wejściach w głęboki slot albo przy 100 Iskrach. Moduły staną się węzłami sieci, a krawędzie i membrana poprowadzą przepływ kulek."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -2814,6 +3151,18 @@
         "Jeden slot przestanie być tylko wypłatą. Ręczna kulka w tym slocie wstrzyma monety: wypłacisz bezpiecznie z +1 Głębią albo zanurkujesz do mini-stołu. Pierwszy wybór slotu jest darmowy.",
         0, 1, "wybór", "table", "Wybierz głęboki slot");
     }
+    const topology = ensureLayers(state).topology;
+    if (topologyUnlocked(state) && topology.enabled && !topology.edges.length) {
+      return goal("Topologia stołu", "Ułóż pierwszą trasę przepływu",
+        "Wybierz blueprint Lejek środka, Trasy krawędzi albo Zygzak. Krawędzie między modułami dają impuls wzdłuż trasy, membrana działa jednokierunkowo, a powtarzanie tej samej trasy ją przeciąża.",
+        0, 1, "blueprint", "table", "Otwórz topologię");
+    }
+    if (topology.route) {
+      const def=TOPOLOGY_ROUTES[topology.route.id];
+      return goal("Kontrakt trasy", def.name,
+        `${def.desc} Postęp ${topology.route.progress}/${def.target}, zostało ${topology.route.ballsLeft} ręcznych kulek. Nagroda: Spoiwo i części.`,
+        topology.route.progress, def.target, "tras", "table", "Zobacz trasę");
+    }
     if (done === 0 && (state.drops || 0) === 0 && (state.prestiges || 0) === 0) {
       return goal("Pierwszy kontrakt · krok 1/3", "Wybierz kontrakt",
         "Otwórz kontrakty i porównaj stawkę, limit kulek, nagrodę oraz warunek porażki. Zwykły kontrakt przyjmiesz jednym kliknięciem, bez dodatkowego potwierdzenia.",
@@ -2848,7 +3197,7 @@
     SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
-    RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES,
+    RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -2865,7 +3214,10 @@
     recursionUnlocked, recursionConfig, tableBlueprint, createInnerPegs,
     sampleDistribution, recursionLevel2Distribution, chooseDeepSlot,
     setRecursionPolicy, spendDepth, cashOutRecursion, beginRecursionDive,
-    createInnerBall, settleInnerBall, resolveRecursionLevel2
+    createInnerBall, settleInnerBall, resolveRecursionLevel2,
+    topologyUnlocked, topologyConfig, setTopologyPreset, toggleTopologyEdge,
+    setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
+    startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };
   global.PlinkoCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -14,6 +14,7 @@ const rng = C.mulberry32(seed * 977 + 13);
 const runtime = { bubbles: {}, rng };
 let board = C.createBoard(s);
 let activeSec = 0, offlineSec = 0, drops = 0, autoDrops = 0, offlineCoins = 0, offlineParts = 0;
+let decisions = 0, interventions = 0;
 const milestones = {};
 const seen = { modules: new Set(), generators: new Set(), doctrines: new Set(), galaxies: new Set(), duty: new Set() };
 const fmtT = (sec) => sec < 3600 ? (sec / 60).toFixed(1) + " min" : (sec / 3600).toFixed(2) + " h";
@@ -33,6 +34,21 @@ function spend() {
     if (C.chooseDeepSlot(s, 2).ok) mark("rekurencja lite: głęboki slot 3");
   }
   if (s.layers.chain.value >= 4 && !s.activeContract) C.spendChain(s, "shield");
+  if (C.topologyUnlocked(s) && !s.layers.topology.edges.length) {
+    if (C.setTopologyPreset(s, "funnel").ok) { decisions++; mark("topologia lite: Lejek środka"); board = C.createBoard(s); }
+  }
+  if (C.topologyUnlocked(s) && s.layers.topology.edges.length && !s.layers.topology.route && !(s.activeContract && s.activeContract.boss)) {
+    const routeKind = ["center","edge","zigzag"][s.layers.topology.routesDone % 3];
+    const presetFor = { center:"funnel", edge:"edges", zigzag:"zigzag" }[routeKind];
+    const current = Object.values(C.TOPOLOGY_PRESETS).find(pr => pr.edges.join(",")===s.layers.topology.edges.join(","));
+    if ((!current || current.id !== presetFor) && s.layers.topology.binder >= 1) {
+      if (C.setTopologyPreset(s, presetFor).ok) { decisions++; board = C.createBoard(s); }
+    }
+    if (C.startTopologyRoute(s, routeKind).ok) decisions++;
+  }
+  const maxLoad = Math.max(0, ...Object.values(s.layers.topology.loads || {}));
+  if (maxLoad >= 4 && s.layers.topology.binder >= 1 && C.spendBinder(s, "vent").ok) { decisions++; interventions++; }
+  if (s.layers.chain.value >= 4 && s.layers.topology.membrane && rng() < 0.2 && C.spendChain(s, "reroute").ok) { decisions++; interventions++; }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -109,7 +125,12 @@ function dropOne(automated) {
   const drop = C.consumeDrop(s, material, power, !!automated);
   if (!drop.ok) return false;
   drops++; if (automated) autoDrops++;
-  const ball = C.createBall(s, { x: 86 + rng() * 55, material, power, rng });
+  let aimX = 86 + rng() * 55;
+  const route = s.layers.topology.route;
+  if (!automated && route) aimX = route.id === "center" ? 175 + rng() * 70
+    : route.id === "edge" ? (rng() < 0.5 ? 55 + rng() * 70 : 295 + rng() * 70)
+    : (drops % 2 ? 285 + rng() * 70 : 65 + rng() * 70);
+  const ball = C.createBall(s, { x: aimX, material, power, rng });
   ball.automated = !!automated;
   ball.overheated = drop.overheated;
   if (drop.overheated) C.triggerOverheat(s);
@@ -119,7 +140,9 @@ function dropOne(automated) {
   activeSec += flight; C.tick(s, flight);
   const coins = C.payoutForBall(s, ball);
   let result = C.settleBall(s, { coins, slotIndex: ball.slotIndex, events: ball.events, material, heatAtSettle: s.heat, overheated: !!ball.overheated, contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
-    automated: !!automated, fieldCrossings: ball.fieldCrossings || 0 });
+    automated: !!automated, fieldCrossings: ball.fieldCrossings || 0,
+    topologyEdges: ball.topologyEdges || [], topologyNodes: ball.topologyNodes || [],
+    topologyHits: ball.topologyHits || 0, topologyOverloads: ball.topologyOverloads || 0 });
   if (result.recursionPending) {
     mark("rekurencja: pierwsze wejście w głęboki slot");
     const pending = s.layers.recursion.pending;
@@ -170,6 +193,7 @@ while (activeSec < maxActive) {
   if (C.layerUnlocked(s, "research")) mark("badania");
   if (C.layerUnlocked(s, "fields")) mark("pola lokalne + łańcuch");
   if (C.layerUnlocked(s, "recursion")) mark("rekurencja lite odblokowana");
+  if (C.layerUnlocked(s, "topology")) mark("topologia lite odblokowana");
   if (s.bossesDone >= 1) mark("boss etapu 1");
   if (s.stage >= 2) mark("etap 2");
   if (s.stage >= 5) mark("etap 5");
@@ -190,6 +214,7 @@ while (activeSec < maxActive) {
     C.UPGRADE_PAIRS.every((p) => s.upgrades[p.id]) &&
     seen.modules.size >= 9 && seen.generators.size >= 6 &&
     seen.doctrines.size >= 4 && s.permanentMutations.length >= 4 &&
+    s.layers.topology.routesDone >= 6 && s.layers.topology.decisions >= 12 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -259,6 +284,11 @@ console.log(JSON.stringify({
     aktywnyProcent: Math.round(activeSec / Math.max(1, now()) * 1000) / 10 + "%",
     offlineProcent: Math.round(offlineSec / Math.max(1, now()) * 1000) / 10 + "%" },
   rekurencja: { ...s.layers.recursion, pending: undefined, archived: undefined },
+  topologia: { binder: s.layers.topology.binder, edges: s.layers.topology.edges,
+    membrane: s.layers.topology.membrane, traversals: s.layers.topology.traversals,
+    overloads: s.layers.topology.overloads, routesDone: s.layers.topology.routesDone,
+    routesFailed: s.layers.topology.routesFailed, decisions: s.layers.topology.decisions },
+  decyzjeAktywne: decisions, interwencje: interventions,
   udzialAktywnejGryCzas: Math.round(activeSec / Math.max(1, now()) * 1000) / 10 + "%",
   monetyOffline: offlineCoins, czesciOffline: offlineParts,
   udzialOfflineWMonetachLifetime: Math.round(offlineCoins / Math.max(1, s.lifetimeCoins) * 1000) / 10 + "%",

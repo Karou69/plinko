@@ -242,6 +242,42 @@ check("poziom 2 wraca z wynikiem i pieczętuje slot na 2 kulki",
   !T.recursion().pending && T.recursion().seal === 2 && T.recursion().deepDives === 1 &&
   Number.isFinite(T.state.coins));
 
+// --- P3 topologia lite ---
+T.state.layers.recursion.entries = Math.max(T.state.layers.recursion.entries, 3);
+T.state.layers.topology.binder = 5;
+T.refresh();
+check("topologia odblokowana po 3 wejściach rekurencji",
+  T.unlocks().find((l) => l.id === "topology").unlocked);
+let topoPanel = T.openPanel("table");
+check("panel topologii pokazuje presety, histogram, krawędzie, blueprinty i kontrakty tras",
+  /Topologia stołu/.test(topoPanel) && /Lejek środka/.test(topoPanel) &&
+  /Trasy krawędzi/.test(topoPanel) && /Zygzak/.test(topoPanel) &&
+  /Histogram/.test(topoPanel) && /Trasa co najmniej 2 krawędzi/.test(topoPanel) &&
+  /Blueprint A/.test(topoPanel) && /Kontrakt trasy/.test(topoPanel) && /Spoiwo/.test(topoPanel));
+click("topology-preview", "edges");
+check("podgląd presetu nie zmienia aktywnych krawędzi",
+  T.topology().edges.length === 0 && /Trasy krawędzi/.test(T.panelHtml()));
+click("topology-preset", "edges");
+check("preset topologii zastosowany i membrana widoczna",
+  T.topology().edges.length === 5 && T.topology().membrane === "s3-s7");
+click("topology-save-blueprint", "0");
+click("topology-route", "edge");
+check("kontrakt trasy startuje z postępem",
+  T.topology().route && T.topology().route.id === "edge" && /Kontrakt trasy/.test(T.bannerHtml()));
+click("binder-spend", "flip");
+check("odwrócenie membrany za Spoiwo działa", T.topology().membraneDir === -1);
+T.openPanel("table");
+click("layer-toggle", "topology");
+check("flaga topologii pokazuje konwersję Spoiwa 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie topologii czyści krawędzie i archiwizuje układ",
+  !T.topology().enabled && T.topology().edges.length === 0);
+T.openPanel("table");
+click("layer-toggle", "topology");
+check("ponowne włączenie topologii przywraca układ bez duplikacji",
+  T.topology().enabled && T.topology().edges.length === 5 && T.topology().route.id === "edge");
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

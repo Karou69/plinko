@@ -203,3 +203,6 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 .hist-col b{font-size:11px;color:var(--text);margin-top:3px}
 .hist-col small{font-size:10px}
 .histogram p{color:var(--muted);font-size:12px;line-height:1.45}
+
+/* P3: topologia, membrana, kontrakty tras */
+.chain-actions{grid-template-columns:repeat(3,1fr)}

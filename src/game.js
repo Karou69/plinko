@@ -80,6 +80,7 @@
   let saveTimer = 0;
   let toastTimer = 0;
   let fieldPreview = null;
+  let topologyPreview = "funnel"; let _topoHistSig=""; let _topoBefore=null; let _topoAfter=null;
   let _histSig = "", _histBefore = null, _histAfter = null;
   let innerBall = null, innerBoard = null, innerAimX = 315, recursionZoomAt = 0;
 
@@ -254,7 +255,7 @@
       const cfg = C.fieldConfig(state);
       const type = !cfg ? 0 : cfg.law.id === "sticky" ? 1 : cfg.law.id === "mirror" ? 2 : 3;
       ex.plinko_set_field(type, cfg ? cfg.zone.x0 : 0, cfg ? cfg.zone.x1 : 0,
-        cfg ? cfg.zone.y0 : 0, cfg ? cfg.zone.y1 : 0, cfg ? cfg.direction : 1);
+        cfg ? cfg.zone.y0 : 0, cfg ? cfg.zone.y1 : 0, cfg ? cfg.direction : 1, state.heat || 0);
     }
     let magnetic = state.galaxy === "magnetic" ? (state.stage % 2 ? 34 : -34) : 0;
     if (state.activeMutation === "magnetic_drift") magnetic += 42;
@@ -368,7 +369,9 @@
       coins, slotIndex: ball.slotIndex, events: ball.events,
       material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
       contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
-      automated: !!ball.automated, fieldCrossings: ball.fieldCrossings || 0
+      automated: !!ball.automated, fieldCrossings: ball.fieldCrossings || 0,
+      topologyEdges: ball.topologyEdges || [], topologyNodes: ball.topologyNodes || [],
+      topologyHits: ball.topologyHits || 0, topologyOverloads: ball.topologyOverloads || 0
     });
     const slotX = (ball.slotIndex + 0.5) * (C.BOARD.width / 7);
     if (result.recursionPending) {
@@ -429,11 +432,14 @@
         if (ev === "bubble") burst(ball.x, ball.y, "#38bdf8", 8);
         if (ev === "portal") burst(ball.x, ball.y, "#c084fc", 10);
         if (ev === "field_boundary" && !ball.automated) { burst(ball.x, ball.y, "#a78bfa", 7); beep(740, 0.05, 0.02); }
+        if (ev === "topology_edge" && !ball.automated) { burst(ball.x, ball.y, "#e8a93d", 6); beep(620, 0.05, 0.02); }
+        if (ev === "topology_overload" && !ball.automated) toast("Trasa przeciążona: impuls słabszy i ciepło rośnie. Zmień blueprint albo odciąż trasy.", 3600);
       }
       if (ball.spawnChild) {
         ball.spawnChild = false;
         const child = { ...ball, x: ball.x + 14, vx: -ball.vx * 0.7 + 60, vy: Math.abs(ball.vy) * 0.5, valueMult: ball.valueMult, bonusCoins: 0, countsForContract: false, events: [...ball.events], hitCooldowns: {}, splitDone: true, settled: false,
-          fieldInside: false, fieldCrossings: 0, fieldCharge: 0, fieldTime: 0, fieldCooldown: 0 };
+          fieldInside: false, fieldCrossings: 0, fieldCharge: 0, fieldTime: 0, fieldCooldown: 0,
+          topologyEdges: [], topologyNodes: [], topologyHits: 0, topologyOverloads: 0, topologyCooldowns: {} };
         spawned.push(child);
       }
       if (ball.settled) settleBall(ball);
@@ -578,6 +584,29 @@
       for (let y = z.y0 + 52; y < z.y1 - 18; y += 72) {
         ctx.fillText(fieldCfg.law.id === "well" ? (fieldCfg.direction > 0 ? "›‹" : "‹›")
           : fieldCfg.law.id === "mirror" ? "⇋" : arrow, (z.x0 + z.x1) / 2, y);
+      }
+      ctx.lineWidth = 1;
+    }
+
+    // Topologia P3: krawędzie, membrana i obciążenie tras (glif + grubość, nie tylko kolor).
+    const topoCfg = C.topologyConfig(state);
+    if (topoCfg.enabled && topoCfg.unlocked && topoCfg.edges.length) {
+      for (const edgeId of topoCfg.edges) {
+        const edge = C.TOPOLOGY_EDGES.find((e) => e.id === edgeId);
+        const a = C.SOCKETS.find((x) => x.id === edge.from), b = C.SOCKETS.find((x) => x.id === edge.to);
+        const load = topoCfg.loads[edgeId] || 0;
+        ctx.strokeStyle = load >= 4 ? "#fb7185" : palette.accent;
+        ctx.globalAlpha = load >= 4 ? 0.95 : 0.62;
+        ctx.lineWidth = 1.5 + Math.min(3, load * 0.55);
+        ctx.setLineDash(topoCfg.membrane === edgeId ? [7,4] : []);
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+        ctx.setLineDash([]); ctx.globalAlpha = 1;
+        const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+        ctx.fillStyle = load >= 4 ? "#fb7185" : palette.accent;
+        ctx.font = "bold 12px system-ui"; ctx.textAlign="center"; ctx.textBaseline="middle";
+        const dir = topoCfg.membrane === edgeId && topoCfg.membraneDir < 0 ? -1 : 1;
+        ctx.fillText(topoCfg.membrane === edgeId ? (dir>0?"⇥":"⇤") : "›", mx, my-7);
+        if (load >= 2) ctx.fillText("obc. " + load.toFixed(0), mx, my+9);
       }
       ctx.lineWidth = 1;
     }
@@ -806,6 +835,7 @@
         <button type="button" data-action="chain-move" data-id="right" ${canMoveRight ? "" : "disabled"}>Strefa → · 4</button>
         <button type="button" data-action="chain-shield" ${chain.value >= 4 && !chain.shield ? "" : "disabled"}>🛡 Tarcza · 4</button>
         <button type="button" data-action="chain-condition" ${chain.value >= 3 ? "" : "disabled"}>⇄ Warunek · 3</button>
+        <button type="button" data-action="chain-reroute" ${layers.topology.membrane && chain.value >= 4 ? "" : "disabled"}>⇤⇥ Membrana · 4</button>
       </div></div>`;
   }
   function layerToggleHtml() {
@@ -816,8 +846,11 @@
       ["chain", "Łańcuch Rezonansu", layers.chain.enabled,
         "Wyłączenie: wartość łańcucha trafia do archiwum i wraca po włączeniu. Serie działają jak baza."],
       ["recursion", "Rekurencja lite", layers.recursion.enabled,
-        "Wyłączenie: wstrzymana wypłata rozlicza się od razu, Głębia konwertuje się 10:1 na Iskry, reszta Głębi oraz głęboki slot/polityka trafiają do archiwum i wracają po włączeniu bez duplikacji."]
-    ].filter(([id]) => id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived);
+        "Wyłączenie: wstrzymana wypłata rozlicza się od razu, Głębia konwertuje się 10:1 na Iskry, reszta Głębi oraz głęboki slot/polityka trafiają do archiwum i wracają po włączeniu bez duplikacji."],
+      ["topology", "Topologia stołu", layers.topology.enabled,
+        "Wyłączenie: Spoiwo konwertuje się 5:1 na części, reszta Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafiają do archiwum i wracają po włączeniu bez duplikacji."]
+    ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
+      (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -915,6 +948,58 @@
       <button type="button" class="ghost-btn" data-action="depth-spend" data-id="stabilize" ${cfg.depth < 2 ? "disabled" : ""}>
         Stabilizacja za 3: -25% ciepła i tarcza łańcucha</button>
       </div>`;
+  }
+  function topologyHtml() {
+    const cfg=C.topologyConfig(state);
+    if (!cfg.unlocked) return `<h3>Topologia stołu</h3>${lockedCard("topology","Najpierw poznaj rekurencję: głęboki slot uczy decyzji, topologia uczy projektowania przepływu.")}`;
+    if (!cfg.enabled) return `<h3>Topologia stołu</h3><div class="card"><p>Warstwa jest wyłączona. Moduły działają jak zwykłe gniazda, a układ tras czeka w archiwum.</p></div>${layerToggleHtml()}`;
+    const preset=C.TOPOLOGY_PRESETS[topologyPreview]||C.TOPOLOGY_PRESETS.funnel;
+    const sig=JSON.stringify([cfg.edges,cfg.membrane,cfg.membraneDir,preset.id,Math.round(state.heat),state.stage,state.lastEmitterX,state.lastEmitterPower,state.placedModules,state.layers.fields]);
+    if (sig!==_topoHistSig) {
+      _topoHistSig=sig;
+      const common={samples:160,seed:4242,aimX:state.lastEmitterX||210,power:state.lastEmitterPower==null?0.35:state.lastEmitterPower,material:state.lastMaterial||"standard"};
+      _topoBefore=C.sampleDistribution(state,{...common,topology:{edges:cfg.edges,membrane:cfg.membrane,membraneDir:cfg.membraneDir}});
+      _topoAfter=C.sampleDistribution(state,{...common,topology:preset});
+    }
+    const presetButtons=Object.values(C.TOPOLOGY_PRESETS).map(pr=>{
+      const active=cfg.edges.join(",")===pr.edges.join(",")&&cfg.membrane===pr.membrane;
+      return `<button type="button" class="policy-btn ${topologyPreview===pr.id?"active":""}" data-action="topology-preview" data-id="${pr.id}">${pr.glyph} ${esc(pr.name)}${active?" · aktywny":""}</button>`;
+    }).join("");
+    const edgeButtons=C.TOPOLOGY_EDGES.map(e=>{
+      const active=cfg.edges.includes(e.id), load=cfg.loads[e.id]||0;
+      const cost=!active&&cfg.edges.length>=3?2:0;
+      return `<button type="button" class="policy-btn ${active?"active":""}" data-action="topology-edge" data-id="${e.id}" ${!active&&(cfg.edges.length>=5||cfg.binder<cost)?"disabled":""}>${active?"✓ ":""}${e.from}→${e.to}${cfg.membrane===e.id?" ⇥ membrana":""}${load>=2?" · obc. "+load.toFixed(0):""}${cost?"<br>"+cost+" Spoiwa":""}</button>`;
+    }).join("");
+    const routeButtons=Object.values(C.TOPOLOGY_ROUTES).map(r=>
+      `<button type="button" class="policy-btn" data-action="topology-route" data-id="${r.id}" ${cfg.route||!cfg.edges.length?"disabled":""}>${r.glyph} ${esc(r.name.replace("Kontrakt trasy: ",""))}</button>`).join("");
+    const blueprintButtons=[0,1,2].map(i=>{
+      const bp=cfg.blueprints[i];
+      return `<div class="card"><h4>Blueprint ${"ABC"[i]}${bp?": "+esc(bp.edges.join(", ")):" · pusty"}</h4>
+        <button type="button" class="ghost-btn" data-action="topology-save-blueprint" data-id="${i}" ${cfg.edges.length?"":"disabled"}>Zapisz obecny układ</button>
+        <button type="button" class="primary-btn" data-action="topology-apply-blueprint" data-id="${i}" ${bp&&cfg.binder>=1?"":"disabled"}>Zastosuj za 1 Spoiwo</button></div>`;
+    }).join("");
+    return `<h3>Topologia stołu — projektuj przepływ</h3>
+      <div class="card"><p><strong>⌁ Spoiwo: ${cfg.binder}</strong> · krawędzie <strong>${cfg.edges.length}/5</strong>${cfg.membrane?` · membrana <strong>${esc(cfg.membrane)} ${cfg.membraneDir>0?"⇥ w dół":"⇤ pod prąd"}</strong>`:" · brak membrany"}<br>
+      Moduły są węzłami. Kulka trafiająca węzeł dostaje impuls wzdłuż krawędzi; membrana przepuszcza tylko jeden kierunek. Powtarzanie tej samej trasy przeciąża ją: impuls słabnie i rośnie ciepło. Co 12 ręcznych kulek z trasą co najmniej 2 krawędzi daje +1 Spoiwo, a kontrakty tras płacą więcej. Automatyka i offline nie farmią Spoiwa.</p>
+      <p>${esc(cfg.lastOutcome||"")}</p>
+      <div class="meta"><span class="pill">Przejścia ${cfg.traversals}</span><span class="pill">Przeciążenia ${cfg.overloads}</span>
+      <span class="pill">Kontrakty tras ${cfg.routesDone}</span><span class="pill">Oblane ${cfg.routesFailed}</span></div>
+      <h4>Blueprinty tras</h4><div class="policy-row">${presetButtons}</div>
+      <p><strong>${preset.glyph} ${esc(preset.name)}:</strong> ${esc(preset.desc)}</p>
+      ${histogramHtml(_topoBefore,_topoAfter,"teraz","podgląd")}
+      <p>Trasa co najmniej 2 krawędzi: ${Math.round(_topoBefore.routeRate*100)}% → ${Math.round(_topoAfter.routeRate*100)}% widm. Histogram pokazuje przyczynę przed zmianą układu.</p>
+      <button type="button" class="primary-btn" data-action="topology-preset" data-id="${preset.id}" ${cfg.edges.length&&cfg.binder<1?"disabled":""}>Zastosuj ${esc(preset.name)}${cfg.edges.length?" za 1 Spoiwo":" za darmo"}</button>
+      <h4>Krawędzie ręcznie (pierwsze 3 darmowe, kolejne 2 Spoiwa)</h4>
+      <div class="policy-row">${edgeButtons}</div>
+      <h4>Membrana i obciążenie</h4>
+      <button type="button" class="ghost-btn" data-action="topology-membrane" data-id="${cfg.edges[0]||""}" ${cfg.edges.length&&cfg.binder>=1?"":"disabled"}>Postaw membranę na pierwszej krawędzi za 1 Spoiwo</button>
+      <button type="button" class="ghost-btn" data-action="binder-spend" data-id="flip" ${cfg.membrane&&cfg.binder>=1?"":"disabled"}>Odwróć membranę za 1 Spoiwo</button>
+      <button type="button" class="ghost-btn" data-action="binder-spend" data-id="vent" ${cfg.binder>=1?"":"disabled"}>Odciąż wszystkie trasy za 1 Spoiwo</button>
+      <h4>Kontrakt trasy</h4>
+      ${cfg.route?`<p><strong>${cfg.route.def.glyph} ${esc(cfg.route.def.name)}:</strong> ${cfg.route.progress}/${cfg.route.def.target}, zostało ${cfg.route.ballsLeft} ręcznych kulek. ${esc(cfg.route.def.desc)}</p>
+        <button type="button" class="danger-btn" data-action="topology-abandon-route">Porzuć kontrakt trasy bez kary</button>`
+        :`<p>Wybierz trasę na 7 ręcznych kulek. Nagroda 3 Spoiwa i 2 części; prawo inne niż lepkie daje +1 Spoiwo, żeby inne prawa miały swoją ekonomię.</p><div class="policy-row">${routeButtons}</div>`}
+      </div>${blueprintButtons}`;
   }
   function recursionBarHtml() {
     const cfg = C.recursionConfig(state);
@@ -1121,11 +1206,11 @@
 
   function panelTable() {
     if (!unlocked("table")) {
-      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}`;
+      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}`;
     }
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
-      ${recursionHtml()}
+      ${recursionHtml()}${topologyHtml()}
       <p class="sub">Wybierz moduł, potem gniazdo na planszy albo poniżej. Przestawianie jest darmowe między kontraktami; podczas bossa stół jest zablokowany. Moduły zużywają się i trzeba je naprawiać.</p>
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
@@ -1410,7 +1495,7 @@
       if (r.ok) { fieldPreview = { law: id, zone: btn.dataset.zone }; _histSig = ""; }
       handleResult(r, r.ok ? `Pole aktywne: ${r.law.name}, strefa ${r.zone.name}. Zobacz kontur na planszy i celuj przez granicę.` : null);
     }
-    else if (action === "chain-rotate" || action === "chain-move" || action === "chain-shield" || action === "chain-condition") {
+    else if (action === "chain-rotate" || action === "chain-move" || action === "chain-shield" || action === "chain-condition" || action === "chain-reroute") {
       const intervention = action.slice(6);
       const r = C.spendChain(state, intervention, id);
       handleResult(r, r.ok ? r.detail + ` Zostało łańcucha: ${r.chain}.` : null);
@@ -1421,7 +1506,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1429,7 +1514,10 @@
         chain: "<p>Wartość łańcucha <strong>" + layers.chain.value + "</strong> trafi do archiwum i wróci po włączeniu. Baza i pola działają dalej.</p>",
         recursion: "<p>Wstrzymana wypłata rozliczy się od razu. Głębia: <strong>" + layers.recursion.depth +
           "</strong> → <strong>" + Math.floor(layers.recursion.depth / 10) + " Iskier</strong> (10:1), reszta " +
-          (layers.recursion.depth % 10) + " Głębi oraz głęboki slot/polityka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+          (layers.recursion.depth % 10) + " Głębi oraz głęboki slot/polityka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
+        topology: "<p>Spoiwo: <strong>" + layers.topology.binder + "</strong> → <strong>" +
+          Math.floor(layers.topology.binder / 5) + " części</strong> (5:1), reszta " + (layers.topology.binder % 5) +
+          " Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1488,6 +1576,15 @@
     else if (action === "recursion-level2") {
       handleRecursionFinal(C.resolveRecursionLevel2(state));
     }
+    else if (action === "topology-preview") { topologyPreview=id; _topoHistSig=""; renderPanel(); }
+    else if (action === "topology-preset") { const r=C.setTopologyPreset(state,id); if(r.ok){_topoHistSig="";rebuildBoard();} handleResult(r,r.ok?r.detail:null); }
+    else if (action === "topology-edge") { const r=C.toggleTopologyEdge(state,id); if(r.ok){_topoHistSig="";rebuildBoard();} handleResult(r,r.ok?r.detail:null); }
+    else if (action === "topology-membrane") { const r=C.setTopologyMembrane(state,id,false); if(r.ok){_topoHistSig="";rebuildBoard();} handleResult(r,r.ok?r.detail:null); }
+    else if (action === "binder-spend") { const r=C.spendBinder(state,id); if(r.ok){_topoHistSig="";rebuildBoard();} handleResult(r,r.ok?r.detail:null); }
+    else if (action === "topology-save-blueprint") { const r=C.saveTopologyBlueprint(state,Number(id)); handleResult(r,r.ok?r.detail:null); }
+    else if (action === "topology-apply-blueprint") { const r=C.applyTopologyBlueprint(state,Number(id)); if(r.ok){_topoHistSig="";rebuildBoard();} handleResult(r,r.ok?r.detail:null); }
+    else if (action === "topology-route") { const r=C.startTopologyRoute(state,id); handleResult(r,r.ok?r.detail:null); }
+    else if (action === "topology-abandon-route") { const r=C.abandonTopologyRoute(state); handleResult(r,r.ok?r.detail:null); }
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
       if (!m) return;
@@ -1706,6 +1803,7 @@
     field: () => C.fieldConfig(state),
     chain: () => C.ensureLayers(state).chain,
     recursion: () => C.recursionConfig(state),
+    topology: () => C.topologyConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

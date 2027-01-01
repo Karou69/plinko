@@ -951,3 +951,137 @@ test("P2: uszkodzony pending i wielkie liczby nie dają NaN/Infinity", () => {
   const cashed = C.cashOutRecursion(big);
   assert.ok(Number.isFinite(cashed.coins) && Number.isFinite(big.coins));
 });
+
+function topologyState(law = "well", zone = "center", preset = "funnel") {
+  const s = recursionState(law, zone, 3);
+  s.layers.recursion.entries = 3;
+  const types = ["bumper","bubble","cooler","gate","rotor","pocket","portal","magnet","splitter","bumper","gate","rotor"];
+  C.SOCKETS.forEach((sock, i) => { s.placedModules[sock.id] = { type: types[i], hp: 99 }; });
+  if (preset) assert.equal(C.setTopologyPreset(s, preset).ok, true);
+  return s;
+}
+function settleTopology(s, outcome = {}) {
+  return C.settleBall(s, { coins: 20, slotIndex: 3, events: [], material: "standard",
+    heatAtSettle: 55, automated: false, countsForContract: true, contractId: null,
+    topologyEdges: ["s0-s4","s4-s8"], topologyNodes: ["s0","s4","s8"],
+    topologyHits: 2, topologyOverloads: 0, ...outcome });
+}
+
+test("P3: diagnoza sticky — ładunek maleje i ciepło osłabia trzymanie", () => {
+  const ball = { fieldCharge: 0, fieldTime: 0 };
+  const early = C.stickyChargeDelta(ball, 1, 55);
+  ball.fieldCharge = 0.12; ball.fieldTime = 2;
+  const late = C.stickyChargeDelta(ball, 1, 55);
+  assert.ok(early > late * 3, `${early} vs ${late}`);
+  ball.fieldCharge = 0; ball.fieldTime = 0;
+  assert.ok(C.stickyChargeDelta(ball, 1, 80) < C.stickyChargeDelta(ball, 1, 35));
+  ball.fieldCharge = 0.11;
+  assert.equal(C.stickyChargeDelta(ball, 1, 80), 0, "gorący cap ładunku");
+});
+
+test("P3: migracja P2 dodaje topologię, odblokowanie po rekurencji", () => {
+  const old = recursionState("well", "center", 3);
+  delete old.layers.topology; old.coins = 7777;
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(old)), 1000);
+  assert.equal(s.coins, 7777);
+  assert.equal(s.layers.topology.enabled, true);
+  assert.equal(C.topologyUnlocked(s), false);
+  s.layers.recursion.entries = 3;
+  assert.equal(C.topologyUnlocked(s), true);
+  assert.equal(C.setTopologyPreset(s, "zigzag").cost, 0);
+  assert.equal(s.layers.topology.edges.length, 5);
+  assert.ok(s.rngStreams.topology > 0);
+});
+
+test("P3: krawędzie zmieniają fizykę, obciążenie i membranę widać w wyniku", () => {
+  const plain = topologyState("well", "center", null);
+  const topo = topologyState("well", "center", "funnel");
+  const run = (state) => {
+    const board = C.createBoard(state);
+    const ball = C.createBall(state, { x: 210, material: "standard", power: 0.35, rng: C.mulberry32(99) });
+    for (let i = 0; i < 900 && !ball.settled; i++) C.stepBall(state, board, ball, 1 / 60, { bubbles: {} });
+    return ball;
+  };
+  const a = run(plain), b = run(topo);
+  assert.equal(b.settled, true);
+  assert.ok(Number.isFinite(b.x) && Number.isFinite(b.vx));
+  assert.ok(b.topologyHits > 0 || Math.abs(a.x - b.x) > 1);
+  const bp = C.tableBlueprint(topo, 0);
+  assert.equal(bp.topology.edges.length, 5);
+  const before = C.sampleDistribution(topo, { samples: 160, seed: 4242, topology: null });
+  const after = C.sampleDistribution(topo, { samples: 160, seed: 4242, topology: C.TOPOLOGY_PRESETS.edges });
+  assert.notDeepEqual(before.slots, after.slots);
+  assert.ok(after.routeRate > 0.2);
+  assert.ok(Number.isFinite(after.meanPayout));
+});
+
+test("P3: Spoiwo tylko za ręczne trasy, kontrakt trasy premiuje inne prawa", () => {
+  const s = topologyState("mirror", "right", "edges");
+  assert.equal(C.startTopologyRoute(s, "edge").ok, true);
+  for (let i = 0; i < 3; i++) {
+    const r = settleTopology(s, { slotIndex: 1, topologyEdges: ["s0-s3"], topologyNodes: ["s0","s3"], topologyHits: 1 });
+    assert.ok(r.topologyResult);
+  }
+  assert.equal(s.layers.topology.route, null);
+  assert.equal(s.layers.topology.routesDone, 1);
+  assert.equal(s.layers.topology.binder, 4, "3 Spoiwa + premia za zwierciadło");
+  const auto = settleTopology(s, { automated: true });
+  assert.equal(auto.topologyResult, null);
+  assert.equal(s.layers.topology.binder, 4, "automatyka nie farmi Spoiwa");
+  const twin = settleTopology(s, { countsForContract: false });
+  assert.equal(twin.topologyResult, null);
+});
+
+test("P3: blueprinty, membrana łańcuchem i odciążenie są decyzjami", () => {
+  const s = topologyState("well", "center", "funnel");
+  s.layers.topology.binder = 5;
+  assert.equal(C.saveTopologyBlueprint(s, 0).ok, true);
+  assert.equal(C.setTopologyPreset(s, "edges").ok, true);
+  assert.equal(C.applyTopologyBlueprint(s, 0).ok, true);
+  assert.deepEqual(s.layers.topology.edges, C.TOPOLOGY_PRESETS.funnel.edges);
+  s.layers.chain.value = 4;
+  const dir = s.layers.topology.membraneDir;
+  assert.equal(C.spendChain(s, "reroute").ok, true);
+  assert.equal(s.layers.topology.membraneDir, -dir);
+  s.layers.topology.loads["s4-s8"] = 6;
+  assert.equal(C.spendBinder(s, "vent").ok, true);
+  assert.equal(s.layers.topology.loads["s4-s8"], 0);
+});
+
+test("P3: flaga wyłączenia konwertuje Spoiwo i archiwizuje układ bez duplikacji", () => {
+  const s = topologyState("well", "center", "zigzag");
+  s.layers.topology.binder = 12;
+  assert.equal(C.saveTopologyBlueprint(s, 1).ok, true);
+  assert.equal(C.startTopologyRoute(s, "zigzag").ok, true);
+  const partsBefore = s.parts;
+  const off = C.setLayerEnabled(s, "topology", false);
+  assert.equal(off.ok, true);
+  assert.equal(off.conversion.parts, 2);
+  assert.equal(off.conversion.archivedBinder, 2);
+  assert.equal(s.parts, partsBefore + 2);
+  assert.equal(s.layers.topology.edges.length, 0);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true, "baza/P1/P2 grywalne bez P3");
+  const on = C.setLayerEnabled(s, "topology", true);
+  assert.equal(on.ok, true);
+  assert.equal(s.layers.topology.binder, 2);
+  assert.deepEqual(s.layers.topology.edges, C.TOPOLOGY_PRESETS.zigzag.edges);
+  assert.equal(s.layers.topology.route.id, "zigzag");
+  assert.equal(s.parts, partsBefore + 2, "brak duplikacji części");
+  assert.ok([s.coins, s.parts, s.layers.topology.binder].every(Number.isFinite));
+});
+
+test("P3: offline i boss nie farmią Spoiwa, uszkodzony zapis bez NaN", () => {
+  const s = topologyState();
+  const binder = s.layers.topology.binder;
+  s.generators.peg_bot = 2; s.stage = 2; s.highestStage = 2;
+  C.applyOffline(s, 4 * 3600);
+  assert.equal(s.layers.topology.binder, binder);
+  const raw = topologyState();
+  raw.layers.topology.edges = ["s0-s4", "nope", "s0-s4"];
+  raw.layers.topology.binder = NaN;
+  raw.layers.topology.loads = { "s0-s4": Infinity };
+  const clean = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.deepEqual(clean.layers.topology.edges, ["s0-s4"]);
+  assert.equal(clean.layers.topology.binder, 0);
+  assert.ok(Number.isFinite(clean.layers.topology.loads["s0-s4"]));
+});

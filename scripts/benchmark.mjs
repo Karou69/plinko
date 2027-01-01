@@ -31,9 +31,9 @@ function makeState(activeMutation = null, fieldLaw = null, fieldZone = "center")
 const FIELD_TYPE = { sticky: 1, mirror: 2, well: 3 };
 function syncWasmField(state) {
   const cfg = C.fieldConfig(state);
-  if (!cfg) { ex.plinko_set_field(0, 0, 0, 0, 0, 1); return; }
+  if (!cfg) { ex.plinko_set_field(0, 0, 0, 0, 0, 1, 0); return; }
   ex.plinko_set_field(FIELD_TYPE[cfg.law.id], cfg.zone.x0, cfg.zone.x1,
-    cfg.zone.y0, cfg.zone.y1, cfg.direction);
+    cfg.zone.y0, cfg.zone.y1, cfg.direction, state.heat || 0);
 }
 
 function setupBalls() {
