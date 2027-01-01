@@ -14,6 +14,8 @@ JAVAC="$JAVA_HOME/bin/javac"
 export PATH="$JAVA_HOME/bin:$PATH"
 KEYSTORE="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
 OUT_DIR="${1:-$ROOT/app/build/outputs/apk/debug}"
+VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' "$ROOT/app/build.gradle.kts" | head -1)"
+VERSION_NAME="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$ROOT/app/build.gradle.kts" | head -1)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -30,8 +32,8 @@ sed 's/<manifest /<manifest package="com.aistudio.plinkoimperium.xkmpzq" /' \
   --java "$WORK/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 36 \
-  --version-code 9 \
-  --version-name 2.6.0 \
+  --version-code "$VERSION_CODE" \
+  --version-name "$VERSION_NAME" \
   "$WORK/compiled/res.zip"
 
 "$JAVAC" -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
