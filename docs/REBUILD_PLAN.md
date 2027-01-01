@@ -1,0 +1,182 @@
+# Plinko Imperium — plan przebudowy „Reaktor”
+
+## Decyzja
+
+Nie dokładamy kolejnych systemów do obecnej gry. Przebudowujemy ją z zalewu kulek
+i kupowania mnożników na grę o **rzadkiej kulce, budowie stołu, kontraktach i ryzyku
+przegrzania**. Fizyka nadal jest sercem gry, ale gracz ma nią zarządzać, a nie tylko
+patrzeć, jak automat zarabia.
+
+Robocza nazwa przebudowy: **Plinko Imperium: Reaktor**.
+
+## Diagnoza obecnej wersji
+
+1. **Tempo zabija decyzje.** Magazyn 25 kulek, regeneracja 3,5 s, strumień do 18/s
+   i limit 140 aktywnych kulek sprawiają, że pojedyncza kulka nie ma znaczenia.
+2. **Optymalna strategia jest nudna.** Najczęściej opłaca się kupić najtańsze
+   ulepszenie i puścić więcej kulek. Wybór rzadko może się nie opłacić.
+3. **Automatyzacja zastępuje grę za wcześnie.** Auto-strumień, auto-ulepszacz,
+   auto-etap i auto-prestiż usuwają kolejne decyzje zamiast otwierać nowe.
+4. **Prestiż i galaktyki są głównie kolejnymi mnożnikami.** Nie wymuszają zmiany
+   stylu gry ani budowy innego stołu.
+5. **Eventy i wyzwania są doklejone.** Kosmetyczny sklep eventowy nie zmienia toru
+   kulki, a wyzwania nie są główną drogą progresji.
+6. **Nie ma kosztu błędu.** Zły zrzut co najwyżej zarabia mniej. Nie ma przegrzania,
+   zużycia modułów, stawki kontraktu ani powodu, żeby czasem nie rzucać.
+7. **Stół nie należy do gracza.** Modyfikatory są procentami w panelu, a nie
+   fizycznymi elementami ustawianymi na planszy.
+
+## Nowa pętla
+
+### Minuta: jedna kulka ma znaczenie
+
+- Start: magazyn **6 kulek**, regeneracja **1 co 8 s**, maksymalnie **3 aktywne**,
+  ręczny zrzut z krótką blokadą po rzucie. Nie ma strumienia na starcie.
+- Gracz ustawia pozycję emitera przeciąganiem po planszy albo suwakiem.
+- Przytrzymanie przycisku zrzutu ładuje moc. Większa moc daje szybszy, bardziej
+  wartościowy lot, ale zwiększa rozrzut i ciepło.
+- Przed zrzutem wybiera materiał kulki z ograniczonego zapasu:
+  - **Standardowa** — przewidywalna, podstawowa wypłata.
+  - **Ciężka** — mniej odbija się na boki, przebija przez słabe przeszkody,
+    lepiej trzyma linię, ale gorzej buduje wartość na wirnikach.
+  - **Lekka** — dłużej lata i lepiej zbiera premie z przeszkód, ale łatwo ją
+    wyrzuca na krawędź.
+  - **Miedziana** — droższa, stabilizuje tor po zderzaku i daje premię za sekwencje.
+- Każdy zrzut i mocne odbicia podnoszą **ciepło reaktora**. Ciepło zwiększa wypłatę,
+  ale zwiększa rozrzut emitera i niestabilność modułów. Przy 100% następuje
+  przegrzanie: blokada zrzutów, uszkodzenie modułów i utrata części postępu
+  kontraktu. Gracz może poczekać, trafić moduł chłodzący albo użyć awaryjnego
+  upustu kosztem kulki.
+- Kulka buduje wartość na przeszkodach, a slot na dole ją realizuje. Środek płaci
+  najlepiej, krawędzie słabo albo wcale w trudniejszych warunkach.
+
+Decyzja co kilka sekund brzmi więc: **rzucić teraz czy schłodzić, jaką kulkę poświęcić,
+jaką moc wybrać i czy ryzykować kontrakt**.
+
+### 15 minut: kontrakt i pierwszy własny stół
+
+- Zamiast bezcelowego farmienia gracz wybiera **1 z 3 kontraktów**. Kontrakt ma
+  stawkę, limit kulek, warunek i nagrodę. Przykłady:
+  - traf sekwencję zderzak → wirnik/bramka → środek;
+  - zdobądź określoną liczbę monet w limicie kulek;
+  - traf środek określoną liczbę razy i nie przekrocz limitu krawędzi;
+  - ukończ zlecenie, utrzymując ciepło w strefie ryzyka;
+  - użyj konkretnego materiału i osiągnij cel toru.
+- Porażka zabiera stawkę. Sukces daje monety, **części** do budowy modułów,
+  a czasem **schemat** odblokowujący nowy moduł albo materiał.
+- Na planszy są fizyczne gniazda. Gracz stawia w nich moduły: zderzak, bąbelek,
+  bramkę, wirnik, kieszeń, portal, chłodnicę, magnes i rozdzielacz. Moduły mają
+  ładunek/zużycie i koszt naprawy. Przestawianie jest darmowe między kontraktami,
+  ale zablokowane w trakcie boss-kontraktu.
+- Pierwszy kwadrans ma dać: pierwszy kontrakt, pierwszy moduł postawiony ręcznie,
+  pierwszy wybór wykluczającego ulepszenia i pierwszą porażkę, która czegoś uczy,
+  ale nie kasuje postępu.
+
+### Godziny: etapy, bossowie, doktryny i galaktyki
+
+- Etap kończy **boss-kontrakt** z regułą zmieniającą fizykę lub ekonomię:
+  węższy środek, podatek od krawędzi, silniejsza grawitacja, ruchome blokady,
+  zakaz chłodzenia, limit materiału, wymagana sekwencja.
+- Ulepszenia występują w parach wykluczających się wyborów, np. większy magazyn
+  albo szybsza regeneracja; lepsze chłodzenie albo większa premia za ciepło;
+  celownik albo moc. Zmiana wyboru kosztuje części, więc build ma znaczenie.
+- **Prestiż** nie jest tylko resetem za mnożnik. Przy prestiżu gracz wybiera
+  doktrynę na kolejny bieg:
+  - **Kontroler** — mniejszy rozrzut i lepsze kontrakty precyzyjne, niższa premia
+    za ciepło.
+  - **Hazardzista** — duża premia za gorący reaktor, większa niestabilność.
+  - **Inżynier** — trwalsze i tańsze moduły, lepsza budowa stołu.
+  - **Alchemik** — tańsze i mocniejsze kulki specjalne, słabsze standardowe.
+- **Galaktyki** zmieniają zasady fizyki i cel biegu, a nie tylko liczby:
+  Szklana, Magnetyczna, Ciężka i Bliźniacza. Ukończenie celu galaktyki daje Rdzeń.
+- Automatyzacja jest późną nagrodą za Rdzeń. Auto-zrzut działa wolno, ma limit
+  ciepła, nie używa kulek specjalnych, zarabia mniej i wymaga ustawienia polityki.
+  Pomaga w farmieniu monet, ale nie wykonuje kontraktów sekwencji za gracza.
+
+## Ekonomia i docelowe czasy
+
+Liczby startowe są punktem wyjścia do symulacji, nie obietnicą balansu:
+
+| Element | Start / cel |
+|---|---:|
+| Magazyn kulek | 6 |
+| Regeneracja | 1 / 8 s |
+| Aktywne kulki | maks. 3 na starcie |
+| Ręczny zrzut | blokada ok. 1,2 s |
+| Średnia wypłata zwykłej kulki na starcie | ok. 6–10 monet przy dobrym celowaniu |
+| Pierwszy kontrakt | dostępny od razu, ukończenie ok. 3–5 min |
+| Pierwszy moduł | ok. 4–7 min |
+| Pierwszy wykluczający wybór | ok. 8–12 min |
+| Etap 2 | ok. 15–25 min aktywnej gry |
+| Pierwszy boss z realną regułą | ok. 25–40 min |
+| Pierwszy prestiż | ok. 2,5–4 h aktywnej gry |
+| Automatyzacja | dopiero po prestiżu/galaktyce, nie w pierwszej godzinie |
+
+Zasady ekonomii:
+
+- Monety służą do stawek, napraw i ulepszeń biegu.
+- Części służą do modułów i kulek specjalnych, więc gracz wybiera między budową
+  stołu a jednorazową przewagą.
+- Schematy odblokowują nowe decyzje, a nie tylko +X%.
+- Iskry kupują trwałe wybory doktrynalne; Rdzenie otwierają automatyzację i reguły
+  galaktyk.
+- Offline regeneruje tylko kulki, schładza reaktor i kończy naprawy do limitu.
+  Nie farmi monet ani kontraktów.
+
+## Co usuwamy, łączymy albo przerabiamy
+
+- **Usuwamy** auto-strumień jako wczesny przycisk, auto-ulepszacz, auto-etap,
+  auto-prestiż i kosmetyczny sklep eventowy.
+- **Eventy** zastępują opcjonalne anomalie kontraktu: gracz świadomie przyjmuje
+  trudniejszą regułę za lepszą nagrodę albo odrzuca ją bez kary.
+- **Wyzwania** wplatamy w kontrakty i bossów zamiast osobnej listy prób.
+- **Combo** przestaje być darmowym mnożnikiem za szybkie klikanie. Zastępuje je
+  ciepło: premia rośnie razem z ryzykiem.
+- **Modyfikatory stołu** zamieniamy w fizyczne moduły w gniazdach.
+- **Badania** zamieniamy w wykluczające się wybory builda.
+- **Osiągnięcia** zostają jako dziennik i małe, ograniczone nagrody, nie główne
+  źródło mocy.
+
+## Architektura implementacji
+
+Źródła dzielimy na pliki, a build składa je deterministycznie bez ciężkich zależności:
+
+- `src/core.js` — czysta logika: stan, migracja, kontrakty, ekonomia, fizyka,
+  ulepszenia, prestiż i galaktyki. Działa też w Node do testów i symulacji.
+- `src/game.js` — canvas, wejście dotykowe, UI, dźwięk i zapis.
+- `src/game.css` — układ mobilny.
+- `src/index.html` — szablon strony.
+- `scripts/build-web.mjs` — składa `dist/index.html` oraz Android asset
+  `app/src/main/assets/index.html` z tych samych źródeł.
+- `scripts/simulate.mjs` — symulacja ekonomii i fizyki dla strategii gracza.
+- `tests/core.test.mjs` — testy migracji i czystej logiki.
+
+Zapis przebudowy ma osobny klucz i wersję. Stary zapis `plinko_imperium_ad_v7`
+nie jest kasowany; migracja przenosi rozsądną część postępu: monety w skali
+logarytmicznej, Iskry, Rdzenie, najwyższy etap w ograniczonym zakresie, osiągnięcia
+zamienione na części i kulki. Uszkodzony zapis ma dać nową grę, nie crash.
+
+## Ryzyka balansu
+
+- Za wolna regeneracja zamieni trudność w czekanie. Dlatego kontrakty mają nagradzać
+  decyzje, a porażka nie może blokować gry na długie minuty.
+- Za mocne ciepło zrobi z przegrzania jedyną strategię. Premia ma rosnąć wolniej
+  niż rozrzut i koszt uszkodzeń.
+- Za silny moduł w jednym gnieździe stworzy jeden oczywisty układ. Bossowie
+  i kontrakty mają wymuszać przebudowę stołu.
+- Za tanie kulki specjalne usuną wybór materiału. Ich koszt w częściach ma konkurować
+  z budową modułów.
+- Automatyzacja nie może wykonywać najlepszej strategii. Ma ograniczenie ciepła,
+  niższą wypłatę i zakaz kulek specjalnych.
+
+## Kryteria testu Kamila
+
+1. Pierwsza minuta: czy jedna kulka jest czytelna i czy chce się celować, zamiast
+   trzymać przycisk.
+2. Pierwsze 15 minut: czy kontrakt, moduł i wybór ulepszenia zmieniają sposób gry.
+3. Ryzyko: czy przegrzanie i porażka kontraktu bolą, ale nie frustrują tak, żeby
+   wyłączyć grę.
+4. Budowa stołu: czy przestawienie modułu faktycznie zmienia tor i strategię.
+5. Telefon: czy plansza, przyciski i panele działają w pionie bez ściany tekstu.
+6. Długi cel: czy po etapie 2 widać kolejny boss, doktrynę i galaktykę jako cele,
+   a nie tylko większą liczbę monet.
