@@ -569,7 +569,7 @@ function runScalePersona(personaId,seed,balls=210,scaleEnabled=true){
   for(let i=0;i<balls;i++){
     const sc=s.layers.scale;
     if(scaleEnabled&&sc.queueRemaining<=0){
-      const size=persona.pack===100&&sc.cycles<5?10:persona.pack;
+      const size=persona.pack===100&&(sc.cycles<8||s.sparks<1200)?10:persona.pack;
       if(C.startPrestigePack(s,size).ok)decisions++;
     }
     if(scaleEnabled&&i>0&&i%70===0){
@@ -1135,3 +1135,178 @@ assert.ok(factionWins.neutral>0,"neutralność/brak frakcji wygrywa część see
 assert.ok(Object.values(p8Best).every(r=>r.cyclesDone>=100&&r.decisions>3),"każda persona rozwiązuje reaktor aktywną serią");
 assert.ok(factionDecOn>factionDecOff+1,"ablacja frakcji zmienia decyzje");
 console.log("PERSONY P8 OK — werdykt wstępny: KEEP warunkowy frakcji i reaktorów (nie final product, feel do testu z Puszkiem)");
+
+// ---------- Persony P9: fabryka stołów lite ----------
+// Kontekst seeda zmienia blueprint (preset topologii), ciepło i frakcję,
+// więc profil linii wygrywa tylko, gdy pasuje do stołu gracza. Odmowa
+// oszczędza części/Precedensy/biomasę i ma wygrywać część seedów.
+console.log("\nPersony P9 fabryka (16 seedów × 105 ręcznych kulek, strategie linii):");
+const P9_STRATEGIES={
+  refuse:{label:"odmowa/ręczna",profile:null},
+  careful:{label:"Ostrożna",profile:"careful"},
+  balanced:{label:"Zrównoważona",profile:"balanced"},
+  fast:{label:"Szybka",profile:"fast"},
+  route:{label:"Tkacka",profile:"route"},
+  cool:{label:"Chłodna",profile:"cool"},
+  adaptive:{label:"adaptacyjna",profile:"adaptive"}
+};
+function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=true){
+  const base=PERSONAS[personaId],p4=P4_PERSONAS[personaId],strat=P9_STRATEGIES[strategyId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=40;s.mutationOffers=[];s.prestiges=6;s.sparks=1000;
+  s.stage=5;s.highestStage=5;s.coins=8000;s.parts=60;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};
+  const presets=["funnel","edges","zigzag"],heats=[30,55,88],factions=["neutral","weavers","guardians"];
+  const ctx=Math.abs(seed)%9;
+  s.heat=heats[ctx%3];
+  s.layers.recursion.entries=3;s.layers.topology.routesDone=3;s.layers.scale.cyclesDone=120;
+  s.layers.liveTable.requestsDone=3;s.layers.liveTable.satiety=ctx%3===0?75:45;
+  s.layers.evolution.generation=6;s.layers.evolution.biomass=40;
+  s.layers.contractClauses.precedent=50;s.layers.contractClauses.fulfilled=8;
+  s.layers.factions.cyclesDone=150;s.layers.factions.packsDone=3;s.layers.factions.faction=factions[Math.floor(ctx/3)%3];
+  const types=["bumper","bubble","cooler","gate","rotor","pocket","portal","magnet","splitter","bumper","gate","rotor"];
+  C.SOCKETS.forEach((sock,i)=>{s.placedModules[sock.id]={type:types[i],hp:99};});
+  assert.equal(C.chooseFieldLaw(s,p4.law[0],p4.law[1]).ok,true);
+  assert.equal(C.setTopologyPreset(s,presets[ctx%3]).ok,true);
+  assert.equal(C.chooseDeepSlot(s,3).ok,true);
+  if(!factoryEnabled)C.setLayerEnabled(s,"factory",false);
+  let decisions=3,interventions=0,negotiations=0,aimChanges=0,contracts=0;
+  const board=C.createBoard(s),payouts=[];
+  const start={coins:s.coins,parts:s.parts,precedent:s.layers.contractClauses.precedent,biomass:s.layers.evolution.biomass};
+  const chooseProfile=()=>{
+    if(strat.profile!=="adaptive")return strat.profile;
+    let best=null;
+    for(const id of C.FACTORY_PROFILE_IDS){
+      const v=C.previewFactory(s,{size:50,profile:id});if(!v.ok||!v.canAfford)continue;
+      const net=v.forecast.shipCoins*(1-v.forecast.defectChance*0.6)+v.forecast.brandGain*18
+        -v.cost.parts*5-v.cost.precedent*8-v.cost.biomass*8;
+      if(!best||net>best.net)best={id,net};
+    }
+    return best&&best.net>0?best.id:null;
+  };
+  for(let i=0;i<balls;i++){
+    if(factoryEnabled){
+      const fc=s.layers.factory;
+      if(fc.batch&&fc.batch.phase==="decision"){
+        const b=fc.batch;
+        let action="ship";
+        if(b.defect&&!b.reworked&&b.quality>=42&&s.parts>=4&&s.layers.evolution.biomass>=2)action="rework";
+        else if(b.defect)action=strategyId==="fast"&&b.quality>=48?"ship":"scrap";
+        else if(b.quality<58)action="scrap";
+        const r=C.applyFactoryChoice(s,action);
+        if(r.ok){decisions++;if(action==="rework")interventions++;}
+      }
+      if(!s.layers.factory.batch&&i<balls-12){
+        const profile=chooseProfile();
+        if(!profile){if(i%35===0&&C.applyFactoryChoice(s,"refuse").ok)decisions++;}
+        else if(s.parts>=14&&s.layers.contractClauses.precedent>=8&&s.layers.evolution.biomass>=6){
+          const r=C.applyFactoryChoice(s,"batch:50:"+profile);
+          if(r.ok)decisions++;
+        }
+      }
+    }
+    if(!s.activeContract){
+      if(s.mutationOffers.length)s.mutationOffers=[];
+      if(!s.offers.length)C.refreshOffers(s);
+      const offer=s.offers.find(o=>!o.boss)||s.offers[0];
+      if(offer&&C.startContract(s,offer.id).ok){contracts++;
+        const cfg=C.contractClausesConfig(s);
+        const offered=cfg.offered.slice().sort((a,b)=>b.forecast-a.forecast);
+        let accepted=0;
+        for(const o of offered)if(accepted<2&&o.forecast>=55&&C.applyContractClause(s,o.id).ok)accepted++;
+        if(accepted===0)C.applyContractClause(s,"refuse-all");
+        negotiations++;
+      }
+    }
+    let aim=base.aim[0]+rand()*(base.aim[1]-base.aim[0]);
+    let material=base.material,heatTarget=heats[ctx%3];
+    const batch=s.layers.factory.batch;
+    if(factoryEnabled&&batch&&batch.phase==="testing"){
+      aimChanges++;
+      if(batch.profile==="route"){aim=i%2?320+rand()*40:50+rand()*40;material="copper";}
+      else if(batch.profile==="cool"){heatTarget=28;aim=150+rand()*120;material="heavy";}
+      else if(batch.profile==="careful"){aim=180+rand()*60;material="heavy";}
+      else if(batch.profile==="fast"){aim=70+rand()*280;material="light";}
+    }
+    const active=s.layers.contractClauses.active.map(e=>e.id);
+    if(active.includes("light_series"))material="light";
+    else if(active.includes("no_heavy")&&material==="heavy")material="standard";
+    if(active.includes("heat_band"))heatTarget=55;
+    if(active.includes("cool_head"))heatTarget=30;
+    if(s.layers.chain.value>=4&&C.spendChain(s,"shield").ok){decisions++;interventions++;}
+    const power=base.power[0]+rand()*(base.power[1]-base.power[0]);
+    const ball=C.createBall(s,{x:aim,material,power,rng:rand});
+    const runtime={bubbles:{},rng:rand};
+    for(let step=0;step<1200&&!ball.settled;step++)C.stepBall(s,board,ball,1/60,runtime);
+    assert.ok(ball.settled,`P9 kulka musi się rozliczyć ${personaId}/${strategyId} seed=${seed}`);
+    let result=C.settleBall(s,{coins:C.payoutForBall(s,ball),slotIndex:ball.slotIndex,events:ball.events,
+      material:ball.material,heatAtSettle:s.heat,automated:false,countsForContract:true,
+      contractId:s.activeContract?s.activeContract.id:null,
+      fieldCrossings:ball.fieldCrossings||0,topologyEdges:ball.topologyEdges||[],topologyNodes:ball.topologyNodes||[],
+      topologyHits:ball.topologyHits||0,topologyOverloads:ball.topologyOverloads||0});
+    if(result.recursionPending)result=C.cashOutRecursion(s);
+    payouts.push(result.coins||0);
+    s.heat=Math.max(5,Math.min(95,s.heat+(heatTarget-s.heat)*0.15+(rand()*2-1)*4));
+    if(s.coins<500)s.coins=500;
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.factory.brand));
+  }
+  // Dokończ partię w fazie decyzji, żeby wynik nie zależał od ucięcia horyzontu.
+  if(factoryEnabled&&s.layers.factory.batch&&s.layers.factory.batch.phase==="decision"){
+    const b=s.layers.factory.batch;
+    C.applyFactoryChoice(s,b.defect?"scrap":"ship");decisions++;
+  }
+  const fc=s.layers.factory;
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*5
+    +(s.layers.contractClauses.precedent-start.precedent)*8
+    +(s.layers.evolution.biomass-start.biomass)*8;
+  const mean=net/balls;
+  const payoutMean=payouts.reduce((a,v)=>a+v,0)/balls;
+  const variance=payouts.reduce((a,v)=>a+(v-payoutMean)**2,0)/balls;
+  const standingTotal=Object.values(s.layers.factions.standing).reduce((a,v)=>a+Math.max(0,v),0);
+  const score=mean+fc.brand*0.18+standingTotal*0.08-fc.failures*0.5+fc.recoveries*0.3;
+  return{persona:personaId,strategy:strategyId,coinsPerBall:mean,decisions,interventions,negotiations,score,
+    contracts,aimChanges,brand:fc.brand,failures:fc.failures,recoveries:fc.recoveries,
+    batchesDone:fc.batchesDone,shipped:fc.shipped,scrapped:fc.scrapped,reworked:fc.reworked,
+    refused:fc.refused,tablesShipped:fc.tablesShipped,coinsFromFactory:fc.coinsFromFactory,
+    partsSpent:fc.partsSpent,precedentSpent:fc.precedentSpent,biomassSpent:fc.biomassSpent,
+    standing:standingTotal,stdDev:Math.sqrt(variance)};
+}
+const P9_SEEDS=16,p9Best={},factoryWins={},factoryScores={};
+for(const id of Object.keys(P9_STRATEGIES)){factoryWins[id]=0;factoryScores[id]=[];}
+for(const personaId of Object.keys(PERSONAS)){
+  const runs=[];for(let seed=1;seed<=P9_SEEDS;seed++)runs.push(runFactoryPersona(personaId,"adaptive",seed*104729+personaId.length*7919));
+  const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
+  const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
+    negotiations:avg("negotiations"),brand:avg("brand"),failures:avg("failures"),recoveries:avg("recoveries"),
+    batchesDone:avg("batchesDone"),shipped:avg("shipped"),scrapped:avg("scrapped"),reworked:avg("reworked"),
+    tablesShipped:avg("tablesShipped"),coinsFromFactory:avg("coinsFromFactory"),stdDev:avg("stdDev"),score:avg("score")};
+  p9Best[personaId]=r;
+  console.log(`${PERSONAS[personaId].label.padEnd(17)} adaptacyjnie netto/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje w serii/35 ${C.decisionRate(r.decisions,105).toFixed(1)} (/100 ${(r.decisions/105*100).toFixed(1)}), negocjacje osobno ${r.negotiations.toFixed(1)}, interwencje/35 ${C.decisionRate(r.interventions,105).toFixed(1)}, partie ${r.batchesDone.toFixed(1)} (wysyłki ${r.shipped.toFixed(1)}, złom ${r.scrapped.toFixed(1)}, przeróbki ${r.reworked.toFixed(1)}), Marka ${r.brand.toFixed(1)}, porażki ${r.failures.toFixed(1)}, powroty ${r.recoveries.toFixed(1)}, σ ${r.stdDev.toFixed(1)}`);
+}
+for(let seed=1;seed<=P9_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P9_STRATEGIES)){
+    const r=runFactoryPersona(personaId,strategyId,seed*424243+personaId.length*7919);
+    factoryScores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  factoryWins[best.strategy]++;
+}
+const factoryAvg=Object.fromEntries(Object.entries(factoryScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const factoryOptimum=Math.max(...Object.values(factoryAvg));
+const factoryWithin130=Object.entries(factoryAvg).filter(([,v])=>v>=factoryOptimum/1.3).map(([k])=>k);
+console.log("Strategie P9 per seed×persona:",JSON.stringify(factoryWins),"/",P9_SEEDS*5,"średnie wyniki",JSON.stringify(Object.fromEntries(Object.entries(factoryAvg).map(([k,v])=>[k,+v.toFixed(1)]))));
+console.log(`Strategie w 130% optimum: ${factoryWithin130.join(", ")} (${factoryWithin130.length}/7); odmowa wygrywa ${factoryWins.refuse} seedów`);
+let factoryOn=0,factoryOff=0,factoryDecOn=0,factoryDecOff=0;
+for(let seed=1;seed<=P9_SEEDS;seed++){
+  const on=runFactoryPersona("economic","adaptive",seed*1234567,105,true);
+  const off=runFactoryPersona("economic","adaptive",seed*1234567,105,false);
+  factoryOn+=on.score;factoryOff+=off.score;factoryDecOn+=on.decisions;factoryDecOff+=off.decisions;
+}
+factoryOn/=P9_SEEDS;factoryOff/=P9_SEEDS;factoryDecOn/=P9_SEEDS;factoryDecOff/=P9_SEEDS;
+console.log(`Ablacja fabryki: wynik ${factoryOn.toFixed(1)} vs bez ${factoryOff.toFixed(1)}, decyzje w serii/35 ${C.decisionRate(factoryDecOn,105).toFixed(1)} vs ${C.decisionRate(factoryDecOff,105).toFixed(1)}`);
+const maxFactoryShare=Math.max(...Object.values(factoryWins))/(P9_SEEDS*5);
+assert.ok(factoryWithin130.length>=4,"co najmniej 4 strategie P9 w 130% optimum");
+assert.ok(maxFactoryShare<=0.6,"jedna strategia P9 nie dominuje ponad 60% buildów");
+assert.ok(factoryWins.refuse>0,"odmowa/brak fabryki wygrywa część seedów");
+assert.ok(Object.values(p9Best).every(r=>r.batchesDone>=3&&r.decisions>5),"każda persona testuje partie aktywną serią");
+assert.ok(factoryDecOn>factoryDecOff+1,"ablacja fabryki zmienia decyzje");
+console.log("PERSONY P9 OK — werdykt wstępny: KEEP warunkowy fabryki stołów lite (nie final product, feel do testu z Puszkiem)");

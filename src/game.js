@@ -858,14 +858,17 @@
       ["contractClauses", "Klauzule kontraktów", layers.contractClauses.enabled,
         "Wyłączenie: Precedensy konwertują się 5:1 na części, reszta oraz aktywne/oferowane klauzule trafiają do archiwum; aktywny kontrakt dokańcza się na bazowych zasadach."],
       ["factions", "Frakcje i reaktory", layers.factions.enabled,
-        "Wyłączenie: Wpływ konwertuje się 5:1 na części, reszta oraz frakcja, zobowiązanie i reaktor trafiają do archiwum; terytorium wraca do neutralnego."]
+        "Wyłączenie: Wpływ konwertuje się 5:1 na części, reszta oraz frakcja, zobowiązanie i reaktor trafiają do archiwum; terytorium wraca do neutralnego."],
+      ["factory", "Fabryka stołów lite", layers.factory.enabled,
+        "Wyłączenie: Marka konwertuje się 5:1 na części, reszta oraz linia, blueprint i partia trafiają do archiwum; taśma stoi."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
       (id !== "liveTable" || unlocked("liveTable") || layers.liveTable.bond > 0 || layers.liveTable.archived) &&
       (id !== "evolution" || unlocked("evolution") || layers.evolution.biomass > 0 || layers.evolution.archived) &&
       (id !== "contractClauses" || unlocked("contractClauses") || layers.contractClauses.precedent > 0 || layers.contractClauses.archived) &&
-      (id !== "factions" || unlocked("factions") || layers.factions.archived));
+      (id !== "factions" || unlocked("factions") || layers.factions.archived) &&
+      (id !== "factory" || unlocked("factory") || layers.factory.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1168,8 +1171,43 @@
       <p><strong>${cfg.def.glyph} ${esc(cfg.def.name)}</strong>${cfg.commitmentBalls>0?` · zobowiązanie jeszcze ${cfg.commitmentBalls} ręcznych kulek`:""} · Precedensy ${layers.contractClauses.precedent} · biomasa ${layers.evolution.biomass} · cykle reaktora ${cfg.cyclesDone} · Iskry z reaktora ${cfg.sparksFromReactor} · porażki ${cfg.failures} · powroty ${cfg.recoveries}</p>
       <p>${esc(cfg.lastOutcome)}</p>
       ${actionPreview&&actionPreview.ok?`<button type="button" class="ghost-btn" data-action="faction-apply" data-id="action" ${actionPreview.canAfford?"":"disabled"}>Akcja frakcji: ${esc(cfg.def.action)}</button>`:""}
-      ${cfg.reactor?`<p><strong>Reaktor działa:</strong> zostało ${cfg.reactor.remaining}/${cfg.reactor.total} cykli, fragment ${cfg.reactor.progress}/${cfg.reactor.need} ręcznych kulek, zebrano ${cfg.reactor.sparks} Iskier.</p>`:reactorRows}
-      ${rows}
+      ${cfg.reactor?`<p><strong>Reaktor działa:</strong> zostało ${cfg.reactor.remaining}/${cfg.reactor.total} cykli, fragment ${cfg.reactor.progress}/${cfg.reactor.need} ręcznych kulek, zebrano ${cfg.reactor.sparks} Iskier.</p>`:`<details class="layer-details"><summary>Reaktory statystyczne: rozmiary i ryzyko</summary>${reactorRows}</details>`}
+      <details class="layer-details"><summary>Katalog frakcji: popyt, tabu, akcja</summary>${rows}</details>
+    </div>`;
+  }
+
+  function factoryHtml() {
+    const cfg=C.factoryConfig(state);
+    if(!cfg.unlocked)return `<h3>Fabryka stołów lite</h3>${lockedCard("factory","Najpierw frakcje i reaktory: twój blueprint stołu wyląduje na taśmie produkcyjnej.")}`;
+    if(!cfg.enabled)return `<h3>Fabryka stołów lite</h3><div class="card"><p>Warstwa jest wyłączona. Taśma stoi, linia, blueprint i partia czekają w archiwum.</p></div>${layerToggleHtml()}`;
+    const layers=C.ensureLayers(state);
+    const line=cfg.lines[0];
+    const batch=cfg.batch;
+    const profileRows=cfg.catalog.map(pr=>{
+      const pv=C.previewFactory(state,{size:50,profile:pr.id});
+      return `<p><strong>${pr.glyph} ${esc(pr.name)}${pr.active?" · linia aktywna":""}</strong> · tempo ${esc(pr.tempo)}, materiał ${esc(pr.material)}, kontrola ${esc(pr.qc)}<br>
+      ${esc(pr.desc)}<br>${pv.ok?`Prognoza partii 50: jakość średnia ${Math.round(pv.forecast.qualityMean)}, rozrzut p10 ${Math.round(pv.forecast.qualityP10)} – p90 ${Math.round(pv.forecast.qualityP90)}, szansa wady ${Math.round(pv.forecast.defectChance*100)}% (${esc(pv.forecast.cause)}). Test: ${pv.forecast.need} ręcznych kulek. Koszt: ${pv.cost.parts} części, ${pv.cost.precedent} Precedensów, ${pv.cost.biomass} biomasy, ${pv.cost.coins} monet, ${pv.cost.sparks} Iskier. Wysyłka: ok. ${pv.forecast.shipCoins} monet, +${pv.forecast.shipParts} części, Marka +${pv.forecast.brandGain}.`:""}
+      <span class="policy-grid">
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="line:${pr.id}" ${batch||pr.active?"disabled":""}>Ustaw linię: ${esc(pr.name)}</button>
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="batch:50:${pr.id}" ${batch||!(pv.ok&&pv.canAfford)?"disabled":""}>Partia 50: ${esc(pr.name)}</button>
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="batch:10:${pr.id}" ${batch?"disabled":""}>Partia 10</button>
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="batch:200:${pr.id}" ${batch?"disabled":""}>Partia 200</button>
+      </span></p>`;
+    }).join("");
+    const batchHtml=batch?`<p><strong>Partia ${batch.size} stołów (${esc(C.FACTORY_PROFILES[batch.profile].name)})</strong> · faza ${batch.phase==="testing"?`test widmowy ${batch.progress}/${batch.need} ręcznych kulek`:`decyzja po teście, jakość ${Math.round(batch.quality||0)}${batch.defect?", wada: "+esc(batch.defectCause||""):", partia czysta"}`}${cfg.blueprintDrift?" · <strong>dryf blueprintu</strong>":""}</p>
+      ${batch.phase==="decision"?`<span class="policy-grid">
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="ship">Wyślij partię${batch.defect?" (reklamacja)":" po Markę"}</button>
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="scrap">Złomuj z odzyskiem części</button>
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="rework" ${batch.reworked?"disabled":""}>Przeróbka + test 3 kulek</button>
+      </span>`:"<p>Automatyczny zrzut i offline nie testują partii: graj ręczną serią pod profil linii.</p>"}`
+      :`<button type="button" class="ghost-btn" data-action="factory-apply" data-id="refuse">Odmów fabryki: ręczna gra bez kary</button>`;
+    return `<h3>Fabryka stołów lite</h3><div class="card">
+      <p><strong>Linia ${esc(line.def.name)}</strong> · Marka ${cfg.brand} · części ${state.parts} · Precedensy ${layers.contractClauses.precedent} · biomasa ${layers.evolution.biomass} · partie ${cfg.batchesDone} (wysyłki ${cfg.shipped}, złom ${cfg.scrapped}, przeróbki ${cfg.reworked}) · porażki ${cfg.failures} · powroty ${cfg.recoveries}</p>
+      <p>Blueprint taśmy: <small>${esc(cfg.currentBlueprintId)}</small></p>
+      <p>${esc(cfg.lastOutcome)}</p>
+      ${cfg.hypothesis?`<p>${esc(cfg.hypothesis)}</p>`:""}
+      ${batchHtml}
+      <details class="layer-details"><summary>Profile linii i prognozy partii</summary>${profileRows}</details>
     </div>`;
   }
   function panelContracts() {
@@ -1180,7 +1218,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${clausesHtml()}${factionsHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
+        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -1190,7 +1228,7 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
-      ${clausesHtml()}${factionsHtml()}${fieldsHtml()}${mutationsHtml()}
+      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${fieldsHtml()}${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
@@ -1641,7 +1679,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1665,7 +1703,10 @@
         contractClauses: "<p>Precedensy: <strong>" + layers.contractClauses.precedent + "</strong> → <strong>" +
           Math.floor(layers.contractClauses.precedent / 5) + " części</strong> (5:1), reszta " + (layers.contractClauses.precedent % 5) +
           " oraz aktywne/oferowane klauzule trafią do archiwum. Aktywny kontrakt dokończy się na bazowych zasadach.</p>",
-        factions: "<p>Wpływ frakcji trafi do archiwum po konwersji 5:1 na części. Zobowiązanie i aktywny reaktor wrócą po włączeniu bez duplikacji, a terytorium będzie neutralne.</p>"
+        factions: "<p>Wpływ frakcji trafi do archiwum po konwersji 5:1 na części. Zobowiązanie i aktywny reaktor wrócą po włączeniu bez duplikacji, a terytorium będzie neutralne.</p>",
+        factory: "<p>Marka: <strong>" + layers.factory.brand + "</strong> → <strong>" +
+          Math.floor(layers.factory.brand / 5) + " części</strong> (5:1), reszta " + (layers.factory.brand % 5) +
+          " oraz linia, blueprint i partia trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1765,6 +1806,9 @@
     }
     else if (action === "reactor-apply") {
       const r=C.applyStatisticalReactor(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "factory-apply") {
+      const r=C.applyFactoryChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
@@ -1996,6 +2040,7 @@
     evolution: () => C.evolutionConfig(state),
     contractClauses: () => C.contractClausesConfig(state),
     factions: () => C.factionsConfig(state),
+    factory: () => C.factoryConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

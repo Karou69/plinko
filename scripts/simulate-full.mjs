@@ -16,11 +16,11 @@ let board = C.createBoard(s);
 let activeSec = 0, offlineSec = 0, drops = 0, autoDrops = 0, offlineCoins = 0, offlineParts = 0;
 let decisions = 0, interventions = 0;
 const negotiatedContracts = new Set();
-const milestones = {};
+const milestones = {}; const milestonesRaw = {};
 const seen = { modules: new Set(), generators: new Set(), doctrines: new Set(), galaxies: new Set(), duty: new Set() };
 const fmtT = (sec) => sec < 3600 ? (sec / 60).toFixed(1) + " min" : (sec / 3600).toFixed(2) + " h";
 const now = () => activeSec + offlineSec;
-const mark = (name) => { if (!(name in milestones)) milestones[name] = { t: fmtT(now()), active: fmtT(activeSec), offline: fmtT(offlineSec) }; };
+const mark = (name) => { if (!(name in milestones)) { milestones[name] = { t: fmtT(now()), active: fmtT(activeSec), offline: fmtT(offlineSec) }; milestonesRaw[name] = { activeSec, offlineSec }; } };
 const finite = () => {
   for (const k of ["coins", "parts", "sparks", "cores", "heat", "runCoins", "lifetimeCoins", "researchData"])
     if (!Number.isFinite(s[k])) throw new Error("NaN/overflow: " + k + "=" + s[k]);
@@ -62,7 +62,7 @@ function spend() {
     const wantThreshold = C.SCALE_POLICIES[wantPolicy].threshold;
     if (sc.threshold !== wantThreshold && C.setScaleThreshold(s, wantThreshold).ok) decisions++;
     if (sc.queueRemaining <= 0 && sc.cyclesDone < 1400 && !(s.activeContract && s.activeContract.boss) && !(s.mutationOffers || []).length) {
-      const size = sc.cycles >= 5 && sc.cyclesDone >= 20 ? 100 : 10;
+      const size = sc.cycles >= 8 && sc.cyclesDone >= 20 && s.sparks >= 1500 ? 100 : 10;
       if (C.startPrestigePack(s, size).ok) { decisions++; mark("paczka prestiżu " + size); }
     }
   }
@@ -125,16 +125,40 @@ function spend() {
         s.layers.contractClauses.precedent >= 8 && s.layers.evolution.biomass >= 5) {
       if (C.applyFaction(s, "archivists").ok) { decisions++; mark("zmiana zobowiązania: Archiwiści Cykli"); }
     }
-    if (!fa.reactor && fa.cyclesDone < 300 && !(s.activeContract && s.activeContract.boss) &&
+    if (!fa.reactor && fa.packsDone < 2 && !(s.activeContract && s.activeContract.boss) &&
         !(s.mutationOffers || []).length &&
         s.layers.contractClauses.precedent >= 10 && s.layers.evolution.biomass >= 6) {
-      const size = s.layers.contractClauses.precedent >= 25 && s.layers.evolution.biomass >= 12 ? 1000 : 100;
+      const size = fa.packsDone === 0 && s.layers.contractClauses.precedent >= 25 && s.layers.evolution.biomass >= 12 ? 1000 : 100;
       if (C.applyStatisticalReactor(s, { size, risk: fa.faction === "archivists" ? "wild" : "balanced" }).ok) {
         decisions++; mark("reaktor statystyczny " + size);
       }
     }
     if (fa.faction !== "neutral" && (fa.standing[fa.faction] || 0) >= 6) {
       if (C.applyFaction(s, "action").ok) { decisions++; interventions++; }
+    }
+  }
+
+  // P9: fabryka stołów — bot wybiera profil pod frakcję/ciepło, testuje
+  // partię aktywną serią i decyduje wysyłka/złom/przeróbka po przyczynie wady.
+  if (C.factoryUnlocked(s)) {
+    mark("fabryka stołów odblokowana");
+    const fc = s.layers.factory;
+    if (fc.batch && fc.batch.phase === "decision") {
+      const b = fc.batch;
+      let action = "ship";
+      if (b.defect && !b.reworked && b.quality >= 42 && s.parts >= 6 && s.layers.evolution.biomass >= 3) action = "rework";
+      else if (b.defect) action = "scrap";
+      else if (b.quality < 58) action = "scrap";
+      if (C.applyFactoryChoice(s, action).ok) { decisions++; if (action === "rework") interventions++; mark("fabryka: decyzja partii " + action); }
+    } else if (!fc.batch && fc.batchesDone < 6 && !(s.activeContract && s.activeContract.boss)) {
+      const profile = s.layers.factions.faction === "weavers" ? "route"
+        : s.layers.factions.faction === "guardians" || s.heat > 70 ? "cool"
+        : s.heat < 40 ? "balanced" : "careful";
+      if (s.parts >= 20 && s.layers.contractClauses.precedent >= 10 && s.layers.evolution.biomass >= 8 && s.coins >= 2000 && s.sparks >= 200) {
+        if (C.applyFactoryChoice(s, "batch:50:" + profile).ok) { decisions++; mark("fabryka: partia 50 " + profile); }
+      } else if (fc.decisions === 0 && C.applyFactoryChoice(s, "refuse").ok) {
+        decisions++; mark("fabryka: odmowa jako strategia");
+      }
     }
   }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
@@ -224,6 +248,11 @@ function dropOne(automated) {
     else if (target === "edge" || target === "route") aimX = drops % 2 ? 300 + rng() * 60 : 60 + rng() * 60;
     else if (target === "field") aimX = 150 + rng() * 120;
   }
+  const fbatch = !automated ? s.layers.factory.batch : null;
+  if (fbatch && fbatch.phase === "testing" && fbatch.profile === "route")
+    aimX = drops % 2 ? 310 + rng() * 50 : 55 + rng() * 50;
+  else if (fbatch && fbatch.phase === "testing" && fbatch.profile === "cool")
+    aimX = 150 + rng() * 120;
   if (!automated && s.layers.factions.faction === "weavers" && !s.layers.topology.route)
     aimX = drops % 2 ? 310 + rng() * 50 : 55 + rng() * 50;
   const clauseIds = !automated ? s.layers.contractClauses.active.map((e) => e.id) : [];
@@ -314,6 +343,8 @@ while (activeSec < maxActive) {
       s.layers.contractClauses.refused >= 2) mark("checklista klauzul P7 ukończona");
   if (s.layers.factions.decisions >= 3 && s.layers.factions.cyclesDone >= 300 &&
       s.layers.factions.packsDone >= 2) mark("checklista frakcji/reaktorów P8 ukończona");
+  if (s.layers.factory.batchesDone >= 3 && s.layers.factory.shipped >= 1 &&
+      s.layers.factory.decisions >= 6) mark("checklista fabryki P9 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -334,6 +365,8 @@ while (activeSec < maxActive) {
     s.layers.contractClauses.refused >= 2 &&
     s.layers.factions.decisions >= 3 && s.layers.factions.cyclesDone >= 300 &&
     s.layers.factions.packsDone >= 2 &&
+    s.layers.factory.batchesDone >= 3 && s.layers.factory.shipped >= 1 &&
+    s.layers.factory.decisions >= 6 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -433,6 +466,23 @@ console.log(JSON.stringify({
     recoveries: s.layers.factions.recoveries, cyclesDone: s.layers.factions.cyclesDone,
     packsDone: s.layers.factions.packsDone, sparksFromReactor: s.layers.factions.sparksFromReactor,
     precedentSpent: s.layers.factions.precedentSpent, biomassSpent: s.layers.factions.biomassSpent },
+  fabryka: { brand: s.layers.factory.brand, batchesDone: s.layers.factory.batchesDone,
+    shipped: s.layers.factory.shipped, scrapped: s.layers.factory.scrapped, reworked: s.layers.factory.reworked,
+    refused: s.layers.factory.refused, tablesShipped: s.layers.factory.tablesShipped,
+    coinsFromFactory: s.layers.factory.coinsFromFactory, decisions: s.layers.factory.decisions,
+    interventions: s.layers.factory.interventions, failures: s.layers.factory.failures,
+    recoveries: s.layers.factory.recoveries, offlineReports: s.layers.factory.offlineReports },
+  audytP9: (() => { const chk = milestonesRaw["checklista fabryki P9 ukończona"];
+    const prevActive = 4.04 * 3600;
+    const ext = Math.max(1, activeSec - prevActive);
+    return { aktywneDecyzje: decisions, interwencje: interventions,
+      negocjacjeKlauzulOsobno: negotiatedContracts.size,
+      aktywneKulki: drops - autoDrops, bramkiEpizodow: s.layers.scale.gateStops,
+      checklistaFabrykiAktywnyCzas: chk ? fmtT(chk.activeSec) : null,
+      aktywnyCzasH: Math.round(activeSec / 360) / 10,
+      decyzjeNaGodzineAktywna: Math.round(decisions / Math.max(0.01, activeSec / 3600)),
+      udzialChecklistyWWydluzeniuVsP8: chk ? Math.round(Math.max(0, chk.activeSec - prevActive) / ext * 1000) / 10 + "%" : null };
+  })(),
   decyzjeAktywne: decisions, interwencje: interventions,
   decyzjeNa35: Math.round(C.decisionRate(decisions, Math.max(1, drops - autoDrops)) * 10) / 10,
   interwencjeNa35: Math.round(C.decisionRate(interventions, Math.max(1, drops - autoDrops)) * 10) / 10,

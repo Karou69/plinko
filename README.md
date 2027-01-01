@@ -260,7 +260,60 @@ Kryteria P8 Puszka: `docs/FACTIONS_REACTORS_CRITERIA_P8.md`,
 z polami faction/standing/reactor/decisions/interventions/failures/
 recoveries/lastOutcome/archived.
 
-Kryteria P9 fabryki stołów Puszka: `docs/FACTORY_CRITERIA_P9.md`,
-`npm run simulate:factory`. Kryteria P10 snów i Kompilatora polityk
-Puszka: `docs/DREAMS_POLICY_COMPILER_CRITERIA_P10.md`,
-`npm run simulate:dreams`.
+## Fabryka stołów lite (P9) oraz naprawy ekonomii P8
+
+Po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy
+900 Iskrach albo 36 kontraktach blueprint gracza (pole, topologia,
+moduły, głęboki slot, cechy ewolucji, frakcja — ten sam co stół główny
+i rekurencja) ląduje na taśmie. Pięć profili linii (Ostrożna,
+Zrównoważona, Szybka, Tkacka pod trasy Tkaczy, Chłodna pod żywy stół
+Strażników) łączy tempo, materiał i kontrolę jakości; prognoza partii
+10/50/200 z samplera blueprintu pokazuje jakość średnią, rozrzut
+p10–p90, szansę i przyczynę wady oraz koszt ujścia (części, Precedensy,
+biomasa, monety, Iskry). Partię testuje wyłącznie aktywna seria
+ręcznych kulek pod profil linii; potem gracz wysyła (monety, części,
+Marka, certyfikat Wpływu Tkaczy/Strażników), złomuje z odzyskiem albo
+przerabia raz z ponownym testem. Wadliwa wysyłka to reklamacja i
+Marka −1 bez kasowania buildu; powrót złomem/przeróbką/dobrą wysyłką.
+Automatyka nie testuje, offline daje tylko hipotezę jakości, odmowa
+fabryki bez kary jest realną strategią. Wyłączenie warstwy konwertuje
+Markę 5:1 na części, linia/blueprint/partia trafiają do archiwum.
+Panel Kontraktów ma zwijane sekcje (`<details>`, summary 48 px,
+przyciski 52 px), AMOLED jest domyślny.
+
+Naprawy audytu ekonomii P8 (testy regresji w `tests/core.test.mjs`):
+toggle frakcji konwertuje Wpływ raz (archiwum tylko reszta), spam
+odmów klauzul nie farmi Precedensu ani oferty (odmowa raz na kontrakt,
+accept tylko z oferty, remove kosztuje Łańcuch, Precedens maks. 2 i
+tylko przy sukcesie), wiek offline cofa się proporcjonalnie (zrzut
+2 min, wygrana 1 h, porażka 15 min), paczki 100/1000 kosztują Cykle
+powyżej zwrotu i Iskry, kulki rosną z rozmiarem, próg polityki obniża
+średnią i zwęża rozrzut, Sprinter nie dominuje, porażki reaktora są
+realne (safe 4%, balanced 9%, wild 20%) i zgodne z prognozą, koszt
+zmiany frakcji capowany, akcje frakcji bez efektu blokowane przed
+wydaniem Wpływu, higiena zapisu (kolejka paczki ≤1000, need reaktora
+7–14, chunk ≤100).
+
+Kryteria P9 Puszka: `docs/FACTORY_CRITERIA_P9.md`,
+`npm run simulate:factory`. API: `factoryUnlocked`, `factoryConfig`,
+`previewFactory(state, {size, profile})`, `applyFactoryChoice`
+(`line:<profil>` / `batch:<10|50|200>[:profil]` / `ship` / `scrap` /
+`rework` / `refuse`), `setLayerEnabled(state,"factory",enabled)`;
+namespace `layers.factory` z polami enabled/unlockedEver/blueprintId/
+lines/decisions/interventions/failures/recoveries/lastOutcome/archived.
+
+Kryteria kolejnych etapów i finalu Puszka (bez zmian treści):
+P10 `docs/DREAMS_POLICY_COMPILER_CRITERIA_P10.md` (`simulate:dreams`),
+P11 `docs/CONSTITUTION_TIME_CRITERIA_P11.md` (`simulate:constitution`),
+P12 `docs/COLLAPSE_ATLAS_CRITERIA_P12.md` (`simulate:collapse`),
+P13 `docs/MARKET_WEATHER_CRITERIA_P13.md` (`simulate:market`),
+P14 `docs/ORBITS_ECHOES_CRITERIA_P14.md` (`simulate:orbits`),
+final `docs/FINAL_PRODUCT_CRITERIA.md` (`simulate:final`),
+UI `docs/UI_FINAL_CRITERIA.md` (`simulate:ui-final`),
+ekonomia `docs/ECONOMY_FINAL_CRITERIA.md` (`simulate:economy-final`),
+save/APK `docs/SAVE_APK_FINAL_CRITERIA.md` (`simulate:save-apk`),
+onboarding `docs/ONBOARDING_UNLOCK_CRITERIA.md` (`simulate:onboarding`),
+wydajność `docs/PERFORMANCE_BATTERY_CRITERIA.md` (`simulate:performance`),
+regresje exploitów `docs/EXPLOIT_REGRESSION_CRITERIA.md`,
+test telefonu `docs/PHONE_TEST_ALEKSANDRA.md`. Cap bramek epizodów
+to 260 z P8 (nie 273 z P7), także w kryteriach P11.

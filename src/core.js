@@ -193,19 +193,19 @@
   // rozwiązywane aktywną serią, bramki zatrzymują automat z przyczyną.
   const SCALE_POLICIES = Object.freeze({
     guardian: { id:"guardian", name:"Strażnik bramek", glyph:"⛨", threshold:16, progressNeed:7, batch:1,
-      sparkFactor:1.12, variance:0.12, cycleEvery:10, recursionPolicy:"ask", heatCap:45, reserve:2,
+      sparkFactor:1.04, variance:0.12, cycleEvery:25, recursionPolicy:"ask", heatCap:45, reserve:2,
       gates:["boss","mutation","galaxy","route","recursion"],
       desc:"Zatrzymuje paczkę przed bossem, mutacją, galaktyką, kontraktem trasy i decyzją głębi. Rekurencja pyta zawsze. Wolniej, ale żadna bramka nie ginie w statystyce." },
-    sprinter: { id:"sprinter", name:"Sprinter paczek", glyph:"»", threshold:8, progressNeed:6, batch:2,
-      sparkFactor:0.56, variance:0.22, cycleEvery:12, recursionPolicy:"cash_small", heatCap:65, reserve:1,
+    sprinter: { id:"sprinter", name:"Sprinter paczek", glyph:"»", threshold:8, progressNeed:6, batch:1,
+      sparkFactor:0.82, variance:0.22, cycleEvery:30, recursionPolicy:"cash_small", heatCap:65, reserve:1,
       gates:["boss"],
       desc:"Niski próg i szybsze cykle, zatrzymuje się tylko na bossie. Małe wypłaty głębi wypłacają się same, automatyka trzyma wyższe ciepło. Mniej Iskier z cyklu." },
     cartographer: { id:"cartographer", name:"Kartograf tras", glyph:"⌁", threshold:16, progressNeed:7, batch:1,
-      sparkFactor:0.88, variance:0.16, cycleEvery:8, recursionPolicy:"dive1", heatCap:55, reserve:2,
+      sparkFactor:0.94, variance:0.16, cycleEvery:20, recursionPolicy:"dive1", heatCap:55, reserve:2,
       gates:["boss","mutation","recursion"],
       desc:"Paczka żyje z topologii: polityka sama zaczyna kontrakty tras krawędzi/zygzaka, a rekurencja nurkuje poziom 1. Bez krawędzi cykl jest słabszy." },
     archivist: { id:"archivist", name:"Archiwista cykli", glyph:"▦", threshold:28, progressNeed:9, batch:1,
-      sparkFactor:1.45, variance:0.3, cycleEvery:5, recursionPolicy:"dive2", heatCap:50, reserve:3,
+      sparkFactor:1.58, variance:0.3, cycleEvery:15, recursionPolicy:"dive2", heatCap:50, reserve:3,
       gates:["boss","mutation","galaxy"],
       desc:"Wysoki próg: czeka na mocne cykle, daje więcej Iskier i Cykli, ale paczka stoi, gdy model jest za słaby. Rekurencja nurkuje do poziomu 2." }
   });
@@ -303,10 +303,32 @@
   const FACTION_IDS = Object.freeze(Object.keys(FACTIONS));
   const REACTOR_SIZES = Object.freeze([10,100,1000]);
   const REACTOR_RISKS = Object.freeze({
-    safe:{id:"safe",name:"Bezpieczny",meanFactor:0.35,variance:0.10,desc:"Najniższa średnia, wąski rozrzut, porażka fragmentu rzadka. Reaktor płaci mniej niż paczka skali: to ujście i Wpływ, nie farma Iskier."},
-    balanced:{id:"balanced",name:"Zrównoważony",meanFactor:0.45,variance:0.20,desc:"45% średniej modelu, umiarkowany rozrzut."},
-    wild:{id:"wild",name:"Dziki",meanFactor:0.58,variance:0.38,desc:"58% średniej modelu, szeroki rozrzut i realne porażki fragmentów."}
+    safe:{id:"safe",name:"Bezpieczny",meanFactor:0.38,failChance:0.04,variance:0.10,desc:"Najniższa średnia, wąski rozrzut, porażka fragmentu rzadka. Reaktor płaci mniej niż paczka skali: to ujście i Wpływ, nie farma Iskier."},
+    balanced:{id:"balanced",name:"Zrównoważony",meanFactor:0.45,failChance:0.09,variance:0.20,desc:"45% średniej modelu, umiarkowany rozrzut."},
+    wild:{id:"wild",name:"Dziki",meanFactor:0.52,failChance:0.20,variance:0.38,desc:"52% średniej modelu, szeroki rozrzut i realne porażki fragmentów (ok. 20%)."}
   });
+  // P9 fabryka stołów lite: ten sam blueprint co stół główny/rekurencja
+  // ląduje na taśmie. Profil linii = tempo+materiał+kontrola jakości;
+  // partię testuje aktywna seria, potem gracz wysyła, złomuje albo przerabia.
+  const FACTORY_PROFILES = Object.freeze({
+    careful:{id:"careful",name:"Ostrożna",glyph:"◎",tempo:"wolne",material:"heavy",qc:"ścisła",
+      need:10,volume:0.88,defect:0.07,quality:11,costMult:1.05,spread:7,
+      desc:"Wolna taśma, ciężki materiał, ścisła kontrola: mniej stołów, mało wad, długa seria testowa."},
+    balanced:{id:"balanced",name:"Zrównoważona",glyph:"▦",tempo:"stałe",material:"standard",qc:"standardowa",
+      need:7,volume:1,defect:0.15,quality:4,costMult:1,spread:11,
+      desc:"Stałe tempo i standardowa kontrola: punkt odniesienia fabryki."},
+    fast:{id:"fast",name:"Szybka",glyph:"»",tempo:"szybkie",material:"light",qc:"luźna",
+      need:5,volume:1.38,defect:0.30,quality:-7,costMult:0.85,spread:17,
+      desc:"Szybka taśma, lekki materiał, luźna kontrola: dużo stołów, realne wady i reklamacje."},
+    route:{id:"route",name:"Tkacka",glyph:"⌁",tempo:"trasowe",material:"copper",qc:"trasowa",
+      need:7,volume:1.06,defect:0.19,quality:2,costMult:1.05,spread:12,
+      desc:"Linia pod blueprint tras: jakość rośnie z trasami ≥2 krawędzi, środek psuje partię. Tożsamość Tkaczy."},
+    cool:{id:"cool",name:"Chłodna",glyph:"✚",tempo:"chłodne",material:"heavy",qc:"temperaturowa",
+      need:8,volume:0.98,defect:0.11,quality:5,costMult:1.1,spread:9,
+      desc:"Chłodna taśma pod żywy stół: jakość rośnie przy cieple <45% i sytości, przegrzanie psuje partię. Tożsamość Strażników."}
+  });
+  const FACTORY_PROFILE_IDS = Object.freeze(Object.keys(FACTORY_PROFILES));
+  const FACTORY_BATCH_SIZES = Object.freeze([10,50,200]);
   const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
@@ -361,13 +383,20 @@
       contractClauses:{enabled:true,unlockedEver:false,active:[],offered:[],decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Klauzule otworzą się po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po 4 prestiżach.",
         archived:null,precedent:0,accepted:0,refused:0,fulfilled:0,brokenTotal:0,awaitingRecovery:false,
-        refusedForContract:null,boundContractId:null,offerSeed:0},
+        refusedForContract:null,boundContractId:null,offerSeed:0,offerClosed:false},
       factions:{enabled:true,unlockedEver:false,faction:"neutral",
         standing:{weavers:0,guardians:0,negotiators:0,archivists:0},reactor:null,
         decisions:0,interventions:0,failures:0,recoveries:0,
         lastOutcome:"Frakcje otworzą się przy 6 Precedensach, po 6 spełnionych klauzulach, po 5 prestiżach, przy 600 Iskrach albo 100 cyklach skali.",
         archived:null,switches:0,commitmentBalls:0,manualBalls:0,packsDone:0,cyclesDone:0,
-        sparksFromReactor:0,precedentSpent:0,biomassSpent:0,awaitingRecovery:false,gateBypass:false,neutralRefusals:0}
+        sparksFromReactor:0,precedentSpent:0,biomassSpent:0,awaitingRecovery:false,gateBypass:false,neutralRefusals:0},
+      factory:{enabled:true,unlockedEver:false,blueprintId:null,
+        lines:[{id:"main",profile:"balanced",tempo:"stałe",material:"standard",qc:"standardowa"}],
+        batch:null,brand:0,decisions:0,interventions:0,failures:0,recoveries:0,
+        lastOutcome:"Fabryka otworzy się po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy 900 Iskrach albo 36 kontraktach.",
+        archived:null,refused:0,batchesDone:0,shipped:0,scrapped:0,reworked:0,tablesShipped:0,
+        coinsFromFactory:0,partsSpent:0,precedentSpent:0,biomassSpent:0,awaitingRecovery:false,
+        hypothesis:null,offlineReports:0,manualBalls:0}
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -409,7 +438,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -511,8 +540,8 @@
     out.scale.policy = SCALE_POLICIES[sc.policy] ? sc.policy : "guardian";
     out.scale.threshold = SCALE_THRESHOLDS.includes(int(sc.threshold,16)) ? int(sc.threshold,16) : SCALE_POLICIES[out.scale.policy].threshold;
     out.scale.packSize = SCALE_PACKS.includes(int(sc.packSize,10)) ? int(sc.packSize,10) : 10;
-    out.scale.queueRemaining = clamp(int(sc.queueRemaining,0),0,1000000000);
-    out.scale.queueTotal = clamp(Math.max(out.scale.queueRemaining,int(sc.queueTotal,0)),0,1000000000);
+    out.scale.queueRemaining = clamp(int(sc.queueRemaining,0),0,1000);
+    out.scale.queueTotal = clamp(Math.max(out.scale.queueRemaining,int(sc.queueTotal,0)),0,1000);
     out.scale.progress = clamp(num(sc.progress,0),0,20);
     for (const k of ["packsDone","cyclesDone","prestigesFromPacks","sparksFromPacks","gateStops","decisions","policyChanges"])
       out.scale[k]=clamp(int(sc[k],0),0,1000000000000);
@@ -532,8 +561,8 @@
       policy:SCALE_POLICIES[sc.archived.policy]?sc.archived.policy:"guardian",
       threshold:SCALE_THRESHOLDS.includes(int(sc.archived.threshold,16))?int(sc.archived.threshold,16):16,
       packSize:SCALE_PACKS.includes(int(sc.archived.packSize,10))?int(sc.archived.packSize,10):10,
-      queueRemaining:clamp(int(sc.archived.queueRemaining,0),0,1000000000),
-      queueTotal:clamp(int(sc.archived.queueTotal,0),0,1000000000),
+      queueRemaining:clamp(int(sc.archived.queueRemaining,0),0,1000),
+      queueTotal:clamp(int(sc.archived.queueTotal,0),0,1000),
       progress:clamp(num(sc.archived.progress,0),0,20)
     } : null;
     out.scale.lastOutcome = typeof sc.lastOutcome==="string" ? sc.lastOutcome.slice(0,220) : base.scale.lastOutcome;
@@ -627,7 +656,7 @@
     for(const k of ["decisions","interventions","failures","recoveries","accepted","refused","fulfilled","brokenTotal","offerSeed"])
       out.contractClauses[k]=clamp(int(cc[k],0),0,1000000000);
     out.contractClauses.precedent=clamp(int(cc.precedent,0),0,99);
-    out.contractClauses.awaitingRecovery=!!cc.awaitingRecovery;
+    out.contractClauses.awaitingRecovery=!!cc.awaitingRecovery;out.contractClauses.offerClosed=!!cc.offerClosed;
     out.contractClauses.refusedForContract=typeof cc.refusedForContract==="string"?cc.refusedForContract.slice(0,80):null;
     out.contractClauses.boundContractId=typeof cc.boundContractId==="string"?cc.boundContractId.slice(0,80):null;
     out.contractClauses.archived=isObj(cc.archived)?{active:cleanClauseList(cc.archived.active,3),
@@ -640,8 +669,8 @@
     const cleanReactor=r=>isObj(r)&&REACTOR_SIZES.includes(int(r.size,0))?{
       size:int(r.size,10),risk:REACTOR_RISKS[r.risk]?r.risk:"balanced",
       remaining:clamp(int(r.remaining,0),0,1000),total:clamp(int(r.total,r.size),0,1000),
-      progress:clamp(int(r.progress,0),0,20),need:clamp(int(r.need,7),1,20),
-      chunk:clamp(int(r.chunk,10),1,1000),perf:clamp(num(r.perf,0),0,20),perfBalls:clamp(int(r.perfBalls,0),0,20),
+      progress:clamp(int(r.progress,0),0,20),need:clamp(int(r.need,7),7,14),
+      chunk:clamp(int(r.chunk,10),1,100),perf:clamp(num(r.perf,0),0,20),perfBalls:clamp(int(r.perfBalls,0),0,20),
       sparks:clamp(int(r.sparks,0),0,1000000000),chunksDone:clamp(int(r.chunksDone,0),0,20)}:null;
     out.factions={...base.factions,...fa};
     out.factions.enabled=fa.enabled!==false;out.factions.unlockedEver=!!fa.unlockedEver;
@@ -658,14 +687,48 @@
       commitmentBalls:clamp(int(fa.archived.commitmentBalls,0),0,99),
       archivedStanding:clamp(int(fa.archived.archivedStanding,0),0,4)}:null;
     out.factions.lastOutcome=typeof fa.lastOutcome==="string"?fa.lastOutcome.slice(0,300):base.factions.lastOutcome;
+    const fc=isObj(raw&&raw.factory)?raw.factory:{};
+    const cleanLine=l=>{const prof=FACTORY_PROFILES[isObj(l)?l.profile:"balanced"]||FACTORY_PROFILES.balanced;
+      return{id:"main",profile:prof.id,tempo:prof.tempo,material:prof.material,qc:prof.qc};};
+    const cleanBatch=b=>isObj(b)&&FACTORY_BATCH_SIZES.includes(int(b.size,0))?{
+      size:int(b.size,10),profile:FACTORY_PROFILES[b.profile]?b.profile:"balanced",
+      blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
+      phase:b.phase==="decision"?"decision":"testing",
+      progress:clamp(int(b.progress,0),0,20),need:clamp(int(b.need,7),1,20),
+      perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),
+      routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
+      hotBalls:clamp(int(b.hotBalls,0),0,20),centerBalls:clamp(int(b.centerBalls,0),0,20),
+      edgeBalls:clamp(int(b.edgeBalls,0),0,20),
+      slots:Array.isArray(b.slots)?[...new Set(b.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
+      quality:b.quality==null?null:clamp(num(b.quality,0),0,100),
+      defect:!!b.defect,defectCause:typeof b.defectCause==="string"?b.defectCause.slice(0,220):null,
+      reworked:!!b.reworked,
+      cost:isObj(b.cost)?{parts:clamp(int(b.cost.parts,0),0,999),precedent:clamp(int(b.cost.precedent,0),0,99),
+        biomass:clamp(int(b.cost.biomass,0),0,99),coins:clamp(int(b.cost.coins,0),0,1000000000),sparks:clamp(int(b.cost.sparks,0),0,1000000)}:{parts:0,precedent:0,biomass:0,coins:0,sparks:0}}:null;
+    out.factory={...base.factory,...fc};
+    out.factory.enabled=fc.enabled!==false;out.factory.unlockedEver=!!fc.unlockedEver;
+    out.factory.blueprintId=typeof fc.blueprintId==="string"?fc.blueprintId.slice(0,160):null;
+    out.factory.lines=[cleanLine(Array.isArray(fc.lines)?fc.lines[0]:null)];
+    out.factory.batch=out.factory.enabled?cleanBatch(fc.batch):null;
+    out.factory.brand=clamp(int(fc.brand,0),0,99);
+    for(const k of ["decisions","interventions","failures","recoveries","refused","batchesDone","shipped",
+      "scrapped","reworked","tablesShipped","coinsFromFactory","partsSpent","precedentSpent","biomassSpent",
+      "offlineReports","manualBalls"])
+      out.factory[k]=clamp(int(fc[k],0),0,1000000000);
+    out.factory.awaitingRecovery=!!fc.awaitingRecovery;
+    out.factory.hypothesis=typeof fc.hypothesis==="string"?fc.hypothesis.slice(0,240):null;
+    out.factory.archived=isObj(fc.archived)?{blueprintId:typeof fc.archived.blueprintId==="string"?fc.archived.blueprintId.slice(0,160):null,
+      lines:[cleanLine(Array.isArray(fc.archived.lines)?fc.archived.lines[0]:null)],
+      batch:cleanBatch(fc.archived.batch),archivedBrand:clamp(int(fc.archived.archivedBrand,0),0,4)}:null;
+    out.factory.lastOutcome=typeof fc.lastOutcome==="string"?fc.lastOutcome.slice(0,320):base.factory.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
@@ -673,6 +736,7 @@
     if (!Number.isFinite(Number(state.rngStreams.evolution))) state.rngStreams.evolution = 97;
     if (!Number.isFinite(Number(state.rngStreams.contractClauses))) state.rngStreams.contractClauses = 109;
     if (!Number.isFinite(Number(state.rngStreams.factions))) state.rngStreams.factions = 127;
+    if (!Number.isFinite(Number(state.rngStreams.factory))) state.rngStreams.factory = 139;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -1023,7 +1087,7 @@
             extra=`ciepło -12%, oparzenie -25%, organ ${MODULES[repaired.m.type].name} naprawiony`;}
           else extra="ciepło -12%, oparzenie -25%";
           if(layers.chain.enabled&&fieldsUnlocked(state)&&!layers.chain.shield){layers.chain.shield=true;extra+=", tarcza łańcucha";}}
-        if(layers.scale.policy==="archivist"&&layers.scale.enabled){layers.scale.cycles=clamp(layers.scale.cycles+1,0,1000000000);extra+=(extra?", ":"")+"+1 Cykl archiwisty";}
+        if(layers.scale.policy==="archivist"&&layers.scale.enabled){layers.scale.cycles=clamp(layers.scale.cycles+1,0,200);extra+=(extra?", ":"")+"+1 Cykl archiwisty";}
         lv.lastOutcome=`Prośba stołu spełniona (${LIVING_STANCES[req.stance].request}): +${reward} Więzi${extra?", "+extra:""}.`;
         requestResult={done:true,stance:req.stance,reward,extra};lv.request=null;lv.restBalls=10;
         emitEvent(state,"table.request_done","player",lv.lastOutcome);
@@ -1368,6 +1432,8 @@
   function ensureClauseOffers(state,force){
     const cc=ensureLayers(state).contractClauses;
     if(!cc.enabled||!contractClausesUnlocked(state))return cc.offered;
+    if(force)cc.offerClosed=false;
+    if(cc.offerClosed)return cc.offered;
     cc.unlockedEver=true;
     const activeTypes=new Set(cc.active.map(e=>CONTRACT_CLAUSES[e.id].type));
     cc.offered=cc.offered.filter(id=>!cc.active.some(e=>e.id===id)&&!activeTypes.has(CONTRACT_CLAUSES[id].type));
@@ -1411,6 +1477,11 @@
     if(!contractClausesUnlocked(state))return{ok:false,reason:"Klauzule otworzą się po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po 4 prestiżach."};
     const raw=String(clauseId||"");
     if(raw==="refuse-all"||raw==="refuse"){
+      ensureClauseOffers(state);
+      const c0=state.activeContract;
+      if(c0&&cc.refusedForContract===c0.id)return{ok:false,reason:"Negocjacje dla tego kontraktu już odmówione: odmowa raz na kontrakt."};
+      if(!c0&&cc.refusedForContract==="next")return{ok:false,reason:"Negocjacje następnego kontraktu już odmówione: odmowa raz, bez farmy Precedensu."};
+      if(!cc.offered.length)return{ok:false,reason:"Brak realnej oferty klauzul do odmowy."};
       return {ok:true,clauseId:raw,action:"refuse-all",condition:"Gram kontrakt na bazowych zasadach, bez dodatkowych reguł.",
         reward:"Brak premii klauzulowej, ale też brak kary i brak zmiany serii pod warunek.",
         penalty:"Żadna. Odmowa nie jest ukrycie karana.",duration:"Ten kontrakt.",
@@ -1434,19 +1505,22 @@
       duration:c?`Do końca aktywnego kontraktu (zostało ${c.ballsLeft} kulek).`:"Od następnego kontraktu do jego końca (7–9 kulek).",
       conflict:conflict?CONTRACT_CLAUSES[conflict.id].name:null,riskyCombo,
       expectedPct:Math.round((forecast*def.rewardPct-(100-forecast)*def.penaltyPct)/10)/10};
-    if(action==="refuse")return {...base,detail:`Odrzuć ofertę „${def.name}” bez kary. Warunek był: ${def.condition} Prognoza spełnienia ${forecast}%. Odmowa zostawia bazowy kontrakt i zmienia ofertę.`};
+    if(action==="refuse"){if(!cc.offered.includes(id))return{ok:false,reason:"Ta klauzula nie jest w bieżącej ofercie: odmowa nie losuje nowej oferty."};
+      return {...base,detail:`Odrzuć ofertę „${def.name}” bez kary. Warunek był: ${def.condition} Prognoza spełnienia ${forecast}%. Odmowa zostawia bazowy kontrakt i nie losuje nowej oferty (reroll tylko akcją Negocjatorów).`};}
     if(action==="remove"){
       const entry=cc.active.find(e=>e.id===id);
       if(!entry)return{ok:false,reason:"Ta klauzula nie jest aktywna."};
-      const cost=entry.ballsSeen>0?2:0;
+      const cost=entry.ballsSeen>0?2:1;
       return {...base,cost,detail:cost?`Usuń aktywną klauzulę „${def.name}” w trakcie serii za ${cost} Łańcucha Rezonansu (interwencja). Bez kary klauzulowej, ale premia przepada.`
-        :`Usuń klauzulę „${def.name}” przed pierwszą kulką serii za darmo. Premia przepada, kary nie ma.`};
+        :`Usuń klauzulę „${def.name}” przed pierwszą kulką serii za 1 Łańcucha. Premia przepada, kary nie ma; cykl accept/remove nie jest darmowy.`};
     }
     if(action!=="accept")return{ok:false,reason:"Nieznana akcja klauzuli. Użyj id, refuse:id, remove:id albo refuse-all."};
     if(cc.active.some(e=>e.id===id))return{ok:false,reason:`Klauzula „${def.name}” jest już aktywna.`};
     if(conflict)return{ok:false,reason:`Konflikt algebry: typ ${def.type} jest już zajęty przez „${CONTRACT_CLAUSES[conflict.id].name}”. Klauzule tego samego typu nie stackują się; najpierw usuń tamtą.`};
     if(cc.active.length>=3)return{ok:false,reason:"Maks. 3 aktywne klauzule. Usuń jedną albo odmów negocjacji; przyjmowanie wszystkiego nie jest optimum."};
     if(c&&cc.refusedForContract===c.id)return{ok:false,reason:"Odmówiłeś negocjacji dla tego kontraktu. Klauzule wrócą przy następnym; odmowa ma konsekwencję wyboru, nie karę."};
+    ensureClauseOffers(state);
+    if(!cc.offered.includes(id))return{ok:false,reason:"Ta klauzula nie jest w bieżącej ofercie negocjacji."};
     return {...base,detail:`${def.name}: ${def.condition} Nagroda ${base.reward} Kara ${base.penalty} Czas: ${base.duration} Zmienia decyzję: ${def.decision}. Prognoza spełnienia ${forecast}% z jawnego stanu stołu${riskyCombo?"; kombinacja ryzykowna z aktywną klauzulą":""}.`};
   }
   function applyContractClause(state,clauseId){
@@ -1455,9 +1529,9 @@
     const cc=ensureLayers(state).contractClauses;
     cc.unlockedEver=true;cc.decisions++;
     if(preview.action==="refuse-all"){
-      cc.refused++;cc.offered=[];cc.offerSeed++;
+      cc.refused++;cc.offered=[];cc.offerSeed++;cc.offerClosed=true;
       const faN=ensureLayers(state).factions;
-      if(faN.enabled&&faN.faction==="neutral"&&factionsUnlocked(state)){
+      if(state.activeContract&&faN.enabled&&faN.faction==="neutral"&&factionsUnlocked(state)){
         faN.neutralRefusals++;
         if(faN.neutralRefusals%3===0)cc.precedent=clamp(cc.precedent+1,0,99);
       }
@@ -1470,9 +1544,8 @@
     }
     const def=preview.def,id=preview.id;
     if(preview.action==="refuse"){
-      cc.refused++;cc.offered=cc.offered.filter(x=>x!==id);cc.offerSeed++;
-      ensureClauseOffers(state);
-      cc.lastOutcome=`Odrzucono klauzulę „${def.name}” bez kary. Prognoza była ${preview.forecast}%; oferta zmieniła się, kontrakt bazowy zostaje.`;
+      cc.refused++;cc.offered=cc.offered.filter(x=>x!==id);cc.offerSeed++;cc.offerClosed=true;
+      cc.lastOutcome=`Odrzucono klauzulę „${def.name}” bez kary. Prognoza była ${preview.forecast}%; oferta nie losuje się od nowa, kontrakt bazowy zostaje.`;
       emitEvent(state,"clause.refused","player",cc.lastOutcome);
       return {ok:true,action:"refuse",id,detail:cc.lastOutcome};
     }
@@ -1483,15 +1556,14 @@
           cc.decisions--;return{ok:false,reason:`Usunięcie w trakcie serii kosztuje ${preview.cost} Łańcucha Rezonansu. Zbuduj łańcuch albo dokończ kontrakt z klauzulą.`};}
         layers.chain.value-=preview.cost;layers.chain.spent+=preview.cost;cc.interventions++;
       }
-      cc.active=cc.active.filter(e=>e.id!==id);ensureClauseOffers(state);
+      cc.active=cc.active.filter(e=>e.id!==id);
       cc.lastOutcome=`Usunięto klauzulę „${def.name}”${preview.cost?` za ${preview.cost} Łańcucha`:" przed serią"}. Premia przepada, kary nie ma, build zostaje.`;
       emitEvent(state,"clause.removed","player",cc.lastOutcome);
       return {ok:true,action:"remove",id,cost:preview.cost,detail:cc.lastOutcome};
     }
     cc.active.push({id,progress:0,broken:false,repaired:false,ballsSeen:0,slots:[],modules:[]});
-    cc.accepted++;cc.offered=cc.offered.filter(x=>x!==id);
+    cc.accepted++;cc.offered=cc.offered.filter(x=>x!==id);cc.offerClosed=true;
     if(state.activeContract)cc.boundContractId=state.activeContract.id;
-    ensureClauseOffers(state);
     cc.lastOutcome=`Przyjęto klauzulę „${def.name}” (${cc.active.length}/3). ${def.condition} Nagroda +${def.rewardPct}%, kara -${def.penaltyPct}% i +3% ciepła, prognoza ${preview.forecast}%.`;
     emitEvent(state,"clause.accepted","player",cc.lastOutcome);
     return {ok:true,action:"accept",id,active:cc.active.length,forecast:preview.forecast,detail:cc.lastOutcome};
@@ -1501,6 +1573,7 @@
     if(!cc.enabled||!contractClausesUnlocked(state))return null;
     cc.unlockedEver=true;cc.boundContractId=contract.id;
     if(cc.refusedForContract==="next")cc.refusedForContract=contract.id;
+    else ensureClauseOffers(state,true);
     for(const e of cc.active){e.progress=0;e.broken=false;e.repaired=false;e.ballsSeen=0;e.slots=[];e.modules=[];}
     ensureClauseOffers(state);
     return {active:cc.active.length,offered:cc.offered.slice()};
@@ -1575,7 +1648,7 @@
       const isFulfilled=!e.broken&&(e.id==="swift_series"
         ? success&&e.ballsSeen>0&&e.ballsSeen<=5
         : e.progress>=def.target);
-      if(isFulfilled){fulfilled++;cc.fulfilled++;precedentGain++;
+      if(isFulfilled){fulfilled++;cc.fulfilled++;
         if(success){bonusCoins+=Math.round(contract.rewardCoins*def.rewardPct/100/comboDivisor);
           if(def.rewardPct>=13&&cc.active.length===1)bonusParts++;}
         names.push(`${def.name} ✓`);
@@ -1586,6 +1659,7 @@
         state.heat=clamp(state.heat+3,0,100);
       }else{names.push(`${def.name} –`);}
     }
+    precedentGain=success?Math.min(2,fulfilled):0;
     if(precedentGain)cc.precedent=clamp(cc.precedent+precedentGain,0,99);
     let recovered=false;
     if(fulfilled>0&&cc.awaitingRecovery&&broken===0){cc.recoveries++;cc.awaitingRecovery=false;recovered=true;
@@ -1615,8 +1689,8 @@
     let precedent,biomass;
     if(target==="neutral"){precedent=2;biomass=1;}
     else if(fa.faction==="neutral"&&fa.switches===0){precedent=2;biomass=1;}
-    else{precedent=5+fa.switches*3;biomass=3+fa.switches*2;}
-    if(fa.commitmentBalls>0&&fa.faction!=="neutral")precedent*=2; // zdrada w trakcie zobowiązania
+    else{precedent=Math.min(20,5+fa.switches*3);biomass=Math.min(12,3+fa.switches*2);}
+    if(fa.commitmentBalls>0&&fa.faction!=="neutral")precedent=Math.min(30,precedent*2); // zdrada w trakcie zobowiązania, cap anty-ściana
     return{precedent,biomass};
   }
   function factionsConfig(state){
@@ -1639,6 +1713,13 @@
     if(raw==="action"){
       const def=FACTIONS[fa.faction];
       if(fa.faction==="neutral")return{ok:false,reason:"Wolny Stół nie ma akcji frakcyjnej; jego siła to brak tabu i węższy rozrzut reaktora."};
+      const layers0=ensureLayers(state);
+      if(fa.faction==="weavers"&&!layers0.topology.membrane&&!(layers0.topology.edges.length&&!layers0.topology.route))
+        return{ok:false,reason:"Przeplot nie ma efektu bez membrany ani wolnej trasy: Wpływ nie zostanie wydany."};
+      if(fa.faction==="archivists"&&fa.gateBypass)
+        return{ok:false,reason:"Obejście bramki jest już gotowe i nie stackuje się: Wpływ nie zostanie wydany."};
+      if(fa.faction==="guardians"&&layers0.liveTable.satiety>=100&&layers0.liveTable.burn<=0)
+        return{ok:false,reason:"Żywy stół jest syty i bez oparzenia: akcja Strażników nie ma efektu."};
       const standingCost=3,precedentCost=fa.faction==="negotiators"?2:0;
       return{ok:true,action:"action",faction:fa.faction,def,standingCost,precedentCost,
         canAfford:factionStanding(state,fa.faction)>=standingCost&&
@@ -1722,7 +1803,7 @@
     return{standing:fa.standing[id],recovered,failed};
   }
   function reactorCost(size){
-    return size>=1000?{precedent:20,biomass:10}:size>=100?{precedent:5,biomass:3}:{precedent:1,biomass:1};
+    return size>=1000?{precedent:20,biomass:10,sparks:3000}:size>=100?{precedent:5,biomass:3,sparks:300}:{precedent:1,biomass:1,sparks:0};
   }
   function reactorGate(state){
     if(state.activeContract&&state.activeContract.boss)
@@ -1749,7 +1830,7 @@
     const variance=riskDef.variance*neutralFactor;
     const meanPerCycle=model.mean*riskDef.meanFactor;
     const spreadPerCycle=Math.max(0.5,meanPerCycle*variance);
-    const chunks=size>=1000?10:size>=100?5:1,need=7;
+    const chunks=size>=1000?10:size>=100?5:1,need=size>=1000?14:size>=100?10:7;
     const cost=reactorCost(size),layers=ensureLayers(state);
     const forecast={size,risk,mean:Math.round(meanPerCycle*size),
       median:Math.round((meanPerCycle-spreadPerCycle*0.12)*size),
@@ -1758,9 +1839,9 @@
       spread:Math.round(spreadPerCycle*2.56*size),meanPerCycle,medianPerCycle:meanPerCycle-spreadPerCycle*0.12,
       p10PerCycle:Math.max(0,meanPerCycle-spreadPerCycle*1.28),p90PerCycle:meanPerCycle+spreadPerCycle*1.28,
       chunks,manualBalls:chunks*need,
-      failureChance:Math.round(clamp(variance*55,3,42))};
+      failureChance:Math.round(riskDef.failChance*(fa.faction==="neutral"?0.7:1)*100)};
     return{ok:true,size,risk,riskDef,cost,forecast,gate:reactorGate(state),
-      canAfford:layers.contractClauses.precedent>=cost.precedent&&layers.evolution.biomass>=cost.biomass,
+      canAfford:layers.contractClauses.precedent>=cost.precedent&&layers.evolution.biomass>=cost.biomass&&(state.sparks||0)>=(cost.sparks||0),
       running:!!fa.reactor,
       detail:`Reaktor ${size} cykli (${riskDef.name}): prognoza Iskier średnia ${forecast.mean}, mediana ${forecast.median}, `+
         `rozrzut p10 ${forecast.p10} – p90 ${forecast.p90}. Rozwiązuje ${forecast.manualBalls} ręcznych kulek aktywnej serii `+
@@ -1775,9 +1856,10 @@
     if(!preview.canAfford)return{ok:false,reason:`Reaktor ${preview.size} kosztuje ${preview.cost.precedent} Precedensów i ${preview.cost.biomass} biomasy. Masz ${layers.contractClauses.precedent} i ${layers.evolution.biomass}.`};
     layers.contractClauses.precedent-=preview.cost.precedent;
     layers.evolution.biomass-=preview.cost.biomass;
+    state.sparks-=preview.cost.sparks||0;
     fa.precedentSpent+=preview.cost.precedent;fa.biomassSpent+=preview.cost.biomass;
     fa.reactor={size:preview.size,risk:preview.risk,remaining:preview.size,total:preview.size,
-      progress:0,need:7,chunk:Math.ceil(preview.size/preview.forecast.chunks),perf:0,perfBalls:0,sparks:0,chunksDone:0};
+      progress:0,need:preview.forecast.manualBalls/preview.forecast.chunks,chunk:Math.ceil(preview.size/preview.forecast.chunks),perf:0,perfBalls:0,sparks:0,chunksDone:0};
     fa.decisions++;fa.unlockedEver=true;
     fa.lastOutcome=`Reaktor uruchomiony: ${preview.detail}`;
     emitEvent(state,"reactor.started","player",fa.lastOutcome);
@@ -1802,12 +1884,13 @@
     const variance=riskDef.variance*(fa.faction==="neutral"?0.8:1);
     const meanPerCycle=scaleModel(state).mean*riskDef.meanFactor*perfFactor;
     const sample=clamp(meanPerCycle+(rng()*2-1)*meanPerCycle*variance*1.4,0,60);
-    const sparks=Math.round(sample*chunk);
+    const failChance=riskDef.failChance*(fa.faction==="neutral"?0.7:1);
+    const failed=rng()<failChance;
+    const sparks=Math.round(sample*chunk*(failed?0.35:1));
     const p10Chunk=preview.forecast.p10PerCycle*chunk*perfFactor;
-    const failed=sparks<p10Chunk*0.9;
     r.remaining-=chunk;r.sparks+=sparks;r.chunksDone++;r.progress=0;r.perf=0;r.perfBalls=0;
     fa.cyclesDone+=chunk;fa.sparksFromReactor+=sparks;state.sparks=(state.sparks||0)+sparks;
-    const parts=Math.floor(chunk/100);if(parts)state.parts+=parts;
+    const parts=failed?0:Math.floor(chunk/(r.risk==="safe"?50:r.risk==="balanced"?100:200));if(parts)state.parts+=parts;
     if(fa.faction!=="neutral")factionStandingDelta(state,fa.faction,failed?-2:1,
       failed?"słaby fragment reaktora.":"fragment reaktora rozwiązany aktywną serią.");
     let recovered=false;
@@ -1865,6 +1948,286 @@
     return detail?{detail}:null;
   }
 
+
+  // P9: fabryka stołów lite. Blueprint gracza (pole, topologia, moduły,
+  // głęboki slot, cechy ewolucji, frakcja) jest wsadem produkcji; prognoza
+  // z samplera tego blueprintu, partię testuje aktywna seria, a decyzję
+  // wysyłka/złom/przeróbka podejmuje gracz. Automatyka i offline nie farmią:
+  // offline daje tylko hipotezę jakości, nie ukończoną partię.
+  function factoryUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.factory.unlockedEver||layers.factions.cyclesDone>=100||
+      layers.factions.packsDone>=2||(state.prestiges||0)>=6||(state.sparks||0)>=900||
+      (state.contractsDone||0)>=36;
+  }
+  function factoryBlueprintId(state){
+    const bp=tableBlueprint(state,0),layers=ensureLayers(state);
+    const traits=Object.entries(layers.evolution.traits||{}).sort().map(([k,v])=>k+v.level).join(".");
+    const mods=bp.modules.map(m=>m.socketId+":"+m.type).sort().join(",");
+    return ["bp1",bp.field?bp.field.law+"/"+bp.field.zone+"/"+bp.field.direction:"nofield",
+      (bp.topology.edges||[]).join("+")||"notopo",bp.topology.membrane||"-",
+      "deep"+bp.deepSlot,mods||"nomod",traits||"notrait",layers.factions.faction].join("|").slice(0,160);
+  }
+  let _factoryForecastCache={key:null,value:null};
+  function factoryForecast(state,profileId,size){
+    const prof=FACTORY_PROFILES[profileId]||FACTORY_PROFILES.balanced;
+    const bpId=factoryBlueprintId(state),layers=ensureLayers(state);
+    const key=[bpId,prof.id,size,state.stage||1,Math.round(state.heat||0),
+      Math.round(layers.liveTable.satiety),layers.factions.faction].join("#");
+    if(_factoryForecastCache.key===key)return _factoryForecastCache.value;
+    const dist=sampleDistribution(state,{samples:40,seed:2718,aimX:state.lastEmitterX||210,
+      material:prof.material==="copper"&&!(state.materials&&state.materials.copper>0)?"standard":prof.material});
+    const routeBonus=prof.id==="route"?(dist.routeRate-0.18)*22:dist.routeRate*8;
+    const coolBonus=prof.id==="cool"?((state.heat||0)<45?7:(state.heat||0)>85?-12:-2)+
+      (layers.liveTable.satiety>=60?4:layers.liveTable.satiety<=30?-4:0):0;
+    const factionBonus=(prof.id==="route"&&layers.factions.faction==="weavers")?4:
+      (prof.id==="cool"&&layers.factions.faction==="guardians")?4:0;
+    const qualityMean=clamp(58+prof.quality+(dist.meanPayout-14)*0.55+routeBonus+coolBonus+factionBonus
+      -dist.edgeRate*14-(state.heat||0)*0.045,5,97);
+    const defectChance=clamp(prof.defect+dist.edgeRate*0.22+(state.heat||0)/900
+      -(prof.id==="route"?dist.routeRate*0.22:dist.routeRate*0.05)
+      -(prof.id==="cool"&&(state.heat||0)<45?0.05:0),0.02,0.68);
+    const unitCoins=2.3+(state.stage||1)*0.9;
+    const tables=Math.round(size*prof.volume);
+    const shipCoins=Math.round(tables*unitCoins*(qualityMean/68)*(1-defectChance*0.55));
+    const forecast={profile:prof.id,size,tables,blueprintId:bpId,
+      meanPayout:dist.meanPayout,medianPayout:dist.median,centerRate:dist.centerRate,
+      edgeRate:dist.edgeRate,routeRate:dist.routeRate,boundaryRate:dist.boundaryRate,
+      qualityMean,qualityP10:clamp(qualityMean-prof.spread*1.28,0,100),
+      qualityP90:clamp(qualityMean+prof.spread*1.28,0,100),
+      defectChance,shipCoins,shipParts:Math.max(1,Math.round(tables/14)),
+      brandGain:qualityMean>=65?2:1,need:prof.need,
+      cause:dist.edgeRate>0.34?"blueprint jest krawędziowy: wady będą z krawędzi stołu":
+        dist.routeRate<0.12&&prof.id==="route"?"blueprint ma słabe trasy: linia tkacka nie ma czego certyfikować":
+        (state.heat||0)>85?"stół jest gorący: wady termiczne":
+        dist.centerRate>0.42?"blueprint jest środkowy: partia będzie monotonna, ale stabilna":
+        "blueprint zrównoważony: wady głównie z tempa i kontroli jakości"};
+    _factoryForecastCache={key,value:forecast};
+    return forecast;
+  }
+  function factoryBatchCost(profileId,size,state){
+    const prof=FACTORY_PROFILES[profileId]||FACTORY_PROFILES.balanced;
+    const base=size>=200?{parts:16,precedent:5,biomass:5}:size>=50?{parts:7,precedent:2,biomass:2}:{parts:2,precedent:0,biomass:1};
+    const stage=state?(state.stage||1):1;
+    return{parts:Math.ceil(base.parts*prof.costMult),
+      precedent:Math.ceil(base.precedent*prof.costMult),
+      biomass:Math.ceil(base.biomass*prof.costMult),
+      coins:Math.round(size*(0.8+stage*0.7)*prof.costMult),
+      sparks:size>=200?200:size>=50?40:0};
+  }
+  function parseFactoryOptions(options){
+    if(typeof options==="string"){const[a,b]=options.split(":");return{size:int(a,50),profile:b||null};}
+    const o=options||{};return{size:int(o.size,50),profile:o.profile||null};
+  }
+  function factoryConfig(state){
+    const fc=ensureLayers(state).factory;
+    if(fc.enabled&&factoryUnlocked(state))fc.unlockedEver=true;
+    const currentBlueprintId=factoryBlueprintId(state);
+    return{enabled:fc.enabled,unlocked:factoryUnlocked(state),blueprintId:fc.blueprintId,
+      currentBlueprintId,blueprintDrift:!!(fc.batch&&fc.batch.blueprintId&&fc.batch.blueprintId!==currentBlueprintId),
+      lines:fc.lines.map(l=>({...l,def:FACTORY_PROFILES[l.profile]})),
+      batch:fc.batch?{...fc.batch,slots:[...fc.batch.slots]}:null,brand:fc.brand,
+      decisions:fc.decisions,interventions:fc.interventions,failures:fc.failures,recoveries:fc.recoveries,
+      refused:fc.refused,batchesDone:fc.batchesDone,shipped:fc.shipped,scrapped:fc.scrapped,
+      reworked:fc.reworked,tablesShipped:fc.tablesShipped,coinsFromFactory:fc.coinsFromFactory,
+      awaitingRecovery:fc.awaitingRecovery,hypothesis:fc.hypothesis,lastOutcome:fc.lastOutcome,
+      catalog:FACTORY_PROFILE_IDS.map(id=>({...FACTORY_PROFILES[id],
+        active:fc.lines[0]&&fc.lines[0].profile===id}))};
+  }
+  function previewFactory(state,options){
+    const layers=ensureLayers(state),fc=layers.factory;
+    if(!fc.enabled)return{ok:false,reason:"Warstwa fabryki jest wyłączona w prototypie."};
+    if(!factoryUnlocked(state))return{ok:false,reason:"Fabryka otworzy się po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy 900 Iskrach albo 36 kontraktach."};
+    const parsed=parseFactoryOptions(options);
+    const profileId=FACTORY_PROFILES[parsed.profile]?parsed.profile:(fc.lines[0]?fc.lines[0].profile:"balanced");
+    const prof=FACTORY_PROFILES[profileId];
+    if(!FACTORY_BATCH_SIZES.includes(parsed.size))return{ok:false,reason:"Partia fabryki to 10, 50 albo 200 stołów."};
+    const forecast=factoryForecast(state,profileId,parsed.size);
+    const cost=factoryBatchCost(profileId,parsed.size,state);
+    const canAfford=state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent&&
+      layers.evolution.biomass>=cost.biomass&&state.coins>=cost.coins&&(state.sparks||0)>=cost.sparks;
+    return{ok:true,profile:profileId,def:prof,size:parsed.size,cost,forecast,canAfford,
+      running:!!fc.batch,blueprintId:forecast.blueprintId,
+      detail:`Linia ${prof.name} (tempo ${prof.tempo}, materiał ${prof.material}, kontrola ${prof.qc}): `+
+        `partia ${parsed.size} stołów z twojego blueprintu, prognoza jakości średnia ${Math.round(forecast.qualityMean)}, `+
+        `mediana ok. ${Math.round(forecast.qualityMean)}, rozrzut p10 ${Math.round(forecast.qualityP10)} – p90 ${Math.round(forecast.qualityP90)}, `+
+        `szansa wady ${Math.round(forecast.defectChance*100)}% (${forecast.cause}). `+
+        `Test widmowy: ${forecast.need} ręcznych kulek aktywnej serii; automatyka i offline nie farmią partii. `+
+        `Koszt: ${cost.parts} części, ${cost.precedent} Precedensów, ${cost.biomass} biomasy, ${cost.coins} monet i ${cost.sparks} Iskier (ujście skali). `+
+        `Wysyłka dobrej partii: ok. ${forecast.shipCoins} monet, +${forecast.shipParts} części i +${forecast.brandGain} Marki. `+
+        `Odmowa fabryki i ręczna gra zostają realną strategią.`};
+  }
+  function applyFactoryChoice(state,choice){
+    const layers=ensureLayers(state),fc=layers.factory;
+    if(!fc.enabled)return{ok:false,reason:"Warstwa fabryki jest wyłączona w prototypie."};
+    if(!factoryUnlocked(state))return{ok:false,reason:"Fabryka otworzy się po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy 900 Iskrach albo 36 kontraktach."};
+    const raw=typeof choice==="string"?choice:
+      choice&&choice.action?choice.action+(choice.profile?":"+choice.profile:"")+(choice.size?":"+choice.size:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(fc.batch)return{ok:false,reason:"Partia jest na taśmie: najpierw wysyłka, złom albo przeróbka po teście."};
+      fc.decisions++;fc.refused++;fc.unlockedEver=true;
+      fc.lastOutcome="Odmowa fabryki: ręczna gra bez partii, bez kary. Blueprint zostaje twój, taśma stoi.";
+      emitEvent(state,"factory.refused","player",fc.lastOutcome);
+      return{ok:true,action:"refuse",detail:fc.lastOutcome};
+    }
+    if(raw.startsWith("line:")){
+      const prof=FACTORY_PROFILES[raw.slice(5)];
+      if(!prof)return{ok:false,reason:"Nieznany profil linii fabryki."};
+      if(fc.batch)return{ok:false,reason:"Nie zmienisz linii w trakcie partii: decyzja po teście to wysyłka, złom albo przeróbka."};
+      if(fc.lines[0]&&fc.lines[0].profile===prof.id)return{ok:false,reason:`Linia ${prof.name} już jest ustawiona.`};
+      fc.lines=[{id:"main",profile:prof.id,tempo:prof.tempo,material:prof.material,qc:prof.qc}];
+      fc.blueprintId=factoryBlueprintId(state);fc.decisions++;fc.unlockedEver=true;
+      fc.lastOutcome=`Linia fabryki: ${prof.name}. ${prof.desc} Blueprint: ${fc.blueprintId}.`;
+      emitEvent(state,"factory.line_changed","player",fc.lastOutcome);
+      return{ok:true,action:"line",profile:prof.id,detail:fc.lastOutcome};
+    }
+    if(raw.startsWith("batch:")){
+      const parts=raw.split(":"),size=int(parts[1],50),profile=parts[2]||null;
+      const preview=previewFactory(state,{size,profile});
+      if(!preview.ok)return preview;
+      if(fc.batch)return{ok:false,reason:"Partia już jest na taśmie: dokończ test i decyzję wysyłka/złom/przeróbka."};
+      if(!preview.canAfford)return{ok:false,reason:`Partia ${size} kosztuje ${preview.cost.parts} części, ${preview.cost.precedent} Precedensów, ${preview.cost.biomass} biomasy, ${preview.cost.coins} monet i ${preview.cost.sparks} Iskier. Masz ${state.parts}, ${layers.contractClauses.precedent}, ${layers.evolution.biomass}, ${state.coins} i ${state.sparks||0}.`};
+      state.parts-=preview.cost.parts;state.coins-=preview.cost.coins;state.sparks-=preview.cost.sparks;
+      layers.contractClauses.precedent-=preview.cost.precedent;
+      layers.evolution.biomass-=preview.cost.biomass;
+      fc.partsSpent+=preview.cost.parts;fc.precedentSpent+=preview.cost.precedent;fc.biomassSpent+=preview.cost.biomass;
+      const prof=FACTORY_PROFILES[preview.profile];
+      fc.lines=[{id:"main",profile:prof.id,tempo:prof.tempo,material:prof.material,qc:prof.qc}];
+      fc.blueprintId=preview.blueprintId;
+      fc.batch={size,profile:prof.id,blueprintId:preview.blueprintId,phase:"testing",
+        progress:0,need:prof.need,perf:0,perfBalls:0,routeBalls:0,coolBalls:0,hotBalls:0,
+        centerBalls:0,edgeBalls:0,slots:[],quality:null,defect:false,defectCause:null,
+        reworked:false,cost:{...preview.cost}};
+      fc.decisions++;fc.unlockedEver=true;
+      fc.lastOutcome=`Partia na taśmie: ${preview.detail}`;
+      emitEvent(state,"factory.batch_started","player",fc.lastOutcome);
+      return{ok:true,action:"batch",size,profile:prof.id,cost:preview.cost,forecast:preview.forecast,detail:fc.lastOutcome};
+    }
+    if(raw==="ship"||raw==="scrap"||raw==="rework"){
+      const b=fc.batch;
+      if(!b||b.phase!=="decision")return{ok:false,reason:"Brak partii po teście widmowym: najpierw aktywna seria testowa."};
+      const prof=FACTORY_PROFILES[b.profile],forecast=factoryForecast(state,b.profile,b.size);
+      if(raw==="rework"){
+        if(b.reworked)return{ok:false,reason:"Partia była już przerabiana: teraz wysyłka albo złom."};
+        const cost={parts:Math.max(1,Math.ceil(b.cost.parts*0.4)),biomass:1};
+        if(state.parts<cost.parts||layers.evolution.biomass<cost.biomass)
+          return{ok:false,reason:`Przeróbka kosztuje ${cost.parts} części i 1 biomasę. Masz ${state.parts} i ${layers.evolution.biomass}.`};
+        state.parts-=cost.parts;layers.evolution.biomass-=cost.biomass;
+        fc.partsSpent+=cost.parts;fc.biomassSpent+=cost.biomass;
+        b.reworked=true;b.phase="testing";b.progress=0;b.need=3;b.perf=0;b.perfBalls=0;
+        fc.decisions++;fc.interventions++;fc.reworked++;
+        fc.lastOutcome=`Przeróbka partii za ${cost.parts} części i 1 biomasę: przyczyna wady (${b.defectCause||"jakość poniżej progu"}) idzie na warsztat, `+
+          `potrzebne 3 ręczne kulki testu poprawki. Build bez strat.`;
+        emitEvent(state,"factory.rework","player",fc.lastOutcome);
+        return{ok:true,action:"rework",cost,detail:fc.lastOutcome};
+      }
+      fc.decisions++;fc.batchesDone++;
+      const quality=b.quality==null?forecast.qualityMean:b.quality;
+      if(raw==="scrap"){
+        const salvage=Math.max(1,Math.floor(b.cost.parts*0.45));
+        state.parts+=salvage;fc.scrapped++;
+        let recovered=false;
+        if(fc.awaitingRecovery||b.defect){fc.recoveries++;fc.awaitingRecovery=false;recovered=true;}
+        fc.lastOutcome=`Złom partii ${b.size} stołów (jakość ${Math.round(quality)}${b.defect?", wada: "+b.defectCause:""}): `+
+          `odzysk +${salvage} części, Marka bez zmian, build bez strat.${recovered?" Powrót po awarii zaliczony.":""}`;
+        emitEvent(state,"factory.scrapped","player",fc.lastOutcome);
+        fc.batch=null;
+        return{ok:true,action:"scrap",salvage,recovered,detail:fc.lastOutcome};
+      }
+      // ship
+      const tables=Math.round(b.size*prof.volume*(b.defect?0.55:1));
+      const coins=Math.round(forecast.shipCoins*(quality/Math.max(1,forecast.qualityMean))*(b.defect?0.45:1));
+      const partsGain=b.defect?0:forecast.shipParts;
+      const brandGain=b.defect?-1:forecast.brandGain;
+      state.coins+=coins;state.runCoins+=coins;state.lifetimeCoins+=coins;
+      state.parts+=partsGain;fc.brand=clamp(fc.brand+brandGain,0,99);
+      fc.shipped++;fc.tablesShipped+=tables;fc.coinsFromFactory+=coins;
+      let standingDetail="";
+      if(!b.defect&&(b.profile==="route"||b.profile==="cool")){
+        const fid=b.profile==="route"?"weavers":"guardians";
+        const gain=layers.factions.faction===fid?2:1;
+        factionStandingDelta(state,fid,gain,b.profile==="route"?"certyfikowana partia trasowa.":"certyfikowana partia chłodna.");
+        standingDetail=` ${FACTIONS[fid].name}: +${gain} Wpływu za certyfikat linii.`;
+      }
+      if(b.defect){
+        fc.failures++;fc.awaitingRecovery=true;
+        if(b.profile==="route")factionStandingDelta(state,"weavers",-1,"wadliwa partia trasowa wysłana do klienta.");
+        if(b.profile==="cool")factionStandingDelta(state,"guardians",-1,"wadliwa partia chłodna wysłana do klienta.");
+        fc.lastOutcome=`Wysłano wadliwą partię ${tables} stołów (jakość ${Math.round(quality)}, wada: ${b.defectCause}): `+
+          `+${coins} monet, Marka ${brandGain}. Reklamacja boli, build zostaje; powrót złomem/przeróbką następnej partii albo dobrą wysyłką.`;
+        emitEvent(state,"factory.shipped_defect","factory",fc.lastOutcome);
+      }else{
+        let recovered=false;
+        if(fc.awaitingRecovery){fc.recoveries++;fc.awaitingRecovery=false;recovered=true;}
+        fc.lastOutcome=`Wysłano partię ${tables} stołów z twojego blueprintu (jakość ${Math.round(quality)}): `+
+          `+${coins} monet, +${partsGain} części, Marka +${brandGain}.${standingDetail}${recovered?" Powrót po awarii zaliczony.":""}`;
+        emitEvent(state,"factory.shipped","player",fc.lastOutcome);
+      }
+      const detail=fc.lastOutcome;fc.batch=null;
+      return{ok:true,action:"ship",tables,coins,parts:partsGain,brandGain,defect:b.defect,detail};
+    }
+    return{ok:false,reason:"Wybór fabryki: line:<profil>, batch:<10|50|200>, ship, scrap, rework albo refuse."};
+  }
+  function advanceFactory(state,outcome){
+    const layers=ensureLayers(state),fc=layers.factory,b=fc.batch;
+    if(!fc.enabled||!b||b.phase!=="testing"||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    fc.manualBalls++;
+    const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
+    if(!b.slots.includes(slot))b.slots.push(slot);
+    if((outcome.topologyEdges||[]).length>=2)b.routeBalls++;
+    if(heat<45)b.coolBalls++;
+    if(heat>85||outcome.overheated)b.hotBalls++;
+    if(slot===3)b.centerBalls++;
+    if(slot===0||slot===6)b.edgeBalls++;
+    const prof=FACTORY_PROFILES[b.profile];
+    let perf=BOARD.slotMultipliers[slot];
+    if(b.profile==="route")perf+=((outcome.topologyEdges||[]).length>=2?1.2:-0.5)+(slot===3?-0.7:0);
+    if(b.profile==="cool")perf+=(heat<45?1:heat>85?-1.4:0);
+    if(outcome.material===prof.material)perf+=0.3;
+    b.perf+=perf;b.perfBalls++;b.progress++;
+    if(b.progress<b.need)return{ok:true,progress:b.progress,need:b.need,phase:"testing"};
+    const forecast=factoryForecast(state,b.profile,b.size);
+    const perfAvg=b.perf/Math.max(1,b.perfBalls);
+    const diversity=b.slots.length;
+    const drift=b.blueprintId&&b.blueprintId!==factoryBlueprintId(state);
+    const seed=(state.rngStreams.factory=(state.rngStreams.factory*1664525+1013904223)>>>0)||139;
+    const rng=mulberry32(seed);
+    let quality=forecast.qualityMean+(perfAvg-1.6)*7+(diversity-4)*1.6+(b.reworked?8:0)
+      +(rng()*2-1)*prof.spread-(drift?6:0);
+    quality=clamp(quality,0,100);
+    const defectChance=clamp(forecast.defectChance*(b.reworked?0.45:1)
+      +(b.hotBalls/Math.max(1,b.perfBalls))*0.18-(b.routeBalls/Math.max(1,b.perfBalls))*0.06,0.01,0.8);
+    const defect=quality<55||rng()<defectChance*0.55;
+    b.quality=quality;b.defect=defect;b.phase="decision";
+    b.defectCause=!defect?null:
+      drift?"dryf blueprintu w trakcie partii: stół zmienił się po starcie taśmy":
+      b.hotBalls>=Math.ceil(b.perfBalls/2)?"przegrzanie serii testowej: ciepło powyżej 85% psuje kopie":
+      b.profile==="route"&&b.routeBalls<Math.ceil(b.perfBalls/2)?"słabe trasy w teście: blueprint nie certyfikuje przepływu":
+      b.centerBalls>=Math.ceil(b.perfBalls*0.7)?"monokultura środka: kopie są stabilne, ale nudne dla rynku":
+      b.edgeBalls>=Math.ceil(b.perfBalls*0.7)?"krawędziowy blueprint: kopie uciekają na boki":
+      diversity<=2?"niska różnorodność slotów w teście: przyczyna wady niepewna, przeróbka bezpieczniejsza":
+      "tempo i kontrola jakości linii "+prof.name;
+    fc.lastOutcome=`Test widmowy partii ${b.size} (${prof.name}): jakość ${Math.round(quality)} `+
+      `(prognoza średnia ${Math.round(forecast.qualityMean)}, p10 ${Math.round(forecast.qualityP10)} – p90 ${Math.round(forecast.qualityP90)}), `+
+      `trasy ${b.routeBalls}/${b.perfBalls}, chłodne ${b.coolBalls}/${b.perfBalls}, gorące ${b.hotBalls}/${b.perfBalls}, różnorodność ${diversity}/7.`+
+      (defect?` Wada: ${b.defectCause}. Decyzja: wysyłka z reklamacją, złom z odzyskiem albo przeróbka.`
+        :" Partia czysta. Decyzja: wysyłka po Markę albo złom, jeśli ręczna gra płaci lepiej.");
+    emitEvent(state,defect?"factory.batch_defect":"factory.batch_tested","factory",fc.lastOutcome);
+    return{ok:true,phase:"decision",quality,defect,defectCause:b.defectCause,detail:fc.lastOutcome};
+  }
+  function applyFactoryHypothesis(state,elapsed){
+    const layers=ensureLayers(state),fc=layers.factory;
+    if(!fc.enabled||!factoryUnlocked(state)||elapsed<=1800)return null;
+    const prof=FACTORY_PROFILES[fc.lines[0]?fc.lines[0].profile:"balanced"];
+    const forecast=factoryForecast(state,prof.id,50);
+    fc.hypothesis=`Hipoteza nocnej taśmy (${prof.name}): ${forecast.cause}; prognoza jakości ${Math.round(forecast.qualityMean)}, `+
+      `szansa wady ${Math.round(forecast.defectChance*100)}%. Offline nie ukończył partii ani nie farmił Marki — `+
+      `decyzja i test widmowy czekają na aktywną serię.`;
+    fc.offlineReports++;
+    emitEvent(state,"factory.hypothesis","offline",fc.hypothesis);
+    return{hypothesis:fc.hypothesis,profile:prof.id,qualityMean:forecast.qualityMean,defectChance:forecast.defectChance};
+  }
+
   // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
   // statystyczne cykle imperium rozwiązują się aktywną serią gracza,
   // a polityka decyduje o progach, bramkach i zachowaniu wcześniejszych warstw.
@@ -1905,11 +2268,11 @@
     if (state.automation&&state.automation.unlocked) base += 0.7;
     if (state.galaxy&&state.galaxy!=="none") base += 1.2;
     if (hasNode(state,"sparks","spark_magnet")) base*=1.3;
-    const thresholdFactor=0.92+threshold/140;
-    const mean=clamp(base*pol.sparkFactor*thresholdFactor,1,40);
-    const spread=Math.max(0.7,mean*pol.variance);
-    return {policy:pol,threshold,base,mean,median:clamp(mean-spread*0.12,1,40),
-      p10:clamp(mean-spread*1.28,0,40),p90:clamp(mean+spread*1.28,0,40),
+    const thresholdFactor=1.12-threshold/140;
+    const mean=clamp(base*pol.sparkFactor*thresholdFactor,1,30);
+    const spread=Math.max(0.7,mean*pol.variance*(1.25-threshold/70));
+    return {policy:pol,threshold,base,mean,median:clamp(mean-spread*0.12,1,30),
+      p10:clamp(mean-spread*1.28,0,30),p90:clamp(mean+spread*1.28,0,30),
       progressNeed:pol.progressNeed,batch:pol.batch,blueprint:bp,
       ready:mean>=threshold*0.72, reason:mean>=threshold*0.72?"Model cyklu spełnia próg polityki.":
         `Model cyklu ${mean.toFixed(1)} Iskry jest poniżej progu ${threshold}. Obniż próg, popraw build/topologię albo wybierz Sprintera.`};
@@ -1929,7 +2292,7 @@
     if(count>2000)sparks=model.mean*count;
     values.sort((a,b)=>a-b);
     const at=q=>values[clamp(Math.floor(q*(values.length-1)),0,values.length-1)]||model.mean;
-    const series=Math.ceil(count/(model.batch*(opts.packSize>=1000?100:opts.packSize>=100?10:opts.packSize>=10?2:1)));
+    const series=Math.ceil(count/(model.batch*(opts.packSize>=1000?10:opts.packSize>=100?4:opts.packSize>=10?2:1)));
     return {count,policy:model.policy.id,threshold:model.threshold,meanSparks:model.mean,
       medianSparks:count<=2000?at(0.5):model.median,p10Sparks:at(0.1),p90Sparks:at(0.9),
       sparks:Math.round(sparks),prestiges:count,series,manualBalls:series*model.progressNeed,
@@ -1978,14 +2341,16 @@
     if(!scaleUnlocked(state))return{ok:false,reason:"Skala prestiżu odblokuje się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras."};
     if(!SCALE_PACKS.includes(size))return{ok:false,reason:"Paczka to 1, 10, 100 albo 1000 cykli."};
     if(sc.queueRemaining>0)return{ok:false,reason:`Paczka już działa: zostało ${sc.queueRemaining}/${sc.queueTotal} cykli.`};
-    const cost=size>=1000?20:size>=100?5:0;
-    if(sc.cycles<cost)return{ok:false,reason:`Paczka ${size} wymaga ${cost} Cykli, masz ${sc.cycles}. Cykle daje ukończona paczka według polityki.`};
+    const cost=size>=1000?60:size>=100?8:0;
+    const sparkCost=size>=1000?15000:size>=100?1000:size>=10?50:0;
+    if(sc.cycles<cost)return{ok:false,reason:`Paczka ${size} wymaga ${cost} Cykli, masz ${sc.cycles}. Cykle daje ukończona paczka według polityki; mniejsza paczka jest tańsza.`};
+    if((state.sparks||0)<sparkCost)return{ok:false,reason:`Paczka ${size} wymaga ${sparkCost} Iskier jako ujścia skali, masz ${state.sparks||0}. Mniejsza paczka kosztuje mniej.`};
     const forecast=simulatePrestigePack(state,{count:size,packSize:size});
-    sc.cycles-=cost;sc.packSize=size;sc.queueRemaining=size;sc.queueTotal=size;sc.progress=0;
+    sc.cycles-=cost;state.sparks-=sparkCost;sc.packSize=size;sc.queueRemaining=size;sc.queueTotal=size;sc.progress=0;
     sc.unlockedEver=true;sc.decisions+=1;sc.lastGate=forecast.gate?forecast.gate.reason:null;
     sc.lastOutcome=`Paczka ${size} cykli uruchomiona polityką ${SCALE_POLICIES[sc.policy].name}. Prognoza: ok. ${forecast.sparks} Iskier, mediana ${forecast.medianSparks.toFixed(1)}/cykl, ok. ${forecast.manualBalls} ręcznych kulek aktywnej serii. Offline i automatyka nie rozwiązują cykli.`;
     emitEvent(state,"scale.pack_started","player",sc.lastOutcome);
-    return{ok:true,packSize:size,cost,forecast,detail:sc.lastOutcome};
+    return{ok:true,packSize:size,cost,sparkCost,forecast,detail:sc.lastOutcome};
   }
   function resolveScaleCycles(state, wanted) {
     const layers=ensureLayers(state),sc=layers.scale,pol=SCALE_POLICIES[sc.policy];
@@ -1995,13 +2360,13 @@
     let seed=(state.rngStreams.scale=(state.rngStreams.scale*1664525+1013904223)>>>0)||67;
     const rng=mulberry32(seed); let sparks=0; const vals=[];
     for(let i=0;i<count;i++){
-      const v=clamp(Math.round(model.mean+(rng()*2-1)*model.mean*pol.variance*1.4),0,40);
+      const v=clamp(Math.round(model.mean+(rng()*2-1)*model.mean*pol.variance*2.0),0,40);
       sparks+=v;vals.push(v);
     }
     vals.sort((a,b)=>a-b);
     const cyclesCurrency=Math.floor((sc.cyclesDone%pol.cycleEvery+count)/pol.cycleEvery);
     sc.queueRemaining-=count;sc.cyclesDone+=count;sc.prestigesFromPacks+=count;
-    sc.sparksFromPacks+=sparks;sc.cycles=clamp(sc.cycles+cyclesCurrency,0,1000000000);
+    sc.sparksFromPacks+=sparks;sc.cycles=clamp(sc.cycles+cyclesCurrency,0,200);
     state.prestiges=(state.prestiges||0)+count;state.sparks=(state.sparks||0)+sparks;
     const report={packSize:sc.queueTotal,cycles:count,sparks,cyclesCurrency,
       meanSparks:sparks/count,medianSparks:vals[Math.floor((vals.length-1)/2)]||0,
@@ -2044,13 +2409,14 @@
       return{ok:false,gate:{id:"threshold",reason},detail:reason,queueRemaining:sc.queueRemaining};
     }
     let gain=1;
-    if(outcome.topologyRouteDone)gain+=2;
+    if(outcome.topologyRouteDone)gain+=1;
     if(outcome.recursionReturn)gain+=1;
-    if(outcome.contractDone)gain+=2;
+    if(outcome.contractDone)gain+=1;
+    gain=Math.min(gain,3);
     sc.progress+=gain;
     if(sc.progress<pol.progressNeed)return{ok:true,progress:sc.progress,progressNeed:pol.progressNeed,queueRemaining:sc.queueRemaining};
     sc.progress-=pol.progressNeed;
-    const batch=pol.batch*(sc.packSize>=1000?100:sc.packSize>=100?10:sc.packSize>=10?2:1);
+    const batch=pol.batch*(sc.packSize>=1000?10:sc.packSize>=100?4:sc.packSize>=10?2:1);
     return resolveScaleCycles(state,batch);
   }
   // Wspólny blueprint stołu: ten sam opis zasila stół główny, mini-stół,
@@ -2293,7 +2659,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -2425,7 +2791,10 @@
     else if (!enabled && layerId === "factions") {
       const standingTotal=Object.values(layer.standing).reduce((a,v)=>a+Math.max(0,v),0);
       const parts=Math.floor(standingTotal/5);state.parts+=parts;
-      layer.archived={faction:layer.faction,standing:{...layer.standing},
+      const archivedStanding={weavers:0,guardians:0,negotiators:0,archivists:0};
+      archivedStanding.weavers=standingTotal%5;
+      for(const fid of Object.keys(archivedStanding))if(layer.standing[fid]<0)archivedStanding[fid]=layer.standing[fid];
+      layer.archived={faction:layer.faction,standing:archivedStanding,
         reactor:layer.reactor?{...layer.reactor}:null,commitmentBalls:layer.commitmentBalls,
         archivedStanding:standingTotal%5};
       layer.faction="neutral";layer.standing={weavers:0,guardians:0,negotiators:0,archivists:0};
@@ -2437,6 +2806,19 @@
       if(layer.archived){layer.faction=layer.archived.faction;layer.standing=layer.archived.standing;
         layer.reactor=layer.archived.reactor;layer.commitmentBalls=layer.archived.commitmentBalls||0;layer.archived=null;}
       emitEvent(state,"layer.enabled","prototype","Frakcje włączone; zobowiązanie, Wpływ i reaktor wróciły z archiwum.");
+    }
+    else if (!enabled && layerId === "factory") {
+      const brand=layer.brand||0,parts=Math.floor(brand/5);state.parts+=parts;
+      layer.archived={blueprintId:layer.blueprintId,lines:layer.lines.map(l=>({...l})),
+        batch:layer.batch?{...layer.batch,slots:[...layer.batch.slots]}:null,archivedBrand:brand%5};
+      layer.brand=0;layer.batch=null;layer.hypothesis=null;
+      conversion={brand,parts,archivedBrand:brand%5,
+        rate:"5 Marki = 1 część, reszta, linia, blueprint i partia do archiwum; taśma stoi"};
+      emitEvent(state,"layer.disabled","prototype",`Fabryka wyłączona; ${brand} Marki zamieniono na ${parts} części, partia zarchiwizowana.`);
+    } else if (enabled && layerId === "factory") {
+      if(layer.archived){layer.blueprintId=layer.archived.blueprintId;layer.lines=layer.archived.lines;
+        layer.batch=layer.archived.batch;layer.brand=clamp(layer.archived.archivedBrand||0,0,4);layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype","Fabryka włączona; linia, blueprint, partia i reszta Marki wróciły z archiwum.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -2649,7 +3031,7 @@
       doctrineRuns: {},
       researchData: 0,
       dutyMode: "safe",
-      theme: "dark",
+      theme: "amoled",
       activeMutation: null,
       mutationOffers: [],
       permanentMutations: [],
@@ -2667,7 +3049,7 @@
       lastMaterial: "standard",
       schemaVersion: 1,
       layers: defaultLayers(),
-      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127 },
+      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139 },
       eventLog: [],
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
@@ -2776,7 +3158,7 @@
     for (const k of Object.keys(s.doctrineRuns)) s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999);
     s.researchData = Math.max(0, int(s.researchData, 0));
     if (!DUTY_MODES[s.dutyMode]) s.dutyMode = "safe";
-    s.theme = s.theme === "amoled" ? "amoled" : "dark";
+    s.theme = s.theme === "dark" ? "dark" : "amoled";
     if (!MUTATIONS[s.activeMutation]) s.activeMutation = null;
     s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => MUTATIONS[id]) : [];
     s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => MUTATIONS[id]) : [];
@@ -2827,7 +3209,7 @@
     s.materials.heavy += Math.min(6, Math.floor(oldStage / 3));
     s.materials.light += Math.min(6, Math.floor(oldStage / 3));
     s.materials.copper += oldSparks >= 14 ? 3 : 0;
-    s.theme = raw.theme === "amoled" ? "amoled" : "dark";
+    s.theme = raw.theme === "dark" ? "dark" : "amoled";
     s.migratedFrom = "plinko_imperium_ad_v7";
     s.offers = generateOffers(s);
     return sanitizeState(s, now);
@@ -3046,7 +3428,7 @@
     state.activeContract = null;
     // Ukończony kontrakt (wygrana albo prawdziwa porażka) to rzeczywisty
     // postęp aktywnej gry: odbudowuje wydajność offline. Porzucenie nie.
-    if (!abandoned) state.offlineAgeSeconds = 0;
+    if (!abandoned) state.offlineAgeSeconds = Math.max(0,(state.offlineAgeSeconds||0)-(success?3600:900));
     let message = "";
     let stageAdvanced = false;
     let coreEarned = false;
@@ -3307,11 +3689,13 @@
     const factionUpdate=updateFactions(state,outcome,{chainResult});
     const reactorResult=advanceStatisticalReactor(state,outcome);
     if(reactorResult&&(reactorResult.chunk||reactorResult.gate))messages.push(reactorResult.detail);
+    const factoryResult=advanceFactory(state,outcome);
+    if(factoryResult&&factoryResult.phase==="decision")messages.push(factoryResult.detail);
     const evolutionResult=updateEvolution(state,outcome,{coins});
     if(evolutionResult&&(evolutionResult.pendingChoice&&evolutionResult.detail.includes("może się utrwalić")||evolutionResult.bonusCoins>0))
       messages.push(evolutionResult.detail);
     checkAchievements(state);
-    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult };
+    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -3696,6 +4080,7 @@
     let calibration = null;
     let livingSleep = null;
     let evolutionHypothesis = null;
+    let factoryHypothesis = null;
     if (elapsed > 5) {
       const rates = idleRates(state);
       const baseEff = offlineEfficiency(state);
@@ -3771,6 +4156,7 @@
       }
       livingSleep = applyLivingSleep(state, elapsed);
       evolutionHypothesis = applyEvolutionHypothesis(state, elapsed);
+      factoryHypothesis = applyFactoryHypothesis(state, elapsed);
       tick(state, elapsed, { idle: false });
       state.offlineAgeSeconds = ageBefore + elapsed;
       if (elapsed > 1800) {
@@ -3795,7 +4181,7 @@
       calibrationExpectedFive: calibration ? calibration.expectedFive : 0,
       calibrationMedianFive: calibration ? calibration.medianFive : 0,
       livingSleep, liveTableSleep: livingSleep, livingDreamShift: livingSleep ? livingSleep.shifted : null, liveTableDreamShift: livingSleep ? livingSleep.shifted : null,
-      evolutionHypothesis
+      evolutionHypothesis, factoryHypothesis
     };
   }
 
@@ -3820,8 +4206,8 @@
     state.runDrops = (state.runDrops || 0) + 1;
     if (!automated) {
       // Aktywna gra odbudowuje wydajność offline: ręczny zrzut cofa wiek
-      // offline o 30 min. Auto-zrzut i samo odebranie raportu nie.
-      state.offlineAgeSeconds = Math.max(0, (state.offlineAgeSeconds || 0) - 1800);
+      // offline o 2 min (proporcjonalnie do aktywnej gry, audyt P8). Auto-zrzut i samo odebranie raportu nie.
+      state.offlineAgeSeconds = Math.max(0, (state.offlineAgeSeconds || 0) - 120);
       state.lastMaterial = MATERIALS[material] ? material : "standard";
       state.lastEmitterPower = clamp(power, 0, 1);
     }
@@ -4693,7 +5079,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -4725,6 +5111,7 @@
       ["evolution", "Ewolucja lite", evolutionUnlocked(state), "Odblokuje się po 3 prestiżach, przy 300 Iskrach, po 3 prośbach żywego stołu albo 25 cyklach skali. Cechy kulek dziedziczą się jawnie: rodzic, przyczyna i szansa przed wyborem."],
       ["factions", "Frakcje i reaktory", factionsUnlocked(state), "Odblokuje się przy 6 Precedensach, po 6 spełnionych klauzulach, po 5 prestiżach, przy 600 Iskrach albo 100 cyklach skali. Kontrakty staną się terytorium frakcji, a reaktory statystyczne rozwiąże aktywna seria."],
       ["contractClauses", "Klauzule kontraktów", contractClausesUnlocked(state), "Odblokuje się po 3 generacjach ewolucji, 12 kontraktach, przy 400 Iskrach albo po 4 prestiżach. Kontrakt stanie się umową o regułach: maks. 3 klauzule, jawna nagroda/kara i odmowa jako strategia."],
+      ["factory", "Fabryka stołów lite", factoryUnlocked(state), "Odblokuje się po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy 900 Iskrach albo 36 kontraktach. Twój blueprint ląduje na taśmie: profil linii, test widmowy aktywną serią, wysyłka/złom/przeróbka z przyczyną wady."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -4812,6 +5199,16 @@
         "W zakładce Kontrakty zobaczysz oferty klauzul z warunkiem, nagrodą, karą, czasem i prognozą. Maks. 3 aktywne różnych typów; odmowa bez kary jest realną strategią.",
         0,1,"decyzja","contracts","Zobacz klauzule");
     }
+    const factory=ensureLayers(state).factory;
+    if(factoryUnlocked(state)&&factory.enabled&&factory.batch&&factory.batch.phase==="decision"){
+      return goal("Fabryka stołów",factory.batch.defect?"Partia ma wadę: wysyłka, złom czy przeróbka?":"Partia czysta: wysłać po Markę?",
+        factory.lastOutcome,Math.round(factory.batch.quality||0),100,"jakości","contracts","Zobacz partię fabryki");
+    }
+    if(factoryUnlocked(state)&&factory.enabled&&factory.decisions===0&&!state.activeContract){
+      return goal("Fabryka stołów lite","Ustaw linię albo odmów fabryki",
+        "W Kontraktach zobaczysz profile linii i prognozę partii z twojego blueprintu. Test widmowy rozwiązuje aktywna seria; odmowa i ręczna gra są realną strategią.",
+        0,1,"decyzja","contracts","Zobacz fabrykę");
+    }
     const evolution=ensureLayers(state).evolution;
     if(evolutionUnlocked(state)&&evolution.enabled&&evolution.pendingChoice){
       const p=evolution.pendingChoice,def=EVOLUTION_TRAITS[p.trait];
@@ -4872,7 +5269,7 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
-    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, DECISION_DEFINITION, decisionRate,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -4899,6 +5296,7 @@
     evolutionUnlocked, evolutionConfig, previewEvolution, applyEvolutionChoice, updateEvolution, applyEvolutionHypothesis, evolutionStabilizeCost,
     contractClausesUnlocked, contractClausesConfig, previewContractClause, applyContractClause, updateContractClauses, settleContractClauses,
     factionsUnlocked, factionsConfig, previewFaction, applyFaction, previewStatisticalReactor, applyStatisticalReactor, advanceStatisticalReactor, updateFactions,
+    factoryUnlocked, factoryConfig, previewFactory, applyFactoryChoice, advanceFactory, applyFactoryHypothesis, factoryBlueprintId,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };

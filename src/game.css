@@ -206,3 +206,6 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 
 /* P3: topologia, membrana, kontrakty tras */
 .chain-actions{grid-template-columns:repeat(3,1fr)}
+
+.layer-details{margin:8px 0;border:1px solid var(--line2);border-radius:11px;padding:0 10px}
+.layer-details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:650}

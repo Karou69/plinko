@@ -412,6 +412,7 @@ check("ponowne włączenie klauzul przywraca aktywną umowę bez duplikacji",
 T.state.layers.contractClauses.precedent = 40;
 T.state.layers.contractClauses.fulfilled = 8;
 T.state.layers.evolution.biomass = 30;
+T.state.sparks = 2000;
 T.refresh();
 check("frakcje odblokowane po klauzulach",
   T.unlocks().find((l) => l.id === "factions").unlocked);
@@ -438,6 +439,41 @@ T.openPanel("contracts");
 click("layer-toggle", "factions");
 check("ponowne włączenie frakcji przywraca zobowiązanie i reaktor bez duplikacji",
   T.factions().enabled && T.factions().faction === "weavers" && !!T.factions().reactor);
+
+
+// --- P9: fabryka stołów lite ---
+T.state.layers.factions.cyclesDone = 150;
+T.state.layers.factions.packsDone = 3;
+T.state.coins = 20000; T.state.parts = 80; T.state.sparks = 3000;
+T.state.layers.contractClauses.precedent = 50;
+T.state.layers.evolution.biomass = 40;
+T.refresh();
+check("fabryka odblokowana po reaktorach",
+  T.unlocks().find((l) => l.id === "factory").unlocked);
+let factoryPanel = T.openPanel("contracts");
+check("panel fabryki pokazuje blueprint, prognozę, wadę i zwijane profile",
+  /Fabryka stołów lite/.test(factoryPanel) && /Blueprint taśmy/.test(factoryPanel) &&
+  /jakość średnia/.test(factoryPanel) && /szansa wady/.test(factoryPanel) &&
+  /layer-details/.test(factoryPanel) && /Odmów fabryki/.test(factoryPanel));
+click("factory-apply", "line:route");
+check("wybór linii fabryki z panelu działa", T.factory().lines[0].profile === "route");
+click("factory-apply", "batch:50:route");
+check("partia fabryki uruchomiona z panelu",
+  !!T.factory().batch && T.factory().batch.phase === "testing" && T.factory().batch.size === 50);
+factoryPanel = T.openPanel("contracts");
+check("aktywna partia i test widmowy widoczne",
+  /Partia 50 stołów/.test(factoryPanel) && /test widmowy/.test(factoryPanel));
+T.state.layers.factory.brand = 12;
+T.openPanel("contracts");
+click("layer-toggle", "factory");
+check("flaga fabryki pokazuje konwersję Marki 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie fabryki archiwizuje partię", !T.factory().enabled && !T.factory().batch);
+T.openPanel("contracts");
+click("layer-toggle", "factory");
+check("ponowne włączenie fabryki przywraca partię i resztę Marki bez duplikacji",
+  T.factory().enabled && !!T.factory().batch && T.factory().brand === 2);
 
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));

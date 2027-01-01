@@ -1,6 +1,6 @@
 {
   "name": "plinko-imperium",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "private": true,
   "description": "Plinko Imperium: Reaktor - rozbudowana gra incremental/idle z kontraktami, budową stołu i natywnym rdzeniem C++20/WASM",
   "scripts": {
@@ -22,6 +22,16 @@
     "simulate:clauses": "node scripts/simulate-contract-clauses-criteria.mjs",
     "simulate:factions": "node scripts/simulate-factions-criteria.mjs",
     "simulate:factory": "node scripts/simulate-factory-criteria.mjs",
-    "simulate:dreams": "node scripts/simulate-dreams-policy-criteria.mjs"
+    "simulate:dreams": "node scripts/simulate-dreams-policy-criteria.mjs",
+    "simulate:constitution": "node scripts/simulate-constitution-time-criteria.mjs",
+    "simulate:collapse": "node scripts/simulate-collapse-atlas-criteria.mjs",
+    "simulate:market": "node scripts/simulate-market-weather-criteria.mjs",
+    "simulate:orbits": "node scripts/simulate-orbits-echoes-criteria.mjs",
+    "simulate:final": "node scripts/simulate-final-criteria.mjs",
+    "simulate:ui-final": "node scripts/simulate-ui-final-criteria.mjs",
+    "simulate:economy-final": "node scripts/simulate-economy-final-criteria.mjs",
+    "simulate:save-apk": "node scripts/simulate-save-apk-criteria.mjs",
+    "simulate:onboarding": "node scripts/simulate-onboarding-criteria.mjs",
+    "simulate:performance": "node scripts/simulate-performance-criteria.mjs"
   }
 }

@@ -30,13 +30,14 @@ test("migracja starego zapisu zachowuje postęp w skali", () => {
   assert.equal(s.offers.length, 3);
 });
 
-test("motyw AMOLED: domyślny dark, migracja i sanityzacja", () => {
-  assert.equal(C.defaultState(0).theme, "dark");
+test("motyw AMOLED: domyślny AMOLED, migracja i sanityzacja", () => {
+  assert.equal(C.defaultState(0).theme, "amoled");
   const legacy = JSON.stringify({ coins: 100, theme: "amoled" });
   assert.equal(C.parseSave(null, legacy, 1000).theme, "amoled");
   assert.equal(C.sanitizeState({ theme: "amoled" }, 1000).theme, "amoled");
-  assert.equal(C.sanitizeState({ theme: "neon" }, 1000).theme, "dark");
-  assert.equal(C.sanitizeState({}, 1000).theme, "dark");
+  assert.equal(C.sanitizeState({ theme: "neon" }, 1000).theme, "amoled");
+  assert.equal(C.sanitizeState({}, 1000).theme, "amoled");
+  assert.equal(C.sanitizeState({ theme: "dark" }, 1000).theme, "dark", "zapisany dark zostaje");
 });
 
 test("uszkodzony zapis daje nową grę, nie crash", () => {
@@ -512,16 +513,17 @@ test("audyt3 offline: aktywna gra odbudowuje wydajność, odebranie raportu nie"
   assert.equal(C.consumeDrop(s, "standard", 0.35, true).ok, true);
   assert.equal(s.offlineAgeSeconds, ageBeforeAuto);
   for (let i = 0; i < 5; i++) assert.equal(C.consumeDrop(s, "standard", 0.35, false).ok, true);
-  assert.equal(s.offlineAgeSeconds, ageBeforeAuto - 5 * 1800);
+  assert.equal(s.offlineAgeSeconds, ageBeforeAuto - 5 * 120, "wiek cofa się proporcjonalnie: 2 min/zrzut");
   // Porzucenie kontraktu nie resetuje, ukończenie tak.
   s.coins = 1000;
   C.startContract(s, s.offers[0].id);
   C.abandonContract(s);
   assert.ok(s.offlineAgeSeconds > 0);
   C.startContract(s, s.offers[0].id);
+  const ageBeforeFinish = s.offlineAgeSeconds;
   C.finishContract(s, true);
-  assert.equal(s.offlineAgeSeconds, 0);
-  assert.equal(C.offlineDecayAt(s.offlineAgeSeconds), 1);
+  assert.equal(s.offlineAgeSeconds, ageBeforeFinish - 3600, "wygrana cofa wiek o 1 h, nie resetuje");
+  assert.ok(s.offlineAgeSeconds > 0);
 });
 
 test("audyt3 zapis v8 bez nowych pól: migracja pól offline i emitera", () => {
@@ -1528,6 +1530,7 @@ test("P7: migracja P6, odblokowanie i pola kryteriów Puszka", () => {
 test("P7: jawny warunek, nagroda, kara, czas i prognoza przed przyjęciem", () => {
   const s = clauseState();
   assert.equal(C.startContract(s, s.offers[0].id).ok, true);
+  s.layers.contractClauses.offered = ["heat_band"]; s.layers.contractClauses.offerClosed = false;
   const prev = C.previewContractClause(s, "heat_band");
   assert.equal(prev.ok, true);
   assert.match(prev.condition, /40–70%/);
@@ -1541,6 +1544,8 @@ test("P7: jawny warunek, nagroda, kara, czas i prognoza przed przyjęciem", () =
 test("P7: algebra maks. 3, konflikt typu i odmowa bez kary", () => {
   const s = clauseState();
   C.startContract(s, s.offers[0].id);
+  s.layers.contractClauses.offered = ["no_heavy", "heat_band", "route_flow"];
+  s.layers.contractClauses.offerClosed = false;
   assert.equal(C.applyContractClause(s, "no_heavy").ok, true);
   const conflict = C.applyContractClause(s, "no_copper");
   assert.equal(conflict.ok, false);
@@ -1563,6 +1568,8 @@ test("P7: spełnienie płaci premię i Precedens, złamanie nie kasuje buildu", 
   const s = clauseState();
   s.placedModules = { a: { type: "bumper", hp: 9 } };
   C.startContract(s, s.offers[0].id);
+  s.layers.contractClauses.offered = ["no_heavy", "center_rival"];
+  s.layers.contractClauses.offerClosed = false;
   C.applyContractClause(s, "no_heavy");
   C.applyContractClause(s, "center_rival");
   let r = clauseBall(s, 3, "heavy"); // łamie obie
@@ -1576,7 +1583,9 @@ test("P7: spełnienie płaci premię i Precedens, złamanie nie kasuje buildu", 
   assert.ok(s.layers.contractClauses.brokenTotal >= 2);
   const s2 = clauseState();
   C.startContract(s2, s2.offers[0].id);
-  s2.activeContract.target = 999; // seria ma trwać do limitu kulek
+  s2.activeContract.type = "earn"; s2.activeContract.target = 210; s2.activeContract.ballsLeft = 7; s2.activeContract.ballsTotal = 7; // sukces dokładnie na końcu serii
+  s2.layers.contractClauses.offered = ["light_series"];
+  s2.layers.contractClauses.offerClosed = false;
   C.applyContractClause(s2, "light_series");
   let r2;
   for (let i = 0; i < 7 && s2.activeContract; i++) r2 = clauseBall(s2, 1, "light");
@@ -1587,8 +1596,12 @@ test("P7: spełnienie płaci premię i Precedens, złamanie nie kasuje buildu", 
 test("P7: usunięcie w serii kosztuje łańcuch, flaga archiwizuje bez duplikacji", () => {
   const s = clauseState();
   C.startContract(s, s.offers[0].id);
+  s.layers.contractClauses.offered = ["no_heavy", "heat_band", "route_flow"];
+  s.layers.contractClauses.offerClosed = false;
+  s.layers.chain.value = 1;
   C.applyContractClause(s, "no_heavy");
-  assert.equal(C.applyContractClause(s, "remove:no_heavy").ok, true, "przed serią za darmo");
+  assert.equal(C.applyContractClause(s, "remove:no_heavy").ok, true, "przed serią za 1 Łańcucha");
+  assert.equal(s.layers.chain.value, 0);
   C.applyContractClause(s, "heat_band");
   clauseBall(s, 1, "light", 50);
   const denied = C.applyContractClause(s, "remove:heat_band");
@@ -1596,8 +1609,9 @@ test("P7: usunięcie w serii kosztuje łańcuch, flaga archiwizuje bez duplikacj
   s.layers.chain.value = 4;
   assert.equal(C.applyContractClause(s, "remove:heat_band").ok, true);
   assert.equal(s.layers.chain.value, 2);
-  assert.equal(s.layers.contractClauses.interventions, 1);
+  assert.equal(s.layers.contractClauses.interventions, 2);
   s.layers.contractClauses.precedent = 12;
+  s.layers.contractClauses.offered = ["route_flow"];
   C.applyContractClause(s, "route_flow");
   const parts = s.parts;
   const off = C.setLayerEnabled(s, "contractClauses", false);
@@ -1708,7 +1722,7 @@ test("P8: reaktor pokazuje średnią, medianę i rozrzut, rozwiązuje aktywna se
   assert.equal(preview.ok, true);
   assert.ok(preview.forecast.mean > preview.forecast.median);
   assert.ok(preview.forecast.p90 > preview.forecast.p10);
-  assert.equal(preview.forecast.manualBalls, 35);
+  assert.equal(preview.forecast.manualBalls, 50);
   assert.match(preview.detail, /średnia/);
   assert.match(preview.detail, /mediana/);
   assert.match(preview.detail, /rozrzut/);
@@ -1720,7 +1734,7 @@ test("P8: reaktor pokazuje średnią, medianę i rozrzut, rozwiązuje aktywna se
     heatAtSettle: 50, automated: true, countsForContract: true });
   assert.equal(s.layers.factions.reactor.progress, 0);
   let chunk = null;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     const r = C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
       heatAtSettle: 50, automated: false, countsForContract: true });
     if (r.reactorResult && r.reactorResult.chunk) chunk = r.reactorResult;
@@ -1759,4 +1773,195 @@ test("P8: uszkodzony zapis frakcji bez NaN i bez ukrytego reaktora", () => {
   assert.ok(Number.isFinite(clean.layers.factions.standing.weavers));
   assert.equal(clean.layers.factions.reactor, null);
   assert.ok(Number.isFinite(clean.layers.factions.decisions));
+});
+
+// ---------- P9 fabryka + regresje ekonomii P8 ----------
+function factoryState() {
+  const s = factionState();
+  s.coins = 20000; s.parts = 80; s.sparks = 3000; s.heat = 40;
+  s.layers.factions.cyclesDone = 150; s.layers.factions.packsDone = 3;
+  s.layers.contractClauses.precedent = 50; s.layers.evolution.biomass = 40;
+  s.layers.liveTable.satiety = 70;
+  return s;
+}
+function factoryBall(s, slot = 1, edges = ["a", "b"], automated = false) {
+  return C.settleBall(s, { coins: 5, slotIndex: slot, events: [], material: "copper",
+    heatAtSettle: 40, automated, countsForContract: true, topologyEdges: edges });
+}
+
+test("P9: migracja P8, odblokowanie i pola kryteriów Puszka", () => {
+  const s = factoryState();
+  const fc = s.layers.factory;
+  for (const k of ["enabled","unlockedEver","blueprintId","lines","decisions","interventions",
+    "failures","recoveries","lastOutcome","archived"]) assert.ok(k in fc, k);
+  assert.equal(C.factoryUnlocked(s), true);
+  assert.equal(C.factoryUnlocked(C.defaultState(0)), false);
+  const cfg = C.factoryConfig(s);
+  assert.equal(cfg.catalog.length, 5);
+  assert.ok(cfg.currentBlueprintId.includes("bp1"));
+  const old = C.sanitizeState({ coins: 100, layers: { factions: { cyclesDone: 150 } } }, 1000);
+  assert.ok(old.layers.factory && Array.isArray(old.layers.factory.lines));
+});
+
+test("P9: prognoza z blueprintu, koszt ujścia i odmowa bez kary", () => {
+  const s = factoryState();
+  const pv = C.previewFactory(s, { size: 50, profile: "route" });
+  assert.equal(pv.ok, true);
+  assert.match(pv.detail, /jakości średnia/);
+  assert.match(pv.detail, /szansa wady/);
+  assert.ok(pv.cost.coins > 0 && pv.cost.sparks === 40);
+  const coins = s.coins;
+  assert.equal(C.applyFactoryChoice(s, "refuse").ok, true);
+  assert.equal(s.coins, coins);
+  assert.equal(s.layers.factory.refused, 1);
+  assert.equal(C.previewFactory(s, { size: 51, profile: "route" }).ok, false);
+});
+
+test("P9: partię testuje tylko ręczna seria, automatyka i offline nie farmią", () => {
+  const s = factoryState();
+  assert.equal(C.applyFactoryChoice(s, "batch:50:balanced").ok, true);
+  assert.equal(s.layers.factory.batch.phase, "testing");
+  factoryBall(s, 1, ["a","b"], true);
+  assert.equal(s.layers.factory.batch.progress, 0, "automatyka nie testuje");
+  s.lastSavedAt = 0;
+  const report = C.applyOffline(s, 2 * 3600 * 1000);
+  assert.ok(report.factoryHypothesis, "offline daje hipotezę");
+  assert.equal(s.layers.factory.batch.phase, "testing", "offline nie ukończył partii");
+  assert.equal(s.layers.factory.brand, 0, "offline nie farmi Marki");
+  for (let i = 0; i < 7; i++) factoryBall(s, [0,1,2,4,5,6,3][i]);
+  assert.equal(s.layers.factory.batch.phase, "decision");
+  assert.ok(Number.isFinite(s.layers.factory.batch.quality));
+});
+
+test("P9: wysyłka, złom, przeróbka i powrót po awarii bez kasowania buildu", () => {
+  const s = factoryState();
+  C.applyFactoryChoice(s, "batch:10:fast");
+  for (let i = 0; i < 5; i++) factoryBall(s, 3, []);
+  assert.equal(s.layers.factory.batch.phase, "decision");
+  const brandBefore = s.layers.factory.brand;
+  const ship = C.applyFactoryChoice(s, "ship");
+  assert.equal(ship.ok, true);
+  assert.equal(s.layers.factory.batchesDone, 1);
+  if (ship.defect) {
+    assert.equal(s.layers.factory.failures, 1);
+    assert.equal(s.layers.factory.awaitingRecovery, true);
+    assert.ok(s.layers.factory.brand <= brandBefore);
+  }
+  // Złom kolejnej partii: odzysk części, build zostaje.
+  const modulesBefore = JSON.stringify(s.placedModules);
+  C.applyFactoryChoice(s, "batch:10:careful");
+  for (let i = 0; i < 10; i++) factoryBall(s, [0,1,2,4,5,6,3,1,2,4][i]);
+  assert.equal(s.layers.factory.batch.phase, "decision");
+  const scrap = C.applyFactoryChoice(s, "scrap");
+  assert.equal(scrap.ok, true);
+  assert.ok(scrap.salvage >= 1);
+  assert.equal(JSON.stringify(s.placedModules), modulesBefore);
+  if (ship.defect) assert.ok(s.layers.factory.recoveries >= 1, "powrót po awarii złomem");
+});
+
+test("P9: flaga archiwizuje Markę/partię bez duplikacji, uszkodzony zapis bez NaN", () => {
+  const s = factoryState();
+  s.layers.factory.brand = 12;
+  C.applyFactoryChoice(s, "batch:10:balanced");
+  const parts = s.parts;
+  const off = C.setLayerEnabled(s, "factory", false);
+  assert.equal(off.conversion.parts, 2);
+  assert.equal(s.layers.factory.batch, null);
+  assert.equal(C.setLayerEnabled(s, "factory", true).ok, true);
+  assert.equal(s.layers.factory.brand, 2);
+  assert.ok(s.layers.factory.batch, "partia wróciła z archiwum");
+  assert.equal(s.parts, parts + 2);
+  const raw = C.defaultState(0);
+  raw.layers.factory = { enabled: true, brand: Infinity, lines: [{ profile: "nope" }],
+    batch: { size: 999, profile: "nope" }, decisions: Infinity };
+  const clean = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.ok(Number.isFinite(clean.layers.factory.brand));
+  assert.equal(clean.layers.factory.batch, null);
+  assert.equal(clean.layers.factory.lines[0].profile, "balanced");
+});
+
+test("ekonomia P8: toggle frakcji nie duplikuje Wpływu w części", () => {
+  const s = factionState();
+  s.layers.factions.faction = "weavers";
+  s.layers.factions.standing = { weavers: 30, guardians: 30, negotiators: 30, archivists: 30 };
+  const parts0 = s.parts;
+  for (let i = 0; i < 100; i++) {
+    C.setLayerEnabled(s, "factions", false);
+    C.setLayerEnabled(s, "factions", true);
+  }
+  assert.equal(s.parts, parts0 + 24, "konwersja 120 Wpływu 5:1 tylko raz");
+  const total = Object.values(s.layers.factions.standing).reduce((a, v) => a + Math.max(0, v), 0);
+  assert.ok(total < 5, "w archiwum tylko reszta");
+});
+
+test("ekonomia P8: spam odmów klauzul nie farmi Precedensu ani oferty", () => {
+  const s = clauseState();
+  s.layers.contractClauses.precedent = 0;
+  let okCount = 0;
+  for (let i = 0; i < 300; i++) if (C.applyContractClause(s, "refuse-all").ok) okCount++;
+  assert.equal(okCount, 1, "odmowa raz na następny kontrakt");
+  assert.equal(s.layers.contractClauses.precedent, 0);
+  const s2 = clauseState();
+  C.startContract(s2, s2.offers[0].id);
+  const offered = C.contractClausesConfig(s2).offered.map((o) => o.id);
+  assert.equal(C.applyContractClause(s2, "refuse:" + offered[0]).ok, true);
+  assert.equal(C.applyContractClause(s2, "refuse:" + offered[0]).ok, false);
+  assert.ok(C.contractClausesConfig(s2).offered.length <= 2, "odmowa nie losuje nowej oferty");
+  const notOffered = C.CONTRACT_CLAUSE_IDS.find((id) => !offered.includes(id));
+  assert.equal(C.applyContractClause(s2, notOffered).ok, false, "accept tylko z oferty");
+});
+
+test("ekonomia P8: wiek offline cofa się proporcjonalnie, nie resetuje tanim kontraktem", () => {
+  const s = C.defaultState(0);
+  s.coins = 1000; s.offlineAgeSeconds = 12 * 3600;
+  C.startContract(s, s.offers[0].id);
+  C.finishContract(s, false);
+  assert.equal(s.offlineAgeSeconds, 12 * 3600 - 900, "porażka cofa 15 min");
+  s.balls = 30;
+  for (let i = 0; i < 24; i++) C.consumeDrop(s, "standard", 0.3, false);
+  assert.ok(s.offlineAgeSeconds > 10 * 3600, "24 zrzuty nie kasują wieku");
+});
+
+test("ekonomia P8: paczka 1000 nie oddaje netto Cykli, kulki rosną z rozmiarem", () => {
+  const s = factionState();
+  s.sparks = 100000; s.layers.scale.cycles = 100;
+  const f10 = C.simulatePrestigePack(s, { count: 10, packSize: 10 });
+  const f100 = C.simulatePrestigePack(s, { count: 100, packSize: 100 });
+  const f1000 = C.simulatePrestigePack(s, { count: 1000, packSize: 1000 });
+  assert.ok(f100.manualBalls > f10.manualBalls && f1000.manualBalls > f100.manualBalls * 2);
+  const start = C.startPrestigePack(s, 1000);
+  assert.equal(start.ok, true);
+  assert.ok(start.cost > f1000.cyclesCurrency, "koszt Cykli powyżej zwrotu");
+  assert.ok(start.sparkCost > 0, "ujście Iskier");
+  // Próg: wyższy = niższa średnia, węższy rozrzut.
+  const lo = C.scaleModel(s, { threshold: 8 });
+  const hi = C.scaleModel(s, { threshold: 28 });
+  assert.ok(hi.mean < lo.mean && (hi.p90 - hi.p10) < (lo.p90 - lo.p10));
+});
+
+test("ekonomia P8: porażki reaktora realne i zgodne z prognozą, koszt zmiany capowany", () => {
+  const s = factionState();
+  s.sparks = 100000; s.layers.contractClauses.precedent = 99; s.layers.evolution.biomass = 60;
+  s.layers.factions.faction = "archivists";
+  const pv = C.previewStatisticalReactor(s, { size: 1000, risk: "wild" });
+  assert.equal(pv.forecast.failureChance, 20);
+  assert.equal(pv.forecast.manualBalls, 140);
+  let failures = 0, chunks = 0;
+  for (let run = 0; run < 20; run++) {
+    s.layers.factions.reactor = null;
+    s.layers.contractClauses.precedent = 99; s.layers.evolution.biomass = 60; s.sparks = 100000;
+    assert.equal(C.applyStatisticalReactor(s, { size: 1000, risk: "wild" }).ok, true);
+    for (let i = 0; i < 140 && s.layers.factions.reactor; i++) {
+      const r = C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+        heatAtSettle: 50, automated: false, countsForContract: true });
+      if (r.reactorResult && r.reactorResult.chunk) { chunks++; if (r.reactorResult.failed) failures++; }
+    }
+  }
+  assert.ok(chunks >= 190);
+  assert.ok(failures / chunks > 0.08 && failures / chunks < 0.35,
+    `częstość porażek ${failures}/${chunks} zgodna z prognozą 20%`);
+  s.layers.factions.switches = 100; s.layers.factions.faction = "weavers";
+  s.layers.factions.commitmentBalls = 0;
+  const cost = C.previewFaction(s, "archivists").cost;
+  assert.ok(cost.precedent <= 20 && cost.biomass <= 12, "brak permanentnej ściany kosztu");
 });
