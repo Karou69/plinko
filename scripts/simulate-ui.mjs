@@ -584,6 +584,34 @@ check("ponowne włączenie atlasu przywraca wpisy bez duplikacji",
 check("viewport 360x640: przyciski P12 co najmniej 48px w CSS",
   /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
 
+// --- P13: rynek + pogoda ---
+T.state.layers.collapse.collapses = 1;
+T.state.parts = 80; T.state.coins = 20000;
+T.refresh();
+check("rynek i pogoda odblokowane po kolapsie",
+  T.unlocks().find((l) => l.id === "market").unlocked &&
+  T.unlocks().find((l) => l.id === "weather").unlocked);
+let marketPanel = T.openPanel("contracts");
+check("panel rynku/pogody: ceny, następna epoka, spread, prognoza, zwijane katalogi, brak undefined",
+  /Rynek i pogoda/.test(marketPanel) && /Następna epoka/.test(marketPanel) &&
+  /spread/.test(marketPanel) && /Pogoda epoki/.test(marketPanel) &&
+  /layer-details/.test(marketPanel) && !/undefined|NaN|Infinity/.test(marketPanel));
+click("market-apply", "sell");
+check("sprzedaż części z panelu", T.market().trades === 1 && T.market().tradesLeft === 2);
+click("weather-apply", "shelter");
+check("postawa pogodowa z panelu", T.weather().stance === "shelter");
+T.openPanel("contracts");
+click("layer-toggle", "market");
+check("flaga rynku pokazuje archiwum", T.confirmOpen() && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie rynku archiwizuje epokę", !T.market().enabled);
+T.openPanel("contracts");
+click("layer-toggle", "market");
+check("ponowne włączenie rynku przywraca epokę bez duplikacji",
+  T.market().enabled && T.market().trades === 1);
+check("viewport 360x640: przyciski P13 co najmniej 48px w CSS",
+  /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

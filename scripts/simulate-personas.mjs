@@ -1703,3 +1703,97 @@ assert.ok(Math.max(...Object.values(p12Wins))/80<=0.6,"jedna strategia P12 nie d
 assert.ok(p12Wins.refuse>0,"odmowa/brak kolapsu wygrywa część z 80 seedów");
 assert.ok(p12DecOn>p12DecOff+1,"ablacja P12 zmienia decyzje");
 console.log("PERSONY P12 OK — KEEP warunkowy kolapsu i atlasu (nie final product)");
+
+
+// ---------- Persony P13: rynek + pogoda ----------
+// 16 seedów × 5 person = 80, prawdziwe API, 70 ręcznych kulek (2 epoki).
+// Część wyceniana rynkowo 25 monet w wyniku persony.
+console.log("\nPersony P13 rynek+pogoda (16 seedów × 5 person = 80, 70 ręcznych kulek):");
+const P13_STRATEGIES={
+  refuse:{label:"trzymanie/brak postawy",market:"refuse",stance:"none"},
+  sell:{label:"sprzedaż+shelter",market:"sell",stance:"shelter"},
+  buy:{label:"kupno+anchor",market:"buy",stance:"anchor"},
+  hedge:{label:"hedge+shelter",market:"hedge",stance:"shelter"},
+  ride:{label:"trzymanie+jazda",market:"refuse",stance:"ride"},
+  adaptive:{label:"adaptacyjna",market:"adaptive",stance:"adaptive"}
+};
+function runMarketPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
+  const strat=P13_STRATEGIES[strategyId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=65;s.mutationOffers=[];s.prestiges=11;s.sparks=3500;
+  s.stage=5;s.highestStage=5;s.coins=20000;s.parts=80;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};
+  const ctx=Math.abs(seed)%9;
+  s.layers.market.epoch=ctx;s.layers.weather.epoch=ctx;
+  s.heat=[30,55,88][ctx%3];
+  s.layers.collapse.collapses=1;s.layers.constitution.legitimacy=3;
+  if(ctx===0){s.parts=10;s.coins=600;}
+  if(!layersEnabled){C.setLayerEnabled(s,"market",false);C.setLayerEnabled(s,"weather",false);}
+  let decisions=0,interventions=0;
+  const start={coins:s.coins,parts:s.parts};
+  const step=()=>{
+    if(!layersEnabled)return;
+    const pv=C.previewMarket(s),wv=C.previewWeather(s);
+    let market=strat.market,stance=strat.stance;
+    if(market==="adaptive"){
+      market=pv.prices.partsSell>=26?"sell":pv.prices.partsBuy<=25?"buy":
+        pv.prices.nextSell<pv.prices.partsSell-3?"hedge":"refuse";
+    }
+    if(stance==="adaptive"){
+      stance=(wv.forecast.current==="storm"||wv.forecast.current==="heatwave")&&s.heat>75?"shelter":
+        (wv.forecast.current==="storm"||wv.forecast.current==="heatwave")?"ride":"none";
+    }
+    if(C.applyMarketChoice(s,market).ok)decisions++;
+    if(C.applyWeatherChoice(s,stance).ok)decisions++;
+  };
+  const slotWeights={fast:[.06,.12,.2,.24,.2,.12,.06],safe:[.04,.12,.22,.24,.22,.12,.04],
+    economic:[.07,.13,.2,.2,.2,.13,.07],experiment:[.16,.14,.14,.12,.14,.14,.16],
+    optimal:[.05,.12,.21,.24,.21,.12,.05]}[personaId];
+  for(let i=0;i<balls;i++){
+    if(i%35===0)step();
+    let aimSlot=3,roll=rand(),acc=0;
+    for(let sl=0;sl<7;sl++){acc+=slotWeights[sl];if(roll<=acc){aimSlot=sl;break;}}
+    s.heat=Math.max(5,Math.min(95,s.heat+([30,55,88][ctx%3]-s.heat)*0.15+(rand()*2-1)*5));
+    const before=s.layers.market.interventions+s.layers.weather.interventions;
+    C.settleBall(s,{coins:(4+C.BOARD.slotMultipliers[aimSlot]*3)*C.heatPayoutMultiplier(s,s.heat)*(s.heat>=88?0.35:1),slotIndex:aimSlot,events:[],
+      material:"standard",heatAtSettle:s.heat,automated:false,countsForContract:true,
+      topologyEdges:[],fieldCrossings:rand()<0.3?1:0});
+    interventions+=s.layers.market.interventions+s.layers.weather.interventions-before;
+    if(s.coins<300)s.coins=300;
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
+  }
+  const partsValue=ctx===0?40:25; // niedobor: czesc warta wiecej niz cena rynku
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*partsValue;
+  const score=net/balls-s.layers.market.failures*0.4-s.layers.weather.failures*0.4
+    +s.layers.market.recoveries*0.2+s.layers.weather.recoveries*0.2;
+  return{persona:personaId,strategy:strategyId,score,decisions,interventions,
+    trades:s.layers.market.trades,failures:s.layers.market.failures+s.layers.weather.failures};
+}
+const P13_SEEDS=16,p13Wins={},p13Scores={};
+for(const id of Object.keys(P13_STRATEGIES)){p13Wins[id]=0;p13Scores[id]=[];}
+for(let seed=1;seed<=P13_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P13_STRATEGIES)){
+    const r=runMarketPersona(personaId,strategyId,seed*31337+personaId.length*7919);
+    p13Scores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  p13Wins[best.strategy]++;
+}
+const p13Avg=Object.fromEntries(Object.entries(p13Scores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const p13Optimum=Math.max(...Object.values(p13Avg));
+const p13Within130=Object.entries(p13Avg).filter(([,v])=>v>=p13Optimum/1.3).map(([k])=>k);
+console.log("Strategie P13 per seed×persona:",JSON.stringify(p13Wins),"/",P13_SEEDS*5,
+  "średnie",JSON.stringify(Object.fromEntries(Object.entries(p13Avg).map(([k,v])=>[k,+v.toFixed(2)]))));
+console.log(`Strategie w 130% optimum: ${p13Within130.join(", ")} (${p13Within130.length}/6); odmowa wygrywa ${p13Wins.refuse}/80`);
+let p13On=0,p13Off=0,p13DecOn=0,p13DecOff=0;
+for(let seed=1;seed<=P13_SEEDS;seed++){
+  const on=runMarketPersona("economic","adaptive",seed*1234567,70,true);
+  const off=runMarketPersona("economic","adaptive",seed*1234567,70,false);
+  p13On+=on.score;p13Off+=off.score;p13DecOn+=on.decisions;p13DecOff+=off.decisions;
+}
+p13On/=P13_SEEDS;p13Off/=P13_SEEDS;p13DecOn/=P13_SEEDS;p13DecOff/=P13_SEEDS;
+console.log(`Ablacja rynku/pogody: wynik ${p13On.toFixed(2)} vs bez ${p13Off.toFixed(2)}, decyzje/35 ${C.decisionRate(p13DecOn,70).toFixed(1)} vs ${C.decisionRate(p13DecOff,70).toFixed(1)}`);
+assert.ok(p13Within130.length>=4,"co najmniej 4 strategie P13 w 130% optimum");
+assert.ok(Math.max(...Object.values(p13Wins))/80<=0.6,"jedna strategia P13 nie dominuje ponad 60%");
+assert.ok(p13Wins.refuse>0,"trzymanie/brak rynku wygrywa część z 80 seedów");
+assert.ok(p13DecOn>p13DecOff+1,"ablacja P13 zmienia decyzje");
+console.log("PERSONY P13 OK — KEEP warunkowy rynku i pogody (nie final product)");

@@ -2338,3 +2338,85 @@ test("P12: flaga archiwizuje kolaps/atlas bez duplikacji, uszkodzony zapis bez N
   assert.deepEqual(m.layers.atlas.entries, ["atlas_cool"]);
   assert.equal(m.layers.atlas.active, null, "aktywny wpis spoza odkryć kasowany");
 });
+
+// ---- P13: rynek + pogoda ----
+function marketState() {
+  const s = collapseState();
+  s.layers.collapse.collapses = 1; s.parts = 80; s.coins = 20000;
+  return s;
+}
+test("P13: migracja P12, odblokowanie i pola kryteriów Puszka", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.marketUnlocked(s), false);
+  assert.equal(C.weatherUnlocked(s), false);
+  const d = marketState();
+  assert.equal(C.marketUnlocked(d), true);
+  assert.equal(C.weatherUnlocked(d), true);
+  for (const f of ["enabled","unlockedEver","prices","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.market, "market." + f);
+  for (const f of ["enabled","unlockedEver","forecast","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.weather, "weather." + f);
+  const legacy = JSON.parse(JSON.stringify(d));
+  delete legacy.layers.market; delete legacy.layers.weather;
+  const m = C.parseSave(JSON.stringify(legacy), null, 1000);
+  assert.ok(m.layers.market && m.layers.weather);
+});
+test("P13: ceny i pogoda zapowiedziane, spread i limit transakcji blokują arbitraż", () => {
+  const s = marketState();
+  const pv = C.previewMarket(s);
+  assert.equal(pv.ok, true);
+  assert.match(pv.detail, /Następna epoka/); assert.match(pv.detail, /spread/);
+  assert.ok(pv.prices.partsBuy > pv.prices.partsSell);
+  const wv = C.previewWeather(s);
+  assert.equal(wv.ok, true); assert.match(wv.detail, /następna/);
+  const parts = s.parts, coins = s.coins;
+  assert.equal(C.applyMarketChoice(s, "sell").ok, true);
+  assert.equal(s.parts, parts - 5);
+  assert.equal(s.coins, coins + pv.prices.partsSell * 5);
+  assert.equal(C.applyMarketChoice(s, "buy").ok, true);
+  assert.equal(C.applyMarketChoice(s, "sell").ok, true);
+  assert.equal(C.applyMarketChoice(s, "sell").ok, false, "limit 3 transakcji w epoce");
+  const r = marketState();
+  assert.equal(C.applyMarketChoice(r, "refuse").ok, true);
+  assert.equal(C.applyMarketChoice(r, "refuse").ok, false, "spam trzymania blokowany");
+  assert.equal(C.applyWeatherChoice(r, "refuse").ok, true);
+  assert.equal(C.applyWeatherChoice(r, "refuse").ok, false, "spam braku postawy blokowany");
+});
+test("P13: epoka tylko ręcznymi kulkami, hedge płaci przy spadku, pogoda zmienia serię", () => {
+  const s = marketState();
+  s.layers.market.epoch = 1; s.layers.weather.epoch = 1; // sprzedaż 34 -> następna 15
+  assert.equal(C.applyMarketChoice(s, "hedge").ok, true);
+  assert.equal(C.applyMarketChoice(s, "hedge").ok, false, "jedno zabezpieczenie na epokę");
+  assert.equal(C.applyWeatherChoice(s, "shelter").ok, true);
+  for (let i = 0; i < 35; i++)
+    C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+      heatAtSettle: 30, automated: true, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.market.epoch, 1, "automatyka nie rusza epoki rynku");
+  assert.equal(s.layers.weather.epoch, 1, "automatyka nie rusza epoki pogody");
+  const coins = s.coins;
+  for (let i = 0; i < 35; i++) { s.heat = 60; dreamBall(s, 3); }
+  assert.equal(s.layers.market.epoch, 2);
+  assert.ok(s.coins > coins + 50, "hedge dopłacił różnicę ceny (34-15)*3=57");
+  assert.equal(s.layers.weather.stance, "none", "postawa kończy się z epoką");
+});
+test("P13: flaga archiwizuje rynek/pogodę bez duplikacji, uszkodzony zapis bez NaN", () => {
+  const s = marketState();
+  C.applyMarketChoice(s, "hedge");
+  C.applyWeatherChoice(s, "anchor");
+  const parts = s.parts;
+  assert.equal(C.setLayerEnabled(s, "market", false).ok, true);
+  assert.equal(C.setLayerEnabled(s, "weather", false).ok, true);
+  for (let i = 0; i < 20; i++) { C.setLayerEnabled(s, "market", true); C.setLayerEnabled(s, "market", false); }
+  assert.equal(s.parts, parts, "toggle rynku bez farmy części");
+  assert.equal(C.setLayerEnabled(s, "market", true).ok, true);
+  assert.equal(C.setLayerEnabled(s, "weather", true).ok, true);
+  assert.ok(s.layers.market.hedge, "zabezpieczenie wróciło z archiwum");
+  assert.equal(s.layers.weather.stance, "anchor");
+  const bad = JSON.parse(JSON.stringify(s));
+  bad.layers.market.ballsLeft = 999; bad.layers.market.tradesLeft = 99;
+  bad.layers.weather.stance = "nope"; bad.layers.weather.ballsLeft = -5;
+  const m = C.parseSave(JSON.stringify(bad), null, 1000);
+  assert.ok(m.layers.market.ballsLeft <= 35 && m.layers.market.tradesLeft <= 3);
+  assert.equal(m.layers.weather.stance, "none");
+  assert.ok(m.layers.weather.ballsLeft >= 1);
+});

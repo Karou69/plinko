@@ -239,6 +239,24 @@ function spend() {
       decisions++; mark("kolaps: odmowa jako strategia");
     }
   }
+  // P13: rynek + pogoda — decyzja raz na epokę z prognozy cen/pogody.
+  if (C.marketUnlocked(s)) {
+    mark("rynek i pogoda odblokowane");
+    const mk = s.layers.market, wt = s.layers.weather;
+    if (mk.decisions < 6 && mk.tradesLeft === 3) {
+      const pv = C.previewMarket(s);
+      const choice = pv.prices.partsSell >= 28 && s.parts >= 15 ? "sell"
+        : pv.prices.partsBuy <= 25 && s.coins >= pv.prices.partsBuy * 5 + 500 ? "buy"
+        : pv.prices.nextSell < pv.prices.partsSell - 6 && s.parts >= 10 ? "hedge" : "refuse";
+      if (C.applyMarketChoice(s, choice).ok) { decisions++; mark("rynek: " + choice); }
+    }
+    if (wt.decisions < 6 && wt.stance === "none") {
+      const wv = C.previewWeather(s);
+      const stance = (wv.forecast.current === "storm" || wv.forecast.current === "heatwave") && s.heat > 60 && s.parts >= 10
+        ? "shelter" : (wv.forecast.current === "storm" || wv.forecast.current === "heatwave") ? "ride" : "none";
+      if (C.applyWeatherChoice(s, stance).ok) { decisions++; mark("pogoda: postawa " + stance); }
+    }
+  }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -441,6 +459,9 @@ while (activeSec < maxActive) {
   if (s.layers.collapse.collapses >= 1 && s.layers.collapse.decisions >= 2 &&
       s.layers.atlas.applied >= 1)
     mark("checklista kolapsu/atlasu P12 ukończona");
+  if (s.layers.market.decisions >= 3 && s.layers.weather.decisions >= 3 &&
+      s.layers.market.epoch >= 2)
+    mark("checklista rynku/pogody P13 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -469,6 +490,8 @@ while (activeSec < maxActive) {
     s.layers.time.changes >= 2 &&
     s.layers.collapse.collapses >= 1 && s.layers.collapse.decisions >= 2 &&
     s.layers.atlas.applied >= 1 &&
+    s.layers.market.decisions >= 3 && s.layers.weather.decisions >= 3 &&
+    s.layers.market.epoch >= 2 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -602,6 +625,29 @@ console.log(JSON.stringify({
   atlas: { entries: s.layers.atlas.entries, applied: s.layers.atlas.applied,
     decisions: s.layers.atlas.decisions, interventions: s.layers.atlas.interventions,
     failures: s.layers.atlas.failures, recoveries: s.layers.atlas.recoveries },
+  rynek: { epoch: s.layers.market.epoch, trades: s.layers.market.trades,
+    decisions: s.layers.market.decisions, interventions: s.layers.market.interventions,
+    failures: s.layers.market.failures, recoveries: s.layers.market.recoveries,
+    refused: s.layers.market.refused, prices: C.previewMarket(s).prices },
+  pogoda: { epoch: s.layers.weather.epoch, stance: s.layers.weather.stance,
+    forecast: C.previewWeather(s).forecast, decisions: s.layers.weather.decisions,
+    interventions: s.layers.weather.interventions, failures: s.layers.weather.failures,
+    recoveries: s.layers.weather.recoveries, refused: s.layers.weather.refused },
+  audytP13: (() => { const chk = milestonesRaw["checklista rynku/pogody P13 ukończona"];
+    const prevActive = 6.44 * 3600;
+    const ext = Math.max(1, activeSec - prevActive);
+    const manual = Math.max(1, drops - autoDrops);
+    return { aktywneDecyzje: decisions, interwencje: interventions,
+      negocjacjeKlauzulOsobno: negotiatedContracts.size,
+      aktywneKulki: manual, autoKulki: autoDrops,
+      udzialRecznychKulek: Math.round(manual / Math.max(1, drops) * 1000) / 10 + "%",
+      bramkiEpizodow: s.layers.scale.gateStops,
+      checklistaP13AktywnyCzas: chk ? fmtT(chk.activeSec) : null,
+      aktywnyCzasH: Math.round(activeSec / 360) / 10,
+      przyrostVsP12H: Math.round((activeSec - prevActive) / 360) / 10,
+      decyzjeNaGodzineAktywna: Math.round(decisions / Math.max(0.01, activeSec / 3600)),
+      udzialChecklistyWWydluzeniuVsP12: chk ? Math.round(Math.max(0, chk.activeSec - prevActive) / ext * 1000) / 10 + "%" : null };
+  })(),
   audytP12: (() => { const chk = milestonesRaw["checklista kolapsu/atlasu P12 ukończona"];
     const prevActive = 6.82 * 3600;
     const ext = Math.max(1, activeSec - prevActive);

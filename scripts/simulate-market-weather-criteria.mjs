@@ -1,48 +1,20 @@
-// Kryteria P13 rynek i pogoda (baza 4fb9a72, przed API P13).
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const C = require("../src/core.js");
-
-const REQUIRED_API = [
-  "marketUnlocked", "marketConfig", "previewMarket", "applyMarketChoice",
-  "weatherUnlocked", "weatherConfig", "previewWeather", "applyWeatherChoice"
-];
-const REQUIRED_LAYERS = {
-  market: ["enabled", "unlockedEver", "prices", "decisions",
-    "interventions", "failures", "recoveries", "lastOutcome", "archived"],
-  weather: ["enabled", "unlockedEver", "forecast", "decisions",
-    "interventions", "failures", "recoveries", "lastOutcome", "archived"]
-};
-
-const missingApi = REQUIRED_API.filter((name) => typeof C[name] !== "function");
-const state = C.defaultState(0);
-const missingFields = [];
-for (const [layerName, fields] of Object.entries(REQUIRED_LAYERS)) {
-  const layer = state.layers && state.layers[layerName];
-  for (const field of fields) {
-    if (!layer || !(field in layer)) missingFields.push(`${layerName}.${field}`);
-  }
-}
-
-console.log("Kryteria P13 rynek i pogoda:");
-console.log("- ceny i pogoda zapowiedziane przed seria z prognoza");
-console.log("- decyzja sprzedazy i adaptacji, nie losowa kara");
-console.log("- brak rynku/pogody wygrywa czesc seedow");
-console.log("- powrot po porazce bez kasowania buildu");
-console.log("- automatyka i offline nie farmia");
-console.log("- ablacja zmienia decyzje albo wynik, ale nie kaleczy gry");
-console.log("- strategie w 130% optimum, alarm dominacji ponad 60%");
-console.log("- aktywna droga ponad 4,19 h, bramki epizodow nie ponad 260");
-
-if (missingApi.length || missingFields.length) {
-  console.log("\nAPI P13 jeszcze niekompletne, persony czekaja na:");
-  if (missingApi.length) console.log(`- funkcje: ${missingApi.join(", ")}`);
-  if (missingFields.length) console.log(`- pola: ${missingFields.join(", ")}`);
-} else {
-  console.log("\nAPI P13 obecne.");
-  console.log(JSON.stringify({
-    marketUnlocked: C.marketUnlocked(state),
-    weatherUnlocked: C.weatherUnlocked(state)
-  }, null, 2));
-}
+// Kryteria P13 przeciw prawdziwemu API, exit 1 przy FAIL.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+const s=C.defaultState(0);s.prestiges=11;s.parts=80;s.coins=20000;
+assert.equal(C.marketUnlocked(s),true);
+assert.equal(C.weatherUnlocked(s),true);
+const pv=C.previewMarket(s),wv=C.previewWeather(s);
+assert.ok(pv.ok&&/Następna epoka/.test(pv.detail)&&pv.prices.partsBuy>pv.prices.partsSell);
+assert.ok(wv.ok&&/następna/.test(wv.detail));
+assert.equal(C.applyMarketChoice(s,"sell").ok,true);
+assert.equal(C.applyWeatherChoice(s,"shelter").ok,true);
+for(let i=0;i<35;i++)C.settleBall(s,{coins:5,slotIndex:3,events:[],material:"standard",heatAtSettle:30,automated:true,countsForContract:true});
+assert.equal(s.layers.market.epoch,0,"automatyka nie rusza epoki");
+for(let i=0;i<35;i++){s.heat=40;C.settleBall(s,{coins:5,slotIndex:3,events:[],material:"standard",heatAtSettle:40,automated:false,countsForContract:true,topologyEdges:[]});}
+assert.equal(s.layers.market.epoch,1,"epoka ręcznymi kulkami");
+const r=C.defaultState(0);r.prestiges=11;r.parts=80;r.coins=20000;
+assert.equal(C.applyMarketChoice(r,"refuse").ok,true);
+assert.equal(C.applyMarketChoice(r,"refuse").ok,false,"spam odmów blokowany");
+console.log("KRYTERIA P13 OK (prawdziwe API): ceny/pogoda zapowiedziane, spread, epoka ręczna, odmowa");

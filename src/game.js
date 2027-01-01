@@ -886,7 +886,11 @@
       ["collapse", "Kolaps", layers.collapse.enabled,
         "Wyłączenie: aktywne prawo kolapsu trafia do archiwum bez konwersji walut; atlas i build zostają."],
       ["atlas", "Atlas", layers.atlas.enabled,
-        "Wyłączenie: wpisy i aktywny wpis atlasu trafiają do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji."]
+        "Wyłączenie: wpisy i aktywny wpis atlasu trafiają do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji."],
+      ["market", "Rynek", layers.market.enabled,
+        "Wyłączenie: epoka, transakcje i zabezpieczenie rynku trafiają do archiwum bez konwersji walut."],
+      ["weather", "Pogoda", layers.weather.enabled,
+        "Wyłączenie: epoka i postawa pogodowa trafiają do archiwum bez konwersji walut."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
@@ -900,7 +904,9 @@
       (id !== "constitution" || unlocked("constitution") || layers.constitution.archived) &&
       (id !== "time" || unlocked("time") || layers.time.archived) &&
       (id !== "collapse" || unlocked("collapse") || layers.collapse.archived) &&
-      (id !== "atlas" || unlocked("atlas") || layers.atlas.archived));
+      (id !== "atlas" || unlocked("atlas") || layers.atlas.archived) &&
+      (id !== "market" || unlocked("market") || layers.market.archived) &&
+      (id !== "weather" || unlocked("weather") || layers.weather.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1330,6 +1336,32 @@
       <details class="layer-details"><summary>Wpisy atlasu: odkrycia jako wybory</summary>${atlasRows}</details>
     </div>`;
   }
+
+  function marketHtml() {
+    const cfg=C.marketConfig(state),wcfg=C.weatherConfig(state);
+    if(!cfg.unlocked)return `<h3>Rynek i pogoda</h3>${lockedCard("market","Najpierw kolaps albo wpis atlasu: ceny i pogoda epoki będą zapowiedziane przed serią.")}`;
+    if(!cfg.enabled&&!wcfg.enabled)return `<h3>Rynek i pogoda</h3><div class="card"><p>Warstwy są wyłączone. Epoki czekają w archiwum.</p></div>${layerToggleHtml()}`;
+    const pv=C.previewMarket(state),wv=C.previewWeather(state),pr=cfg.prices;
+    const marketRows=`
+      <p><strong>Sprzedaż 5 części</strong> po ${pr.partsSell} monet/szt. = +${pr.partsSell*5} monet; następna epoka ${pr.nextSell} (${esc(pr.trend)}).
+      <button type="button" class="policy-btn" data-action="market-apply" data-id="sell" ${!(pv.ok&&pv.canSell)?"disabled":""}>Sprzedaj 5 części</button></p>
+      <p><strong>Kupno 5 części</strong> po ${pr.partsBuy} monet/szt. = -${pr.partsBuy*5} monet; następna epoka ${pr.nextBuy}.
+      <button type="button" class="policy-btn" data-action="market-apply" data-id="buy" ${!(pv.ok&&pv.canBuy)?"disabled":""}>Kup 5 części</button></p>
+      <p><strong>Zabezpieczenie</strong> ceny sprzedaży ${pr.partsSell} za 1 część; dopłata przy spadku ceny w następnej epoce.
+      <button type="button" class="policy-btn" data-action="market-apply" data-id="hedge" ${cfg.hedge||state.parts<1?"disabled":""}>Zabezpiecz cenę</button></p>
+      <p><strong>Trzymanie części</strong> bez transakcji i bez kary.
+      <button type="button" class="policy-btn" data-action="market-apply" data-id="refuse">Trzymaj części</button></p>`;
+    const weatherRows=wcfg.catalog.map(d=>`<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · aktywna":""}</strong> · koszt ${d.cost.parts} części<br>${esc(d.effect)}
+      <button type="button" class="policy-btn" data-action="weather-apply" data-id="${d.id}" ${d.active||state.parts<d.cost.parts?"disabled":""}>Postawa: ${esc(d.name)}</button></p>`).join("");
+    return `<h3>Rynek i pogoda</h3><div class="card">
+      <p><strong>Epoka ${pr.epoch} · zostało ${pr.ballsLeft} ręcznych kulek · transakcje ${pr.tradesLeft}/3</strong> · części ${state.parts} · monety ${state.coins}</p>
+      <p>${esc(pv.detail)}</p><p>${esc(cfg.lastOutcome)}</p>
+      <p><strong>Pogoda: ${wcfg.current.glyph} ${esc(wcfg.current.name)}</strong>, następna ${wcfg.next.glyph} ${esc(wcfg.next.name)} · postawa ${esc(wcfg.stanceDef.name)}</p>
+      <p>${esc(wv.detail)}</p><p>${esc(wcfg.lastOutcome)}</p>
+      <details class="layer-details"><summary>Rynek: ceny, spread, zabezpieczenie, trzymanie</summary>${marketRows}</details>
+      <details class="layer-details"><summary>Pogoda: postawy i ryzyko serii</summary>${weatherRows}</details>
+    </div>`;
+  }
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -1338,7 +1370,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
+        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${marketHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -1348,7 +1380,7 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
-      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${fieldsHtml()}${mutationsHtml()}
+      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${collapseHtml()}${marketHtml()}${fieldsHtml()}${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
@@ -1806,7 +1838,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite", collapse: "Kolaps", atlas: "Atlas" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite", collapse: "Kolaps", atlas: "Atlas", market: "Rynek", weather: "Pogoda" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1842,7 +1874,9 @@
           Math.floor(layers.constitution.legitimacy / 5) + " części</strong> (5:1), reszta i artykuły trafią do archiwum.</p>",
         time: "<p>Tryb czasu i pozostałe kulki trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>",
         collapse: "<p>Aktywne prawo kolapsu trafi do archiwum bez konwersji walut. Atlas, build i konto zostają.</p>",
-        atlas: "<p>Wpisy i aktywny wpis atlasu trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>"
+        atlas: "<p>Wpisy i aktywny wpis atlasu trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>",
+        market: "<p>Epoka, transakcje i zabezpieczenie rynku trafią do archiwum bez konwersji walut.</p>",
+        weather: "<p>Epoka i postawa pogodowa trafią do archiwum bez konwersji walut.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1967,6 +2001,12 @@
     }
     else if (action === "atlas-apply") {
       const r=C.applyAtlasEntry(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "market-apply") {
+      const r=C.applyMarketChoice(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "weather-apply") {
+      const r=C.applyWeatherChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
@@ -2209,6 +2249,8 @@
     time: () => C.timeConfig(state),
     collapse: () => C.collapseConfig(state),
     atlas: () => C.atlasConfig(state),
+    market: () => C.marketConfig(state),
+    weather: () => C.weatherConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,
