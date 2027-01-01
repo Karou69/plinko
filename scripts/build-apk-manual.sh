@@ -16,6 +16,9 @@ KEYSTORE="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
 OUT_DIR="${1:-$ROOT/app/build/outputs/apk/debug}"
 VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' "$ROOT/app/build.gradle.kts" | head -1)"
 VERSION_NAME="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$ROOT/app/build.gradle.kts" | head -1)"
+# Bramka świeżości: asset MUSI pochodzić z bieżących źródeł.
+(cd "$ROOT" && node scripts/build-web.mjs >/dev/null)
+grep -q "bossRegulator" "$ROOT/app/src/main/assets/index.html" || { echo "FAIL: asset bez bieżącego core.js"; exit 1; }
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
