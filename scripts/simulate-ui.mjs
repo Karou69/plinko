@@ -349,6 +349,36 @@ click("layer-toggle", "liveTable");
 check("ponowne włączenie żywego stołu przywraca pamięć bez duplikacji",
   T.liveTable().enabled && T.liveTable().stance.id === "heal");
 
+// --- P6 ewolucja lite ---
+T.state.prestiges = Math.max(T.state.prestiges, 3);
+T.state.layers.evolution.evidence = { center: 5 };
+T.state.layers.evolution.biomass = 3;
+T.state.mutationOffers = []; T.state.activeContract = null; T.state.signals = 0; T.state.layers.topology.route = null;
+T.refresh();
+check("ewolucja odblokowana po prestiżach",
+  T.unlocks().find((l) => l.id === "evolution").unlocked);
+let evoPanel = T.openPanel("table");
+check("panel ewolucji pokazuje rodowód, przyczynę i szansę przed wyborem",
+  /Ewolucja lite/.test(evoPanel) && /Serce środka/.test(evoPanel) &&
+  /Rodzic:/.test(evoPanel) && /Przyczyna:/.test(evoPanel) && /Hoduj/.test(evoPanel) &&
+  /Stabilizuj za 2 biomasy/.test(evoPanel) && /Odrzuć/.test(evoPanel));
+check("cel bieżący pokazuje zapowiedziany wybór generacji",
+  /Ewolucja lite/.test(T.goal().kicker));
+click("evolution-choice", "stabilize:center");
+check("stabilizacja utrwala cechę za biomasę bez losowania",
+  T.evolution().generation === 1 && T.evolution().traits.find((x) => x.def.id === "center").level === 1 &&
+  T.evolution().biomass === 2);
+T.openPanel("table");
+click("layer-toggle", "evolution");
+check("flaga ewolucji pokazuje konwersję biomasy 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie ewolucji archiwizuje populację", !T.evolution().enabled);
+T.openPanel("table");
+click("layer-toggle", "evolution");
+check("ponowne włączenie ewolucji przywraca cechy bez duplikacji",
+  T.evolution().enabled && T.evolution().traits.find((x) => x.def.id === "center").level === 1);
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

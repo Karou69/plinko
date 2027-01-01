@@ -764,3 +764,105 @@ assert.ok(maxModeShare<=0.6,"jedna postawa P5 nie dominuje ponad 60% buildów");
 assert.ok(Object.values(p5Best).every(r=>r.requestsDone>1&&r.causeRate>0.9&&r.decisions>5),"każda persona spełnia prośby i widzi przyczyny P5");
 assert.ok(livingDecOn>livingDecOff+2,"ablacja żywego stołu zmienia decyzje");
 console.log("PERSONY P5 OK — werdykt wstępny: KEEP warunkowy żywego stołu lite (nie final product, feel do testu z Puszkiem)");
+
+// ---------- Persony P6: ewolucja lite ----------
+console.log("\nPersony P6 ewolucja (16 seedów × 105 ręcznych kulek, strategie hodowli):");
+const P6_STRATEGIES={
+  center:{label:"hodowla środka",prefer:["center","field"],aim:[175,245],heat:50},
+  edge:{label:"hodowla krawędzi",prefer:["edge","route"],aim:[55,365],heat:50,side:true},
+  heat:{label:"drapieżnik ciepła",prefer:["heat","center"],aim:[150,270],heat:70},
+  cool:{label:"chłodna krew",prefer:["cool","field"],aim:[150,270],heat:25},
+  route:{label:"tkacz tras/pola",prefer:["route","field"],aim:[65,355],heat:50,side:true},
+  adaptive:{label:"różnorodność",prefer:null,aim:[90,330],heat:50}
+};
+function runEvolutionPersona(personaId,strategyId,seed,balls=105,evolutionEnabled=true){
+  const base=PERSONAS[personaId],p4=P4_PERSONAS[personaId],strat=P6_STRATEGIES[strategyId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=30;s.mutationOffers=[];s.prestiges=3;s.sparks=320;
+  s.stage=5;s.highestStage=5;s.coins=5000;s.parts=20;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};s.heat=strat.heat;
+  s.layers.recursion.entries=3;s.layers.topology.routesDone=3;s.layers.scale.cyclesDone=25;
+  s.layers.liveTable.requestsDone=3;
+  const types=["bumper","bubble","cooler","gate","rotor","pocket","portal","magnet","splitter","bumper","gate","rotor"];
+  C.SOCKETS.forEach((sock,i)=>{s.placedModules[sock.id]={type:types[i],hp:99};});
+  assert.equal(C.chooseFieldLaw(s,p4.law[0],p4.law[1]).ok,true);
+  assert.equal(C.setTopologyPreset(s,strategyId==="route"?"zigzag":p4.preset).ok,true);
+  assert.equal(C.chooseDeepSlot(s,3).ok,true);
+  let decisions=3,interventions=0,coins=0,choices=0;
+  if(!evolutionEnabled)C.setLayerEnabled(s,"evolution",false);
+  const board=C.createBoard(s),payouts=[];
+  for(let i=0;i<balls;i++){
+    const ev=s.layers.evolution;
+    if(evolutionEnabled&&ev.pendingChoice){
+      const trait=ev.pendingChoice.trait;
+      const want=!strat.prefer||strat.prefer.includes(trait);
+      let choice;
+      if(!want)choice=`reject:${trait}`;
+      else if(ev.biomass>=4&&(ev.traits[trait]?.level||0)>=1)choice=`stabilize:${trait}`;
+      else if(strategyId==="heat"&&ev.biomass<2&&rand()<0.35)choice=`risk:${trait}`;
+      else choice=`breed:${trait}`;
+      const r=C.applyEvolutionChoice(s,choice);
+      if(r.ok){decisions++;choices++;if(choice.startsWith("stabilize"))interventions++;}
+    }
+    if(s.layers.chain.value>=4&&C.spendChain(s,"shield").ok){decisions++;interventions++;}
+    let aim=strat.side?(i%2?285+rand()*70:65+rand()*70):strat.aim[0]+rand()*(strat.aim[1]-strat.aim[0]);
+    if(strategyId==="adaptive")aim=[80,210,340][i%3]+rand()*50-25;
+    const power=base.power[0]+rand()*(base.power[1]-base.power[0]);
+    const ball=C.createBall(s,{x:aim,material:base.material,power,rng:rand});
+    const runtime={bubbles:{},rng:rand};
+    for(let step=0;step<1200&&!ball.settled;step++)C.stepBall(s,board,ball,1/60,runtime);
+    assert.ok(ball.settled,`P6 kulka musi się rozliczyć ${personaId}/${strategyId} seed=${seed}`);
+    let result=C.settleBall(s,{coins:C.payoutForBall(s,ball),slotIndex:ball.slotIndex,events:ball.events,
+      material:ball.material,heatAtSettle:s.heat,automated:false,countsForContract:true,contractId:null,
+      fieldCrossings:ball.fieldCrossings||0,topologyEdges:ball.topologyEdges||[],topologyNodes:ball.topologyNodes||[],
+      topologyHits:ball.topologyHits||0,topologyOverloads:ball.topologyOverloads||0});
+    if(result.recursionPending){decisions++;result=C.cashOutRecursion(s);}
+    coins+=result.coins||0;payouts.push(result.coins||0);
+    s.heat=Math.max(5,Math.min(90,s.heat+(strat.heat-s.heat)*0.12+(rand()*2-1)*4));
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.evolution.biomass));
+  }
+  const mean=coins/balls,variance=payouts.reduce((a,v)=>a+(v-mean)**2,0)/balls;
+  const cfg=C.evolutionConfig(s);
+  const score=mean+cfg.diversity*1.2+cfg.generation*0.35+cfg.biomass*0.2-cfg.failures*0.8+cfg.recoveries*0.8;
+  return {persona:personaId,strategy:strategyId,coinsPerBall:mean,decisions,interventions,score,choices,
+    generation:cfg.generation,diversity:cfg.diversity,biomass:cfg.biomass,failures:cfg.failures,
+    recoveries:cfg.recoveries,stdDev:Math.sqrt(variance),
+    traits:Object.fromEntries(cfg.traits.map(t=>[t.def.id,t.level]))};
+}
+const P6_SEEDS=16,p6Best={},strategyWins={},strategyScores={};
+for(const id of Object.keys(P6_STRATEGIES)){strategyWins[id]=0;strategyScores[id]=[];}
+for(const personaId of Object.keys(PERSONAS)){
+  const runs=[];for(let seed=1;seed<=P6_SEEDS;seed++)runs.push(runEvolutionPersona(personaId,"adaptive",seed*104729+personaId.length*7919));
+  const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
+  const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
+    generation:avg("generation"),diversity:avg("diversity"),failures:avg("failures"),
+    recoveries:avg("recoveries"),stdDev:avg("stdDev"),score:avg("score")};
+  p6Best[personaId]=r;
+  console.log(`${PERSONAS[personaId].label.padEnd(17)} różnorodność monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje/35 ${C.decisionRate(r.decisions,105).toFixed(1)} (/100 ${(r.decisions/105*100).toFixed(1)}), interwencje/35 ${C.decisionRate(r.interventions,105).toFixed(1)}, generacje ${r.generation.toFixed(1)}, cechy ${r.diversity.toFixed(1)}/6, porażki ${r.failures.toFixed(1)}, powroty ${r.recoveries.toFixed(1)}, σ ${r.stdDev.toFixed(1)}`);
+}
+for(let seed=1;seed<=P6_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P6_STRATEGIES)){
+    const r=runEvolutionPersona(personaId,strategyId,seed*424243+personaId.length*7919);
+    strategyScores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  strategyWins[best.strategy]++;
+}
+const strategyAvg=Object.fromEntries(Object.entries(strategyScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const strategyOptimum=Math.max(...Object.values(strategyAvg));
+const strategiesWithin130=Object.entries(strategyAvg).filter(([,v])=>v>=strategyOptimum/1.3).map(([k])=>k);
+console.log("Strategie P6 per seed×persona:",JSON.stringify(strategyWins),"/",P6_SEEDS*5,"średnie wyniki",JSON.stringify(Object.fromEntries(Object.entries(strategyAvg).map(([k,v])=>[k,+v.toFixed(1)]))));
+console.log(`Strategie w 130% optimum: ${strategiesWithin130.join(", ")} (${strategiesWithin130.length}/6)`);
+let evoOn=0,evoOff=0,evoDecOn=0,evoDecOff=0;
+for(let seed=1;seed<=P6_SEEDS;seed++){
+  const on=runEvolutionPersona("economic","adaptive",seed*1234567,105,true);
+  const off=runEvolutionPersona("economic","adaptive",seed*1234567,105,false);
+  evoOn+=on.score;evoOff+=off.coinsPerBall;evoDecOn+=on.decisions;evoDecOff+=off.decisions;
+}
+evoOn/=P6_SEEDS;evoOff/=P6_SEEDS;evoDecOn/=P6_SEEDS;evoDecOff/=P6_SEEDS;
+console.log(`Ablacja ewolucji: wynik ${evoOn.toFixed(1)} vs bez ${evoOff.toFixed(1)}, decyzje/35 ${C.decisionRate(evoDecOn,105).toFixed(1)} vs ${C.decisionRate(evoDecOff,105).toFixed(1)}`);
+const maxStrategyShare=Math.max(...Object.values(strategyWins))/(P6_SEEDS*5);
+assert.ok(strategiesWithin130.length>=4,"co najmniej 4 strategie P6 w 130% optimum");
+assert.ok(maxStrategyShare<=0.6,"jedna strategia P6 nie dominuje ponad 60% buildów");
+assert.ok(Object.values(p6Best).every(r=>r.generation>2&&r.diversity>1&&r.decisions>5),"każda persona hoduje cechy i decyduje P6");
+assert.ok(evoDecOn>evoDecOff+2,"ablacja ewolucji zmienia decyzje");
+console.log("PERSONY P6 OK — werdykt wstępny: KEEP warunkowy ewolucji lite (nie final product, feel do testu z Puszkiem)");

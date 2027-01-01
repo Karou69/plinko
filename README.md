@@ -3,7 +3,7 @@
 Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
 reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
 galaktykach zmieniających fizykę, polach lokalnych, Łańcuchu Rezonansu
-rekurencji lite, topologii stołu lite, skali prestiżu z politykami prostymi i żywego stołu lite (P0+P1+P2+P3+P4+P5).
+rekurencji lite, topologii stołu lite, skali prestiżu z politykami prostymi, żywego stołu lite i ewolucji lite (P0+P1+P2+P3+P4+P5+P6).
 
 Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
 
@@ -33,11 +33,12 @@ npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
 npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
-npm run simulate:personas # persony P1+P2+P3+P4+P5: prawa, rekurencja, blueprinty, polityki, żywy stół
+npm run simulate:personas # persony P1-P6: prawa, rekurencja, blueprinty, polityki, żywy stół, ewolucja
 npm run simulate:edges    # diagnoza presetów topologii (Puszek), warunki kontrolowane/dopasowane
 npm run simulate:policies # diagnoza polityk P4 (Puszek), horyzonty 35/120/500/2000 kulek
 npm run simulate:live-table # kryteria P5 żywego stołu (Puszek), API i progi pass/fail
-npm run simulate:evolution # kryteria P6 ewolucji (Puszek), API na przyszłość
+npm run simulate:evolution # kryteria P6 ewolucji (Puszek), API i rodowód
+npm run simulate:clauses # kryteria P7 klauzul kontraktów (Puszek), API na przyszłość
 ```
 
 Android:
@@ -180,4 +181,29 @@ archiwum i wracają bez duplikacji.
 
 Kryteria P5 Puszka: `docs/LIVE_TABLE_CRITERIA_P5.md`, `npm run simulate:live-table`. API: `liveTableUnlocked`, `liveTableConfig`, `previewLiveTableChange` (prognoza przed/po na tym samym seedzie), `applyLiveTableChange`, `setLayerEnabled(state,"liveTable",enabled)`; namespace `layers.liveTable` z polami mode/pendingChange/announcedAt/failures.
 
-Persony P5 Puszka: `docs/P5_PERSONAS.md`. Kryteria P6 ewolucji: `docs/EVOLUTION_CRITERIA_P6.md`, `npm run simulate:evolution`; API na przyszłość `evolutionUnlocked/evolutionConfig/previewEvolution/applyEvolutionChoice`, namespace `layers.evolution`.
+Persony P5 Puszka: `docs/P5_PERSONAS.md`.
+
+## Ewolucja lite (P6) oraz kryteria P7
+
+Po 3 prestiżach, przy 300 Iskrach, po 3 prośbach żywego stołu albo 25 cyklach
+skali populacja kulek staje się ekosystemem. Sześć cech (Biegacz krawędzi,
+Serce środka, Drapieżnik ciepła, Chłodna krew, Tkacz tras, Zapylacz pola)
+rośnie z mierzalnego zachowania stołu: slotów, ciepła, tras topologii i pola.
+Pięć dowodów cechy budują zapowiedziany wybór generacji z jawnym rodzicem,
+przyczyną i szansą dziedziczenia. Gracz hoduje, stabilizuje za biomasę,
+ryzykuje skok z zapowiedzianą stratą albo celowo odrzuca cechę; przycięcie
+linii jest odwracalne. Porażka hodowli nic nie zabiera i daje biomasę na
+powrót w następnej generacji. Automatyka nie buduje dowodów, offline daje
+tylko hipotezę. Wyłączenie warstwy konwertuje biomasę 5:1 na części, a reszta
+biomasy, cechy, rodowód i zapowiedziany wybór trafiają do archiwum.
+
+Kryteria P6 Puszka: `docs/EVOLUTION_CRITERIA_P6.md`, `npm run simulate:evolution`.
+API: `evolutionUnlocked`, `evolutionConfig`, `previewEvolution`,
+`applyEvolutionChoice`, `setLayerEnabled(state,"evolution",enabled)`;
+namespace `layers.evolution` z polami generation/traits/parents/pendingChoice/
+decisions/interventions/failures/recoveries/lastOutcome/archived.
+
+Kryteria P7 klauzul kontraktów Puszka: `docs/CONTRACT_CLAUSES_CRITERIA_P7.md`,
+`npm run simulate:clauses`; API na przyszłość
+`contractClausesUnlocked/contractClausesConfig/previewContractClause/applyContractClause`,
+namespace `layers.contractClauses`.

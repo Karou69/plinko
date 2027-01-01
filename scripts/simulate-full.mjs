@@ -60,7 +60,7 @@ function spend() {
     if (sc.policy !== wantPolicy && C.applyScalePolicy(s, wantPolicy).ok) { decisions++; mark("polityka imperium: " + wantPolicy); }
     const wantThreshold = C.SCALE_POLICIES[wantPolicy].threshold;
     if (sc.threshold !== wantThreshold && C.setScaleThreshold(s, wantThreshold).ok) decisions++;
-    if (sc.queueRemaining <= 0 && sc.cyclesDone < 1000 && !(s.activeContract && s.activeContract.boss) && !(s.mutationOffers || []).length) {
+    if (sc.queueRemaining <= 0 && sc.cyclesDone < 1400 && !(s.activeContract && s.activeContract.boss) && !(s.mutationOffers || []).length) {
       const size = sc.cycles >= 5 && sc.cyclesDone >= 20 ? 100 : 10;
       if (C.startPrestigePack(s, size).ok) { decisions++; mark("paczka prestiżu " + size); }
     }
@@ -75,6 +75,23 @@ function spend() {
     if (lv.bond >= 2 && lv.burn >= 65 && C.spendBond(s, "soothe").ok) { decisions++; interventions++; mark("ukojenie żywego stołu"); }
     else if (lv.bond >= 5 && lv.anchorBalls <= 0 && lv.imprintSlot != null && C.spendBond(s, "anchor", lv.imprintSlot).ok) { decisions++; interventions++; mark("kotwica odcisku"); }
     if (!lv.dreamPlan && lv.dreamShifts < 1 && C.setLivingDreamAllowed(s, true).ok) { decisions++; mark("sen żywego stołu zapowiedziany"); }
+  }
+  // P6: ewolucja — bot hoduje różnorodność, stabilizuje znane linie,
+  // odrzuca tylko monokulturę środka, gdy ma już 3+ cechy.
+  if (C.evolutionUnlocked(s)) {
+    mark("ewolucja odblokowana");
+    const ev = s.layers.evolution;
+    if (ev.pendingChoice) {
+      const trait = ev.pendingChoice.trait;
+      const cfg = C.evolutionConfig(s);
+      const level = ev.traits[trait]?.level || 0;
+      let choice = `breed:${trait}`;
+      if (trait === "center" && cfg.diversity >= 3 && level >= 2) choice = `reject:${trait}`;
+      else if (ev.biomass >= 4 && level >= 1) choice = `stabilize:${trait}`;
+      const r = C.applyEvolutionChoice(s, choice);
+      if (r.ok) { decisions++; if (choice.startsWith("stabilize")) interventions++;
+        mark("generacja ewolucji: " + choice); }
+    }
   }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
@@ -153,6 +170,16 @@ function dropOne(automated) {
   if (!drop.ok) return false;
   drops++; if (automated) autoDrops++;
   let aimX = 86 + rng() * 55;
+  // P6: bot celuje pod dowody cechy, jak gracz hodujący populację.
+  if (!automated && C.evolutionUnlocked(s) && !s.layers.evolution.pendingChoice) {
+    const ev = s.layers.evolution;
+    const target = Object.keys(C.EVOLUTION_TRAITS)
+      .filter((id) => (ev.traits[id]?.level || 0) < 3 && (ev.suppressed[id] || 0) <= ev.generation)
+      .sort((a, b) => (ev.evidence[b] || 0) - (ev.evidence[a] || 0))[0];
+    if (target === "center") aimX = 185 + rng() * 50;
+    else if (target === "edge" || target === "route") aimX = drops % 2 ? 300 + rng() * 60 : 60 + rng() * 60;
+    else if (target === "field") aimX = 150 + rng() * 120;
+  }
   const route = s.layers.topology.route;
   if (!automated && route) aimX = route.id === "center" ? 175 + rng() * 70
     : route.id === "edge" ? (rng() < 0.5 ? 55 + rng() * 70 : 295 + rng() * 70)
@@ -244,9 +271,11 @@ while (activeSec < maxActive) {
     seen.modules.size >= 9 && seen.generators.size >= 6 &&
     seen.doctrines.size >= 4 && s.permanentMutations.length >= 4 &&
     s.layers.topology.routesDone >= 6 && s.layers.topology.decisions >= 12 &&
-    s.layers.scale.cyclesDone >= 500 && s.layers.scale.packsDone >= 5 && s.layers.scale.policyChanges >= 2 &&
+    s.layers.scale.cyclesDone >= 1200 && s.layers.scale.packsDone >= 7 && s.layers.scale.policyChanges >= 2 &&
     s.layers.liveTable.requestsDone >= 3 && s.layers.liveTable.decisions >= 4 && s.layers.liveTable.interventions >= 1 &&
     s.layers.liveTable.dreamShifts >= 1 &&
+    s.layers.evolution.generation >= 18 && s.layers.evolution.decisions >= 18 &&
+    C.evolutionConfig(s).diversity >= 6 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -295,7 +324,7 @@ while (activeSec < maxActive) {
   }
   if (s.balls <= 0 || s.overheatLock > 0) { wait(Math.max(1, Math.min(15, C.regenSeconds(s)))); continue; }
   if (s.heat > 85) { if (s.balls > 2) C.ventHeat(s); wait(8); continue; }
-  const progressMark = [s.stage, s.signals, s.contractsDone, s.prestiges, s.galaxiesDone.length].join("/");
+  const progressMark = [s.stage, s.signals, s.contractsDone, s.prestiges, s.galaxiesDone.length, s.layers.evolution.generation, s.layers.liveTable.requestsDone, s.layers.scale.cyclesDone].join("/");
   if (progressMark !== lastProgressMark) { lastProgressMark = progressMark; stuckDrops = 0; }
   if (!dropOne(false)) { wait(5); continue; }
   if (++stuckDrops > 4000) { console.log("BOT UTKNĄŁ przy", progressMark, JSON.stringify({ stage: s.stage, coins: s.coins, parts: s.parts })); break; }
@@ -331,6 +360,11 @@ console.log(JSON.stringify({
     requestsFailed: s.layers.liveTable.requestsFailed, recoveries: s.layers.liveTable.recoveries,
     decisions: s.layers.liveTable.decisions, interventions: s.layers.liveTable.interventions,
     dreamShifts: s.layers.liveTable.dreamShifts, causes: s.layers.liveTable.lastCauses },
+  ewolucja: { generation: s.layers.evolution.generation, diversity: C.evolutionConfig(s).diversity,
+    traits: Object.fromEntries(C.evolutionConfig(s).traits.map(t => [t.def.id, t.level])),
+    biomass: s.layers.evolution.biomass, decisions: s.layers.evolution.decisions,
+    interventions: s.layers.evolution.interventions, failures: s.layers.evolution.failures,
+    recoveries: s.layers.evolution.recoveries, parents: s.layers.evolution.parents.length },
   decyzjeAktywne: decisions, interwencje: interventions,
   decyzjeNa35: Math.round(C.decisionRate(decisions, Math.max(1, drops - autoDrops)) * 10) / 10,
   interwencjeNa35: Math.round(C.decisionRate(interventions, Math.max(1, drops - autoDrops)) * 10) / 10,

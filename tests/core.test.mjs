@@ -1362,3 +1362,135 @@ test("P5: API kryteriów Puszka — liveTable, preview/apply i zapowiedź zmiany
   assert.equal(s.layers.liveTable.pendingChange.id, "heal");
   assert.equal(C.applyLiveTableChange(s, "nope").ok, false);
 });
+
+// ---------- P6: ewolucja lite ----------
+function evolutionState() {
+  const s = C.defaultState(0);
+  s.prestiges = 3; s.sparks = 320; s.contractsDone = 30; s.coins = 5000; s.parts = 20;
+  s.mutationOffers = [];
+  return s;
+}
+function evoBall(s, slotIndex, heat, extra = {}) {
+  return C.settleBall(s, { coins: 25, slotIndex, events: [], material: "standard",
+    heatAtSettle: heat, contractId: null, automated: false, countsForContract: true, ...extra });
+}
+
+test("P6: migracja P5, odblokowanie i pola kryteriów Puszka", () => {
+  const old = evolutionState(); delete old.layers.evolution; old.prestiges = 2; old.sparks = 220;
+  old.layers.liveTable.requestsDone = 0; old.layers.scale.cyclesDone = 0;
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(old)), 1000);
+  assert.equal(s.layers.evolution.enabled, true);
+  assert.equal(C.evolutionUnlocked(s), false);
+  for (const f of ["enabled","unlockedEver","generation","traits","parents","pendingChoice",
+    "decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in s.layers.evolution, f);
+  s.layers.liveTable.requestsDone = 3;
+  assert.equal(C.evolutionUnlocked(s), true);
+  assert.ok(s.rngStreams.evolution > 0);
+});
+
+test("P6: jawne dziedziczenie — rodzic, przyczyna i szansa przed wyborem", () => {
+  const s = evolutionState();
+  evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50);
+  assert.equal(s.layers.evolution.pendingChoice, null);
+  evoBall(s, 3, 50);
+  const p = s.layers.evolution.pendingChoice;
+  assert.equal(p.trait, "center");
+  assert.match(p.parent, /dzika linia/);
+  assert.match(p.cause, /5 dowodów/);
+  assert.ok(p.chance >= 45 && p.chance <= 92);
+  const preview = C.previewEvolution(s, "breed:center");
+  assert.equal(preview.ok, true);
+  assert.equal(preview.chance, p.chance);
+  assert.equal(preview.levelAfterFail, 0, "porażka hodowli nic nie zabiera");
+  assert.equal(s.layers.evolution.generation, 0, "preview nie mutuje");
+  const applied = C.applyEvolutionChoice(s, "breed:center");
+  assert.equal(applied.ok, true);
+  assert.equal(s.layers.evolution.generation, 1);
+  assert.equal(s.layers.evolution.parents.length, 1);
+  assert.equal(s.layers.evolution.parents[0].parent, p.parent);
+  assert.ok(s.eventLog.some((e) => e.type.startsWith("evolution.")));
+});
+
+test("P6: cechy z zachowania, bonus, automatyka i offline nie hodują", () => {
+  const s = evolutionState();
+  s.layers.evolution.traits = { edge: { level: 2, parent: "dzika linia stołu", cause: "test", chance: 80, generation: 1 } };
+  const coins = s.coins;
+  const r = evoBall(s, 0, 50);
+  assert.equal(r.evolutionResult.bonusPct, 20);
+  assert.ok(r.evolutionResult.bonusCoins >= 2);
+  assert.ok(s.coins > coins + 25);
+  const evidence = s.layers.evolution.evidence.edge;
+  const auto = C.settleBall(s, { coins: 25, slotIndex: 0, events: [], material: "standard",
+    heatAtSettle: 50, contractId: null, automated: true, countsForContract: true });
+  assert.equal(auto.evolutionResult, null);
+  assert.equal(s.layers.evolution.evidence.edge, evidence, "automatyka nie buduje dowodów");
+  s.generators.peg_bot = 2; s.lastSavedAt = 0;
+  const report = C.applyOffline(s, 2 * 3600 * 1000);
+  assert.ok(report.evolutionHypothesis);
+  assert.match(report.evolutionHypothesis.detail, /Offline nie hoduje/);
+  assert.equal(s.layers.evolution.generation, 0, "offline nie robi generacji");
+});
+
+test("P6: stabilizacja, odrzucenie, ryzyko i powrót po porażce", () => {
+  const s = evolutionState();
+  s.layers.evolution.biomass = 2;
+  evoBall(s, 0, 50); evoBall(s, 6, 50); evoBall(s, 1, 50); evoBall(s, 0, 50); evoBall(s, 6, 50);
+  assert.equal(s.layers.evolution.pendingChoice.trait, "edge");
+  const stab = C.applyEvolutionChoice(s, "stabilize:edge");
+  assert.equal(stab.ok, true); assert.equal(stab.level, 1); assert.equal(stab.biomass, 1);
+  assert.equal(s.layers.evolution.interventions, 1);
+  // Odrzucenie: celowe unikanie z przerwą i biomasą.
+  evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50);
+  assert.equal(s.layers.evolution.pendingChoice.trait, "center");
+  const rej = C.applyEvolutionChoice(s, "reject:center");
+  assert.equal(rej.ok, true); assert.equal(rej.biomass, 3);
+  evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50); evoBall(s, 3, 50);
+  assert.notEqual(s.layers.evolution.pendingChoice && s.layers.evolution.pendingChoice.trait, "center",
+    "odrzucona cecha nie wraca od razu");
+  // Ryzyko: zapowiedziana strata maks. 1 poziom.
+  const s2 = evolutionState();
+  s2.layers.evolution.traits = { heat: { level: 2, parent: "x", cause: "y", chance: 70, generation: 1 } };
+  evoBall(s2, 2, 70); evoBall(s2, 4, 70); evoBall(s2, 2, 70); evoBall(s2, 4, 70); evoBall(s2, 2, 70);
+  const prev = C.previewEvolution(s2, "risk:heat");
+  assert.equal(prev.ok, true);
+  assert.equal(prev.levelAfterSuccess, 3);
+  assert.equal(prev.levelAfterFail, 1);
+  const risk = C.applyEvolutionChoice(s2, "risk:heat");
+  assert.equal(risk.ok, true);
+  assert.ok(risk.level === 3 || risk.level === 1);
+  if (!risk.success) assert.equal(s2.layers.evolution.awaitingRecovery, true);
+});
+
+test("P6: przycięcie, flaga wyłączenia i archiwum bez duplikacji", () => {
+  const s = evolutionState();
+  s.layers.evolution.traits = { cool: { level: 2, parent: "x", cause: "y", chance: 70, generation: 2 } };
+  s.layers.evolution.generation = 2; s.layers.evolution.biomass = 12;
+  const cull = C.applyEvolutionChoice(s, "cull:cool");
+  assert.equal(cull.ok, true); assert.equal(cull.level, 1); assert.equal(cull.biomass, 11);
+  const parts = s.parts;
+  const off = C.setLayerEnabled(s, "evolution", false);
+  assert.equal(off.ok, true);
+  assert.equal(off.conversion.parts, 2);
+  assert.equal(off.conversion.archivedBiomass, 1);
+  assert.equal(s.parts, parts + 2);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true, "wcześniejsze warstwy grywalne bez P6");
+  const on = C.setLayerEnabled(s, "evolution", true);
+  assert.equal(on.ok, true);
+  assert.equal(s.layers.evolution.traits.cool.level, 1);
+  assert.equal(s.layers.evolution.biomass, 1);
+  assert.equal(s.parts, parts + 2, "brak duplikacji części");
+});
+
+test("P6: uszkodzony zapis ewolucji bez NaN i bez ukrytych cech", () => {
+  const raw = evolutionState();
+  raw.layers.evolution = { enabled: true, generation: NaN, biomass: Infinity,
+    traits: { center: { level: 99 }, nope: { level: 3 } },
+    pendingChoice: { trait: "nope", chance: 999 }, parents: [{ trait: "nope" }] };
+  const clean = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.ok(Number.isFinite(clean.layers.evolution.generation));
+  assert.ok(Number.isFinite(clean.layers.evolution.biomass));
+  assert.equal(clean.layers.evolution.traits.center.level, 3);
+  assert.equal(clean.layers.evolution.traits.nope, undefined);
+  assert.equal(clean.layers.evolution.pendingChoice, null);
+});

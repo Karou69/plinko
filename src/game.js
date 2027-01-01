@@ -852,11 +852,14 @@
       ["scale", "Skala prestiżu i polityki", layers.scale.enabled,
         "Wyłączenie: Cykle konwertują się 5:1 na Iskry, reszta Cykli oraz polityka, próg i aktywna paczka trafiają do archiwum i wracają po włączeniu bez duplikacji."],
       ["liveTable", "Żywy stół lite", layers.liveTable.enabled,
-        "Wyłączenie: Więź konwertuje się 5:1 na części, reszta Więzi oraz nastrój, odcisk, prośba i plan snu trafiają do archiwum i wracają po włączeniu bez duplikacji."]
+        "Wyłączenie: Więź konwertuje się 5:1 na części, reszta Więzi oraz nastrój, odcisk, prośba i plan snu trafiają do archiwum i wracają po włączeniu bez duplikacji."],
+      ["evolution", "Ewolucja lite", layers.evolution.enabled,
+        "Wyłączenie: biomasa konwertuje się 5:1 na części, reszta biomasy oraz cechy, rodowód i zapowiedziany wybór trafiają do archiwum i wracają po włączeniu bez duplikacji."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
-      (id !== "liveTable" || unlocked("liveTable") || layers.liveTable.bond > 0 || layers.liveTable.archived));
+      (id !== "liveTable" || unlocked("liveTable") || layers.liveTable.bond > 0 || layers.liveTable.archived) &&
+      (id !== "evolution" || unlocked("evolution") || layers.evolution.biomass > 0 || layers.evolution.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1233,13 +1236,36 @@
       <button type="button" class="ghost-btn" data-action="living-dream" data-id="${plan&&plan.allowed?"0":"1"}">${plan&&plan.allowed?"Cofnij zgodę na senne przestawienie":"Pokaż plan snu i pozwól na przestawienie"}</button>
     </div>`;
   }
+  function evolutionHtml() {
+    const cfg=C.evolutionConfig(state);
+    if(!cfg.unlocked)return `<h3>Ewolucja lite</h3>${lockedCard("evolution","Najpierw obudź żywy stół: populacja kulek zacznie dziedziczyć cechy z zachowania stołu.")}`;
+    if(!cfg.enabled)return `<h3>Ewolucja lite</h3><div class="card"><p>Warstwa jest wyłączona. Populacja i rodowód czekają w archiwum, kulki są zwykłe.</p></div>${layerToggleHtml()}`;
+    const p=cfg.pendingChoice;
+    const traitRows=cfg.traits.map(t=>`<p><strong>${t.def.glyph} ${esc(t.def.name)} poz. ${t.level}/3</strong> · dowody ${t.evidence}/3${t.suppressedUntil>0?` · odrzucona (przerwa)`:""}<br>
+      Przyczyna: ${esc(t.cause)}.${t.parent?` Rodzic: ${esc(t.parent)}.`:""} ${esc(t.def.desc)}
+      ${t.level>0?`<button type="button" class="ghost-btn" data-action="evolution-choice" data-id="cull:${t.def.id}" ${cfg.biomass<1?"disabled":""}>Przytnij za 1 biomasę</button>`:""}</p>`).join("");
+    const choiceButtons=p?`<div class="policy-grid">
+      <button type="button" class="policy-btn" data-action="evolution-choice" data-id="breed:${p.trait}">Hoduj ${esc(p.def.name)} · ${p.chance}%</button>
+      <button type="button" class="policy-btn" data-action="evolution-choice" data-id="stabilize:${p.trait}" ${cfg.biomass<2?"disabled":""}>Stabilizuj za 2 biomasy · 100%</button>
+      <button type="button" class="policy-btn" data-action="evolution-choice" data-id="risk:${p.trait}">Ryzykuj skok · ${Math.max(30,Math.min(85,p.chance-15))}%</button>
+      <button type="button" class="policy-btn" data-action="evolution-choice" data-id="reject:${p.trait}">Odrzuć · +2 biomasy</button></div>
+      <p>Rodzic: ${esc(p.parent)}. Przyczyna: ${esc(p.cause)}. Porażka hodowli nic nie zabiera; porażka ryzyka cofa cechę o 1 poziom, zapowiedziane przed wyborem.</p>`:
+      `<p>Brak zapowiedzianego wyboru. Zbuduj 5 dowodów jednej cechy ręcznymi kulkami; automatyka i offline nie hodują.</p>`;
+    const lineage=cfg.parents.length?`<p>Rodowód: ${cfg.parents.slice(-4).map(x=>`gen. ${x.generation} ${esc(x.trait||"")} ${esc(x.result)}`).join("; ")}.</p>`:"";
+    return `<h3>Ewolucja lite</h3><div class="card">
+      <p><strong>Generacja ${cfg.generation}</strong> · różnorodność ${cfg.diversity}/6 · biomasa ${cfg.biomass} · porażki ${cfg.failures} · powroty ${cfg.recoveries}</p>
+      <p>${esc(cfg.lastOutcome)}</p>
+      ${cfg.hypothesis?`<p>${esc(cfg.hypothesis)}</p>`:""}
+      ${choiceButtons}${traitRows}${lineage}
+    </div>`;
+  }
   function panelTable() {
     if (!unlocked("table")) {
-      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}${livingHtml()}`;
+      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${recursionHtml()}${topologyHtml()}${livingHtml()}${evolutionHtml()}`;
     }
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
-      ${recursionHtml()}${topologyHtml()}${livingHtml()}
+      ${recursionHtml()}${topologyHtml()}${livingHtml()}${evolutionHtml()}
       <p class="sub">Wybierz moduł, potem gniazdo na planszy albo poniżej. Przestawianie jest darmowe między kontraktami; podczas bossa stół jest zablokowany. Moduły zużywają się i trzeba je naprawiać.</p>
       <div class="socket-grid">${C.SOCKETS.map((s) => {
         const p = state.placedModules[s.id];
@@ -1560,7 +1586,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1577,7 +1603,10 @@
           " Cykli oraz polityka, próg i aktywna paczka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
         liveTable: "<p>Więź: <strong>" + layers.liveTable.bond + "</strong> → <strong>" +
           Math.floor(layers.liveTable.bond / 5) + " części</strong> (5:1), reszta " + (layers.liveTable.bond % 5) +
-          " Więzi oraz nastrój, odcisk, prośba i plan snu trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+          " Więzi oraz nastrój, odcisk, prośba i plan snu trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
+        evolution: "<p>Biomasa: <strong>" + layers.evolution.biomass + "</strong> → <strong>" +
+          Math.floor(layers.evolution.biomass / 5) + " części</strong> (5:1), reszta " + (layers.evolution.biomass % 5) +
+          " biomasy oraz cechy, rodowód i zapowiedziany wybór trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1668,6 +1697,9 @@
     }
     else if (action === "living-dream") {
       const r=C.setLivingDreamAllowed(state,id==="1"); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "evolution-choice") {
+      const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
@@ -1853,7 +1885,8 @@
     const seq = offlineReport.bestSequence ? ` Najlepsza sekwencja: slot ${offlineReport.bestSequence.slot + 1} ×${offlineReport.bestSequence.length}.` : "";
     const anomaly = offlineReport.anomaly ? " Anomalia: " + offlineReport.anomaly + "." : "";
     const living = offlineReport.liveTableSleep ? " " + offlineReport.liveTableSleep.detail : "";
-    toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly}${living} Mutacje czekają w Kontraktach.`, 12000);
+    const evolution = offlineReport.evolutionHypothesis ? " " + offlineReport.evolutionHypothesis.detail : "";
+    toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly}${living}${evolution} Mutacje czekają w Kontraktach.`, 12000);
     if (offlineReport.calibrationTarget > 0 && !state.activeContract) {
       state.offers.unshift({
         id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
@@ -1892,6 +1925,7 @@
     scale: () => C.scaleConfig(state),
     living: () => C.liveTableConfig(state),
     liveTable: () => C.liveTableConfig(state),
+    evolution: () => C.evolutionConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,
