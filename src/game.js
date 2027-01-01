@@ -848,9 +848,12 @@
       ["recursion", "Rekurencja lite", layers.recursion.enabled,
         "Wyłączenie: wstrzymana wypłata rozlicza się od razu, Głębia konwertuje się 10:1 na Iskry, reszta Głębi oraz głęboki slot/polityka trafiają do archiwum i wracają po włączeniu bez duplikacji."],
       ["topology", "Topologia stołu", layers.topology.enabled,
-        "Wyłączenie: Spoiwo konwertuje się 5:1 na części, reszta Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafiają do archiwum i wracają po włączeniu bez duplikacji."]
+        "Wyłączenie: Spoiwo konwertuje się 5:1 na części, reszta Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafiają do archiwum i wracają po włączeniu bez duplikacji."],
+      ["scale", "Skala prestiżu i polityki", layers.scale.enabled,
+        "Wyłączenie: Cykle konwertują się 5:1 na Iskry, reszta Cykli oraz polityka, próg i aktywna paczka trafiają do archiwum i wracają po włączeniu bez duplikacji."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
-      (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived));
+      (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
+      (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1304,6 +1307,30 @@
     return `<h2>Drzewa rozwoju</h2>${tabsHtml}${body}`;
   }
 
+  function scaleHtml() {
+    const cfg=C.scaleConfig(state);
+    if(!cfg.unlocked)return `<h3>Skala prestiżu i polityki proste</h3>${lockedCard("scale","Najpierw poznaj prestiż i topologię: polityka ma zarządzać imperium, nie zastępować aktywnej gry.")}`;
+    if(!cfg.enabled)return `<h3>Skala prestiżu i polityki proste</h3><div class="card"><p>Warstwa jest wyłączona. Paczka i polityka czekają w archiwum, ręczny prestiż działa jak wcześniej.</p></div>${layerToggleHtml()}`;
+    const policyButtons=cfg.policies.map(pol=>`<button type="button" class="policy-btn ${cfg.policy.id===pol.id?"active":""}" data-action="scale-policy" data-id="${pol.id}" ${cfg.policy.id===pol.id?"disabled":""}>${cfg.policy.id===pol.id?"✓ ":""}${pol.glyph} ${esc(pol.name)}</button>`).join("");
+    const thresholdButtons=C.SCALE_THRESHOLDS.map(t=>`<button type="button" class="policy-btn ${cfg.threshold===t?"active":""}" data-action="scale-threshold" data-id="${t}" ${cfg.threshold===t?"disabled":""}>${cfg.threshold===t?"✓ ":""}Próg ${t} Iskier</button>`).join("");
+    const packButtons=C.SCALE_PACKS.map(size=>{const cost=size>=1000?20:size>=100?5:0;
+      return `<button type="button" class="policy-btn" data-action="scale-pack" data-id="${size}" ${cfg.queueRemaining>0||cfg.cycles<cost?"disabled":""}>Paczka ${size} cykli${cost?" · "+cost+" Cykli":""}</button>`;}).join("");
+    const f=cfg.forecast;
+    return `<h3>Skala prestiżu i polityki proste</h3>
+      <div class="card"><p><strong>▦ Cykle: ${cfg.cycles}</strong> · polityka <strong>${cfg.policy.glyph} ${esc(cfg.policy.name)}</strong> · próg <strong>${cfg.threshold} Iskier</strong><br>
+      Paczka to statystyczne cykle imperium rozwiązywane <strong>aktywną serią ręcznych kulek</strong>, nie klikanie resetów i nie offline. Polityka zmienia bramki, rekurencję i automatykę; próg decyduje, czy model cyklu jest dość mocny.</p>
+      <p>${esc(cfg.policy.desc)}</p>
+      <p><strong>Model cyklu:</strong> średnia ${cfg.model.mean.toFixed(1)} Iskry, mediana ${cfg.model.median.toFixed(1)}, p10 ${cfg.model.p10.toFixed(1)}, p90 ${cfg.model.p90.toFixed(1)}. ${esc(cfg.model.reason)}</p>
+      <p><strong>Prognoza paczki ${cfg.packSize}:</strong> ok. ${fmt(f.sparks)} Iskier, mediana ${f.medianSparks.toFixed(1)}/cykl, ok. ${f.manualBalls} ręcznych kulek, +${f.cyclesCurrency} Cykli z ukończenia.</p>
+      ${cfg.queueRemaining>0?`<p><strong>Paczka działa:</strong> zostało ${cfg.queueRemaining}/${cfg.queueTotal} cykli, postęp serii ${Math.floor(cfg.progress)}/${cfg.progressNeed}. ${cfg.gate?esc(cfg.gate.reason):"Następna ręczna kulka posuwa paczkę."}</p>`:`<p>${esc(cfg.lastOutcome||"")}</p>`}
+      ${cfg.lastReport?`<p><strong>Raport imperium:</strong> ostatnia paczka ${cfg.lastReport.packSize} cykli, +${fmt(cfg.lastReport.sparks)} Iskier, mediana ${cfg.lastReport.medianSparks.toFixed(1)}/cykl, polityka ${esc(C.SCALE_POLICIES[cfg.lastReport.policy].name)}, bramki ${cfg.lastReport.gateStops}.</p>`:""}
+      <div class="meta"><span class="pill">Cykle rozwiązane ${fmt(cfg.cyclesDone)}</span><span class="pill">Prestiże z paczek ${fmt(cfg.prestigesFromPacks)}</span><span class="pill">Iskry z paczek ${fmt(cfg.sparksFromPacks)}</span><span class="pill">Bramki ${cfg.gateStops}</span></div>
+      <h4>Polityka imperium</h4><div class="policy-row">${policyButtons}</div>
+      <h4>Próg modelu cyklu</h4><div class="policy-row">${thresholdButtons}</div>
+      <h4>Uruchom paczkę</h4><div class="policy-row">${packButtons}</div>
+      <p>Offline i automatyka nie rozwiązują cykli. Boss, mutacja i galaktyka mogą zatrzymać paczkę zależnie od polityki; przyczyna jest pokazana przed dalszą grą.</p>
+      </div>`;
+  }
   function panelPrestige() {
     const gain = C.prestigeGain(state);
     const resetStats = `<h3>Zapis i statystyki</h3>
@@ -1327,6 +1354,7 @@
           <p>${esc(d.desc)}</p><p>Biegów: ${(state.doctrineRuns || {})[d.id] || 0}</p>
           <button class="primary-btn" data-action="prestige" data-id="${d.id}" ${gain <= 0 ? "disabled" : ""}>Prestiż jako ${esc(d.name)} (+${gain} Iskier)…</button></div>`).join("")}
       </div>` : lockedCard("doctrines")}
+      ${scaleHtml()}
       <h3>Galaktyka biegu</h3>
       ${unlocked("galaxies") ? `<p class="sub">Galaktykę wybierasz tylko na początku biegu, przed pierwszym zrzutem i kontraktami. Boss etapu 5 w galaktyce daje Rdzeń.</p>
       ${Object.values(C.GALAXIES).map((g) => `<div class="card ${state.galaxy === g.id ? "node owned" : ""}">
@@ -1506,7 +1534,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1517,7 +1545,10 @@
           (layers.recursion.depth % 10) + " Głębi oraz głęboki slot/polityka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
         topology: "<p>Spoiwo: <strong>" + layers.topology.binder + "</strong> → <strong>" +
           Math.floor(layers.topology.binder / 5) + " części</strong> (5:1), reszta " + (layers.topology.binder % 5) +
-          " Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
+          " Spoiwa oraz krawędzie, membrana, blueprinty i kontrakt trasy trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>",
+        scale: "<p>Cykle: <strong>" + layers.scale.cycles + "</strong> → <strong>" +
+          Math.floor(layers.scale.cycles / 5) + " Iskier</strong> (5:1), reszta " + (layers.scale.cycles % 5) +
+          " Cykli oraz polityka, próg i aktywna paczka trafią do archiwum i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1585,6 +1616,15 @@
     else if (action === "topology-apply-blueprint") { const r=C.applyTopologyBlueprint(state,Number(id)); if(r.ok){_topoHistSig="";rebuildBoard();} handleResult(r,r.ok?r.detail:null); }
     else if (action === "topology-route") { const r=C.startTopologyRoute(state,id); handleResult(r,r.ok?r.detail:null); }
     else if (action === "topology-abandon-route") { const r=C.abandonTopologyRoute(state); handleResult(r,r.ok?r.detail:null); }
+    else if (action === "scale-policy") {
+      const r=C.applyScalePolicy(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "scale-threshold") {
+      const r=C.setScaleThreshold(state,Number(id)); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "scale-pack") {
+      const r=C.startPrestigePack(state,Number(id)); handleResult(r,r.ok?r.detail:null);
+    }
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
       if (!m) return;
@@ -1804,6 +1844,7 @@
     chain: () => C.ensureLayers(state).chain,
     recursion: () => C.recursionConfig(state),
     topology: () => C.topologyConfig(state),
+    scale: () => C.scaleConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

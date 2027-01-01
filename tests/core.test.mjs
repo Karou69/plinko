@@ -1024,10 +1024,10 @@ test("P3: Spoiwo tylko za ręczne trasy, kontrakt trasy premiuje inne prawa", ()
   }
   assert.equal(s.layers.topology.route, null);
   assert.equal(s.layers.topology.routesDone, 1);
-  assert.equal(s.layers.topology.binder, 4, "3 Spoiwa + premia za zwierciadło");
+  assert.equal(s.layers.topology.binder, 5, "3 Spoiwa + premia za zwierciadło + szyna brzegowa");
   const auto = settleTopology(s, { automated: true });
   assert.equal(auto.topologyResult, null);
-  assert.equal(s.layers.topology.binder, 4, "automatyka nie farmi Spoiwa");
+  assert.equal(s.layers.topology.binder, 5, "automatyka nie farmi Spoiwa");
   const twin = settleTopology(s, { countsForContract: false });
   assert.equal(twin.topologyResult, null);
 });
@@ -1084,4 +1084,133 @@ test("P3: offline i boss nie farmią Spoiwa, uszkodzony zapis bez NaN", () => {
   assert.deepEqual(clean.layers.topology.edges, ["s0-s4"]);
   assert.equal(clean.layers.topology.binder, 0);
   assert.ok(Number.isFinite(clean.layers.topology.loads["s0-s4"]));
+});
+
+
+function scaleState() {
+  const s = topologyState("well", "center", "edges");
+  s.prestiges = 2; s.sparks = 160; s.stage = 5; s.highestStage = 5;
+  s.contractsDone = 30; s.signals = 0; s.mutationOffers = []; s.galaxy = "none";
+  s.layers.topology.routesDone = 3;
+  return s;
+}
+function settleScaleManual(s, extra = {}) {
+  return C.settleBall(s, { coins: 10, slotIndex: 2, events: [], material: "standard",
+    heatAtSettle: s.heat, automated: false, countsForContract: true, contractId: null,
+    fieldCrossings: 0, topologyEdges: [], topologyNodes: [], topologyHits: 0,
+    topologyOverloads: 0, ...extra });
+}
+
+test("P4: migracja P3 dodaje skalę, odblokowanie stopniowe i definicja decyzji", () => {
+  const old = topologyState(); delete old.layers.scale; old.coins = 8888;
+  const s = C.sanitizeState(JSON.parse(JSON.stringify(old)), 1000);
+  assert.equal(s.coins, 8888);
+  assert.equal(s.layers.scale.enabled, true);
+  assert.equal(C.scaleUnlocked(s), false);
+  s.prestiges = 2;
+  assert.equal(C.scaleUnlocked(s), true);
+  assert.ok(s.rngStreams.scale > 0);
+  assert.match(C.DECISION_DEFINITION, /decyzje\/35/);
+  assert.equal(C.decisionRate(70, 70), 35);
+  assert.equal(C.decisionRate(17.1, 90), 6.65);
+});
+
+test("P4: polityki zmieniają bramki, rekurencję i automatykę, nie tylko mnożnik", () => {
+  const s = scaleState();
+  s.mutationOffers = ["cool_reactor"];
+  assert.equal(C.applyScalePolicy(s, "guardian").ok, true);
+  assert.equal(C.scaleGate(s).id, "mutation");
+  assert.equal(s.layers.recursion.policy, "ask");
+  assert.equal(C.applyScalePolicy(s, "sprinter").ok, true);
+  assert.equal(C.scaleGate(s), null, "sprinter świadomie omija bramkę mutacji");
+  assert.equal(s.layers.recursion.policy, "cash_small");
+  assert.equal(s.automation.heatCap, 65);
+  assert.equal(C.applyScalePolicy(s, "cartographer").ok, true);
+  assert.equal(s.layers.recursion.policy, "dive1");
+  assert.ok(C.scaleModel(s).mean > 0);
+  assert.equal(C.setScaleThreshold(s, 28).ok, true);
+  assert.equal(s.layers.scale.threshold, 28);
+});
+
+test("P4: paczka rozwiązuje się aktywną serią, automatyka i offline nie farmią", () => {
+  const s = scaleState();
+  assert.equal(C.applyScalePolicy(s, "sprinter").ok, true);
+  assert.equal(C.setScaleThreshold(s, 8).ok, true);
+  const prestiges = s.prestiges, sparks = s.sparks;
+  assert.equal(C.startPrestigePack(s, 10).ok, true);
+  settleScaleManual(s, { automated: true });
+  assert.equal(s.layers.scale.cyclesDone, 0, "automatyka nie rozwiązuje cykli");
+  s.generators.peg_bot = 2; s.lastSavedAt = 0;
+  C.applyOffline(s, 4 * 3600 * 1000);
+  assert.equal(s.layers.scale.cyclesDone, 0, "offline nie rozwiązuje cykli");
+  for (let i = 0; i < 40 && s.layers.scale.queueRemaining > 0; i++) settleScaleManual(s);
+  assert.equal(s.layers.scale.queueRemaining, 0);
+  assert.equal(s.layers.scale.cyclesDone, 10);
+  assert.equal(s.prestiges, prestiges + 10);
+  assert.ok(s.sparks > sparks);
+  assert.equal(s.layers.scale.packsDone, 1);
+  assert.ok(s.layers.scale.lastReport.sparks > 0);
+  assert.ok([s.sparks, s.prestiges, s.layers.scale.cycles].every(Number.isFinite));
+});
+
+test("P4: bramka boss/mutacja zatrzymuje paczkę z przyczyną i wznawia po decyzji", () => {
+  const s = scaleState();
+  C.applyScalePolicy(s, "guardian"); C.setScaleThreshold(s, 8);
+  assert.equal(C.startPrestigePack(s, 10).ok, true);
+  s.signals = 3;
+  const stopped = settleScaleManual(s);
+  assert.equal(s.layers.scale.cyclesDone, 0);
+  assert.match(s.layers.scale.lastGate, /boss/);
+  assert.ok(stopped.scaleResult.gate);
+  s.signals = 0;
+  for (let i = 0; i < 40 && s.layers.scale.queueRemaining > 0; i++) settleScaleManual(s);
+  assert.equal(s.layers.scale.cyclesDone, 10);
+  assert.ok(s.layers.scale.gateStops >= 1);
+});
+
+test("P4: model paczki skaluje się do miliona bez alokacji i waliduje z samplerem", () => {
+  const s = scaleState();
+  const forecast = C.simulatePrestigePack(s, { count: 1000000, packSize: 1000, policy: "archivist", threshold: 28 });
+  assert.equal(forecast.prestiges, 1000000);
+  assert.ok(forecast.sparks > 1000000 && Number.isFinite(forecast.sparks));
+  assert.ok(forecast.medianSparks > 0 && forecast.p90Sparks >= forecast.p10Sparks);
+  const dist = C.sampleDistribution(s, { samples: 160, seed: 4242, topology: C.TOPOLOGY_PRESETS.edges });
+  assert.ok(dist.meanPayout > 0 && dist.routeRate > 0.15);
+  const model = C.scaleModel(s, { policy: "guardian", threshold: 16 });
+  assert.ok(model.mean >= 1 && model.mean <= 40);
+});
+
+test("P4: flaga wyłączenia konwertuje Cykle i archiwizuje paczkę bez duplikacji", () => {
+  const s = scaleState();
+  C.applyScalePolicy(s, "cartographer"); C.setScaleThreshold(s, 16);
+  s.layers.scale.cycles = 12;
+  assert.equal(C.startPrestigePack(s, 10).ok, true);
+  const sparks = s.sparks;
+  const off = C.setLayerEnabled(s, "scale", false);
+  assert.equal(off.ok, true);
+  assert.equal(off.conversion.sparks, 2);
+  assert.equal(off.conversion.archivedCycles, 2);
+  assert.equal(s.sparks, sparks + 2);
+  assert.equal(s.layers.scale.queueRemaining, 0);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true, "wcześniejsze warstwy grywalne bez P4");
+  const on = C.setLayerEnabled(s, "scale", true);
+  assert.equal(on.ok, true);
+  assert.equal(s.layers.scale.cycles, 2);
+  assert.equal(s.layers.scale.queueRemaining, 10);
+  assert.equal(s.layers.scale.policy, "cartographer");
+  assert.equal(s.sparks, sparks + 2, "brak duplikacji Iskier");
+});
+
+test("P4: uszkodzony zapis skali i wielkie prestiże bez NaN/Infinity", () => {
+  const raw = scaleState();
+  raw.prestiges = 999999999; raw.sparks = Infinity;
+  raw.layers.scale = { enabled: true, cycles: NaN, policy: "nope", threshold: 999,
+    packSize: 777, queueRemaining: Infinity, lastReport: { sparks: Infinity } };
+  const clean = C.sanitizeState(JSON.parse(JSON.stringify(raw)), 1000);
+  assert.ok(Number.isFinite(clean.prestiges));
+  assert.ok(Number.isFinite(clean.sparks));
+  assert.equal(clean.layers.scale.policy, "guardian");
+  assert.ok(C.SCALE_THRESHOLDS.includes(clean.layers.scale.threshold));
+  assert.ok(C.SCALE_PACKS.includes(clean.layers.scale.packSize));
+  assert.ok(Number.isFinite(clean.layers.scale.queueRemaining));
 });

@@ -156,7 +156,7 @@
   const TOPOLOGY_PRESETS = Object.freeze({
     funnel: { id:"funnel", name:"Lejek środka", glyph:"▽", desc:"Prowadzi przepływ do środka i głębokiego slotu centralnego. Ryzyko: przeciążenie tras i słabsze kontrakty krawędzi.",
       edges:["s0-s4","s2-s5","s4-s8","s5-s8","s7-s8"], membrane:"s5-s8", membraneDir:1 },
-    edges: { id:"edges", name:"Trasy krawędzi", glyph:"⇤⇥", desc:"Rozdziela przepływ na boki. Dobra do kontraktów krawędzi i omijania pieczęci środka, słabsza w środku.",
+    edges: { id:"edges", name:"Trasy krawędzi", glyph:"⇤⇥", desc:"Szyna brzegowa: zewnętrzne krawędzie ładują kulkę i odbijają ją do środka. Dobra do kontraktów krawędzi i omijania pieczęci środka, słabsza bez kontroli przeciążenia.",
       edges:["s0-s3","s2-s6","s3-s7","s6-s9","s9-s11"], membrane:"s3-s7", membraneDir:1 },
     zigzag: { id:"zigzag", name:"Zygzak", glyph:"⌁", desc:"Przerzuca kulkę między stronami. Buduje łańcuch przeciwnej strony i trasy mieszane, ale rozrzut rośnie.",
       edges:["s0-s4","s4-s7","s5-s9","s8-s11","s7-s8"], membrane:"s7-s8", membraneDir:1 }
@@ -189,6 +189,31 @@
     dive2: { id: "dive2", name: "Nurkuj do poziomu 2", desc: "Po mini-stole poziom 2 rozlicza się statystycznie bez pytania." }
   });
 
+  // P4 skala prestiżu + polityki proste: paczki cykli statystycznych
+  // rozwiązywane aktywną serią, bramki zatrzymują automat z przyczyną.
+  const SCALE_POLICIES = Object.freeze({
+    guardian: { id:"guardian", name:"Strażnik bramek", glyph:"⛨", threshold:16, progressNeed:7, batch:1,
+      sparkFactor:1.12, variance:0.12, cycleEvery:10, recursionPolicy:"ask", heatCap:45, reserve:2,
+      gates:["boss","mutation","galaxy","route","recursion"],
+      desc:"Zatrzymuje paczkę przed bossem, mutacją, galaktyką, kontraktem trasy i decyzją głębi. Rekurencja pyta zawsze. Wolniej, ale żadna bramka nie ginie w statystyce." },
+    sprinter: { id:"sprinter", name:"Sprinter paczek", glyph:"»", threshold:8, progressNeed:6, batch:2,
+      sparkFactor:0.56, variance:0.22, cycleEvery:12, recursionPolicy:"cash_small", heatCap:65, reserve:1,
+      gates:["boss"],
+      desc:"Niski próg i szybsze cykle, zatrzymuje się tylko na bossie. Małe wypłaty głębi wypłacają się same, automatyka trzyma wyższe ciepło. Mniej Iskier z cyklu." },
+    cartographer: { id:"cartographer", name:"Kartograf tras", glyph:"⌁", threshold:16, progressNeed:7, batch:1,
+      sparkFactor:0.88, variance:0.16, cycleEvery:8, recursionPolicy:"dive1", heatCap:55, reserve:2,
+      gates:["boss","mutation","recursion"],
+      desc:"Paczka żyje z topologii: polityka sama zaczyna kontrakty tras krawędzi/zygzaka, a rekurencja nurkuje poziom 1. Bez krawędzi cykl jest słabszy." },
+    archivist: { id:"archivist", name:"Archiwista cykli", glyph:"▦", threshold:28, progressNeed:9, batch:1,
+      sparkFactor:1.45, variance:0.3, cycleEvery:5, recursionPolicy:"dive2", heatCap:50, reserve:3,
+      gates:["boss","mutation","galaxy"],
+      desc:"Wysoki próg: czeka na mocne cykle, daje więcej Iskier i Cykli, ale paczka stoi, gdy model jest za słaby. Rekurencja nurkuje do poziomu 2." }
+  });
+  const SCALE_PACKS = Object.freeze([1,10,100,1000]);
+  const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
+  const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
+  function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
+
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function round1(v) { return Math.round(v * 10) / 10; }
   function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
@@ -220,8 +245,13 @@
         bestMult: 1, lastOutcome: "Slot otworzy się po pierwszym prestiżu albo przy 50 Iskrach." },
       topology: { enabled: true, unlockedEver: false, binder: 0, archivedBinder: 0,
         edges: [], membrane: null, membraneDir: 1, loads: {}, blueprints: [null,null,null],
-        route: null, archived: null, traversals: 0, overloads: 0, routesDone: 0, routesFailed: 0,
-        decisions: 0, lastOutcome: "Topologia otworzy się po poznaniu rekurencji: 3 wejścia w głęboki slot albo 100 Iskier." }
+        route: null, archived: null, traversals: 0, overloads: 0, routesDone: 0, routesFailed: 0, edgeFloorStreak: 0,
+        decisions: 0, lastOutcome: "Topologia otworzy się po poznaniu rekurencji: 3 wejścia w głęboki slot albo 100 Iskier." },
+      scale: { enabled:true, unlockedEver:false, cycles:0, archivedCycles:0, policy:"guardian",
+        threshold:16, packSize:10, queueRemaining:0, queueTotal:0, progress:0,
+        packsDone:0, cyclesDone:0, prestigesFromPacks:0, sparksFromPacks:0,
+        gateStops:0, decisions:0, policyChanges:0, lastGate:null, lastReport:null, archived:null,
+        lastOutcome:"Skala prestiżu otworzy się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras." }
     };
   }
   function sanitizeRecursionPending(raw) {
@@ -263,7 +293,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -353,19 +383,55 @@
       route: isObj(t.archived.route) && TOPOLOGY_ROUTES[t.archived.route.id] ? {
         id: t.archived.route.id, progress: clamp(int(t.archived.route.progress, 0), 0, 9),
         ballsLeft: clamp(int(t.archived.route.ballsLeft, 0), 0, 9) } : null } : null;
-    for (const k of ["traversals","overloads","routesDone","routesFailed","decisions"])
+    for (const k of ["traversals","overloads","routesDone","routesFailed","decisions","edgeFloorStreak"])
       out.topology[k] = clamp(int(t[k], 0), 0, 1000000000);
     out.topology.lastOutcome = typeof t.lastOutcome === "string" ? t.lastOutcome.slice(0, 220) : base.topology.lastOutcome;
+    const sc = isObj(raw && raw.scale) ? raw.scale : {};
+    out.scale = { ...base.scale, ...sc };
+    out.scale.enabled = sc.enabled !== false;
+    out.scale.unlockedEver = !!sc.unlockedEver;
+    out.scale.cycles = clamp(int(sc.cycles,0),0,1000000000);
+    out.scale.archivedCycles = clamp(int(sc.archivedCycles,0),0,4);
+    out.scale.policy = SCALE_POLICIES[sc.policy] ? sc.policy : "guardian";
+    out.scale.threshold = SCALE_THRESHOLDS.includes(int(sc.threshold,16)) ? int(sc.threshold,16) : SCALE_POLICIES[out.scale.policy].threshold;
+    out.scale.packSize = SCALE_PACKS.includes(int(sc.packSize,10)) ? int(sc.packSize,10) : 10;
+    out.scale.queueRemaining = clamp(int(sc.queueRemaining,0),0,1000000000);
+    out.scale.queueTotal = clamp(Math.max(out.scale.queueRemaining,int(sc.queueTotal,0)),0,1000000000);
+    out.scale.progress = clamp(num(sc.progress,0),0,20);
+    for (const k of ["packsDone","cyclesDone","prestigesFromPacks","sparksFromPacks","gateStops","decisions","policyChanges"])
+      out.scale[k]=clamp(int(sc[k],0),0,1000000000000);
+    out.scale.lastGate = typeof sc.lastGate==="string" ? sc.lastGate.slice(0,180) : null;
+    out.scale.lastReport = isObj(sc.lastReport) ? {
+      packSize:clamp(int(sc.lastReport.packSize,0),0,1000000000),
+      cycles:clamp(int(sc.lastReport.cycles,0),0,1000000000),
+      sparks:clamp(int(sc.lastReport.sparks,0),0,1000000000000),
+      cyclesCurrency:clamp(int(sc.lastReport.cyclesCurrency,0),0,1000000),
+      meanSparks:clamp(num(sc.lastReport.meanSparks,0),0,1000),
+      medianSparks:clamp(num(sc.lastReport.medianSparks,0),0,1000),
+      gateStops:clamp(int(sc.lastReport.gateStops,0),0,1000000),
+      policy:SCALE_POLICIES[sc.lastReport.policy]?sc.lastReport.policy:out.scale.policy,
+      threshold:clamp(int(sc.lastReport.threshold,out.scale.threshold),0,100)
+    } : null;
+    out.scale.archived = isObj(sc.archived) ? {
+      policy:SCALE_POLICIES[sc.archived.policy]?sc.archived.policy:"guardian",
+      threshold:SCALE_THRESHOLDS.includes(int(sc.archived.threshold,16))?int(sc.archived.threshold,16):16,
+      packSize:SCALE_PACKS.includes(int(sc.archived.packSize,10))?int(sc.archived.packSize,10):10,
+      queueRemaining:clamp(int(sc.archived.queueRemaining,0),0,1000000000),
+      queueTotal:clamp(int(sc.archived.queueTotal,0),0,1000000000),
+      progress:clamp(num(sc.archived.progress,0),0,20)
+    } : null;
+    out.scale.lastOutcome = typeof sc.lastOutcome==="string" ? sc.lastOutcome.slice(0,220) : base.scale.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
+    if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -553,6 +619,192 @@
     }
     return {ok:false,reason:"Nieznane wydanie Spoiwa."};
   }
+
+  // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
+  // statystyczne cykle imperium rozwiązują się aktywną serią gracza,
+  // a polityka decyduje o progach, bramkach i zachowaniu wcześniejszych warstw.
+  function scaleUnlocked(state) {
+    const layers=ensureLayers(state);
+    return layers.scale.unlockedEver || layers.scale.cyclesDone>0 ||
+      (state.prestiges||0)>=2 || (state.sparks||0)>=150 || layers.topology.routesDone>=3;
+  }
+  function scaleGate(state, policyId) {
+    const layers=ensureLayers(state), pol=SCALE_POLICIES[policyId||layers.scale.policy]||SCALE_POLICIES.guardian;
+    const gates=new Set(pol.gates);
+    if (gates.has("boss") && state.activeContract && state.activeContract.boss)
+      return {id:"boss",reason:"Bramka: aktywny boss. Paczka stoi, żeby boss nie zniknął w statystyce."};
+    if (gates.has("boss") && (state.signals||0)>=3)
+      return {id:"boss",reason:"Bramka: boss etapu jest gotowy (3 sygnały). Pokonaj go albo zmień politykę na Sprintera tylko świadomie."};
+    if (gates.has("mutation") && (state.mutationOffers||[]).length)
+      return {id:"mutation",reason:"Bramka: wybór mutacji 1 z 3 czeka. Polityka nie wybiera mutacji za gracza."};
+    if (gates.has("galaxy") && state.galaxy!=="none" && (state.stage||1)<5)
+      return {id:"galaxy",reason:"Bramka: galaktyka biegu nie ma jeszcze bossa etapu 5. Paczka nie farmi Rdzeni."};
+    if (gates.has("route") && layers.topology.route)
+      return {id:"route",reason:"Bramka: kontrakt trasy jest aktywny. Dokończ trasę, paczka ruszy dalej."};
+    if (gates.has("recursion") && layers.recursion.pending)
+      return {id:"recursion",reason:"Bramka: decyzja głębi czeka. Wypłać albo nurkuj ręcznie."};
+    return null;
+  }
+  function scaleModel(state, options) {
+    const opts=options||{}, layers=ensureLayers(state), sc=layers.scale;
+    const pol=SCALE_POLICIES[opts.policy||sc.policy]||SCALE_POLICIES.guardian;
+    const threshold=SCALE_THRESHOLDS.includes(int(opts.threshold,sc.threshold))?int(opts.threshold,sc.threshold):pol.threshold;
+    const bp=opts.blueprint||tableBlueprint(state,0);
+    const topo=bp.topology||{};
+    let base=7 + Math.min(4,Math.max(0,(state.stage||1)-1))*2.1 + Math.min(6,(state.contractsDone||0)/18) +
+      Math.min(4,(state.prestiges||0)*0.08) + ((state.trees&&state.trees.sparks)||[]).length*0.55;
+    if (bp.field) base += bp.field.law==="well"?1.1:bp.field.law==="mirror"?0.7:0.9;
+    if (topo.edges&&topo.edges.length) base += Math.min(2.4,topo.edges.length*0.42);
+    if (pol.id==="cartographer") base += topo.edges&&topo.edges.length>=3?0.8:-2.2;
+    if (layers.recursion.slotChosen) base += 0.8;
+    if (state.automation&&state.automation.unlocked) base += 0.7;
+    if (state.galaxy&&state.galaxy!=="none") base += 1.2;
+    if (hasNode(state,"sparks","spark_magnet")) base*=1.3;
+    const thresholdFactor=0.92+threshold/140;
+    const mean=clamp(base*pol.sparkFactor*thresholdFactor,1,40);
+    const spread=Math.max(0.7,mean*pol.variance);
+    return {policy:pol,threshold,base,mean,median:clamp(mean-spread*0.12,1,40),
+      p10:clamp(mean-spread*1.28,0,40),p90:clamp(mean+spread*1.28,0,40),
+      progressNeed:pol.progressNeed,batch:pol.batch,blueprint:bp,
+      ready:mean>=threshold*0.72, reason:mean>=threshold*0.72?"Model cyklu spełnia próg polityki.":
+        `Model cyklu ${mean.toFixed(1)} Iskry jest poniżej progu ${threshold}. Obniż próg, popraw build/topologię albo wybierz Sprintera.`};
+  }
+  function simulatePrestigePack(state, options) {
+    const opts=options||{}, count=clamp(int(opts.count,10),1,1000000);
+    const model=scaleModel(state,opts), seed=int(opts.seed,state.rngStreams&&state.rngStreams.scale||67)||67;
+    const rng=mulberry32(seed), values=[];
+    let sparks=0;
+    // Dla milionów nie alokujemy tablicy: momenty i kwantyle z modelu,
+    // próbka tylko do walidacji rozkładu przy małych paczkach.
+    const sampleN=Math.min(count,2000);
+    for(let i=0;i<sampleN;i++){
+      const v=clamp(model.mean+(rng()*2-1)*model.mean*model.policy.variance*1.4,0,40);
+      values.push(v); if(count<=2000)sparks+=v;
+    }
+    if(count>2000)sparks=model.mean*count;
+    values.sort((a,b)=>a-b);
+    const at=q=>values[clamp(Math.floor(q*(values.length-1)),0,values.length-1)]||model.mean;
+    const series=Math.ceil(count/(model.batch*(opts.packSize>=1000?100:opts.packSize>=100?10:opts.packSize>=10?2:1)));
+    return {count,policy:model.policy.id,threshold:model.threshold,meanSparks:model.mean,
+      medianSparks:count<=2000?at(0.5):model.median,p10Sparks:at(0.1),p90Sparks:at(0.9),
+      sparks:Math.round(sparks),prestiges:count,series,manualBalls:series*model.progressNeed,
+      cyclesCurrency:Math.floor(count/model.policy.cycleEvery),ready:model.ready,reason:model.reason,
+      gate:scaleGate(state,model.policy.id)};
+  }
+  function scaleConfig(state) {
+    const layers=ensureLayers(state),sc=layers.scale,model=scaleModel(state);
+    return {enabled:sc.enabled,unlocked:scaleUnlocked(state),cycles:sc.cycles,
+      policy:SCALE_POLICIES[sc.policy],policies:Object.values(SCALE_POLICIES),
+      threshold:sc.threshold,packSize:sc.packSize,queueRemaining:sc.queueRemaining,
+      queueTotal:sc.queueTotal,progress:sc.progress,progressNeed:model.progressNeed,
+      packsDone:sc.packsDone,cyclesDone:sc.cyclesDone,prestigesFromPacks:sc.prestigesFromPacks,
+      sparksFromPacks:sc.sparksFromPacks,gateStops:sc.gateStops,decisions:sc.decisions,
+      policyChanges:sc.policyChanges,lastGate:sc.lastGate,lastReport:sc.lastReport,
+      lastOutcome:sc.lastOutcome,model:{mean:model.mean,median:model.median,p10:model.p10,p90:model.p90,ready:model.ready,reason:model.reason},
+      gate:scaleGate(state),forecast:simulatePrestigePack(state,{count:sc.packSize,packSize:sc.packSize})};
+  }
+  function applyScalePolicy(state, policyId, countDecision) {
+    const layers=ensureLayers(state),sc=layers.scale,pol=SCALE_POLICIES[policyId];
+    if(!pol)return{ok:false,reason:"Nieznana polityka skali prestiżu."};
+    if(!sc.enabled)return{ok:false,reason:"Warstwa skali prestiżu jest wyłączona w prototypie."};
+    if(!scaleUnlocked(state))return{ok:false,reason:"Skala prestiżu odblokuje się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras."};
+    const changed=sc.policy!==policyId;
+    sc.policy=policyId; sc.unlockedEver=true;
+    if(changed&&countDecision!==false){sc.decisions+=1;sc.policyChanges+=1;}
+    layers.recursion.policy=pol.recursionPolicy;
+    if(state.automation){state.automation.heatCap=pol.heatCap;state.automation.reserve=pol.reserve;}
+    sc.lastOutcome=`Polityka imperium: ${pol.glyph} ${pol.name}. ${pol.desc}`;
+    emitEvent(state,"policy.decision","player",sc.lastOutcome);
+    return{ok:true,policy:pol,detail:sc.lastOutcome};
+  }
+  function setScaleThreshold(state, threshold) {
+    const layers=ensureLayers(state),sc=layers.scale,t=int(threshold,0);
+    if(!sc.enabled||!scaleUnlocked(state))return{ok:false,reason:"Skala prestiżu nie jest aktywna."};
+    if(!SCALE_THRESHOLDS.includes(t))return{ok:false,reason:"Próg polityki to 8, 16 albo 28 Iskier modelu cyklu."};
+    if(sc.threshold!==t){sc.threshold=t;sc.decisions+=1;sc.policyChanges+=1;}
+    const model=scaleModel(state);
+    sc.lastOutcome=`Próg paczki: ${t} Iskier. Model cyklu ${model.mean.toFixed(1)} Iskry, mediana ${model.median.toFixed(1)}. ${model.reason}`;
+    emitEvent(state,"policy.decision","player",sc.lastOutcome);
+    return{ok:true,threshold:t,model,detail:sc.lastOutcome};
+  }
+  function startPrestigePack(state, packSize) {
+    const layers=ensureLayers(state),sc=layers.scale,size=int(packSize,sc.packSize);
+    if(!sc.enabled)return{ok:false,reason:"Warstwa skali prestiżu jest wyłączona w prototypie."};
+    if(!scaleUnlocked(state))return{ok:false,reason:"Skala prestiżu odblokuje się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras."};
+    if(!SCALE_PACKS.includes(size))return{ok:false,reason:"Paczka to 1, 10, 100 albo 1000 cykli."};
+    if(sc.queueRemaining>0)return{ok:false,reason:`Paczka już działa: zostało ${sc.queueRemaining}/${sc.queueTotal} cykli.`};
+    const cost=size>=1000?20:size>=100?5:0;
+    if(sc.cycles<cost)return{ok:false,reason:`Paczka ${size} wymaga ${cost} Cykli, masz ${sc.cycles}. Cykle daje ukończona paczka według polityki.`};
+    const forecast=simulatePrestigePack(state,{count:size,packSize:size});
+    sc.cycles-=cost;sc.packSize=size;sc.queueRemaining=size;sc.queueTotal=size;sc.progress=0;
+    sc.unlockedEver=true;sc.decisions+=1;sc.lastGate=forecast.gate?forecast.gate.reason:null;
+    sc.lastOutcome=`Paczka ${size} cykli uruchomiona polityką ${SCALE_POLICIES[sc.policy].name}. Prognoza: ok. ${forecast.sparks} Iskier, mediana ${forecast.medianSparks.toFixed(1)}/cykl, ok. ${forecast.manualBalls} ręcznych kulek aktywnej serii. Offline i automatyka nie rozwiązują cykli.`;
+    emitEvent(state,"scale.pack_started","player",sc.lastOutcome);
+    return{ok:true,packSize:size,cost,forecast,detail:sc.lastOutcome};
+  }
+  function resolveScaleCycles(state, wanted) {
+    const layers=ensureLayers(state),sc=layers.scale,pol=SCALE_POLICIES[sc.policy];
+    const count=Math.min(sc.queueRemaining,Math.max(0,int(wanted,0)));
+    if(count<=0)return null;
+    const model=scaleModel(state);
+    let seed=(state.rngStreams.scale=(state.rngStreams.scale*1664525+1013904223)>>>0)||67;
+    const rng=mulberry32(seed); let sparks=0; const vals=[];
+    for(let i=0;i<count;i++){
+      const v=clamp(Math.round(model.mean+(rng()*2-1)*model.mean*pol.variance*1.4),0,40);
+      sparks+=v;vals.push(v);
+    }
+    vals.sort((a,b)=>a-b);
+    const cyclesCurrency=Math.floor((sc.cyclesDone%pol.cycleEvery+count)/pol.cycleEvery);
+    sc.queueRemaining-=count;sc.cyclesDone+=count;sc.prestigesFromPacks+=count;
+    sc.sparksFromPacks+=sparks;sc.cycles=clamp(sc.cycles+cyclesCurrency,0,1000000000);
+    state.prestiges=(state.prestiges||0)+count;state.sparks=(state.sparks||0)+sparks;
+    const report={packSize:sc.queueTotal,cycles:count,sparks,cyclesCurrency,
+      meanSparks:sparks/count,medianSparks:vals[Math.floor((vals.length-1)/2)]||0,
+      gateStops:sc.gateStops,policy:sc.policy,threshold:sc.threshold};
+    if(sc.queueRemaining<=0){
+      sc.packsDone+=1;sc.lastReport={...report,packSize:sc.queueTotal,
+        cycles:sc.queueTotal,sparks:sc.lastReport&&sc.lastReport.packSize===sc.queueTotal?sc.lastReport.sparks+sparks:sparks};
+      sc.lastOutcome=`Paczka ukończona: +${count} cykli w tej serii, łącznie ${sc.queueTotal} prestiży z paczki. Raport imperium zapisany; wybierz kolejną politykę/próg świadomie.`;
+      emitEvent(state,"scale.pack_done","policy",sc.lastOutcome);
+    } else {
+      sc.lastOutcome=`Paczka: rozwiązano ${count} cykli, +${sparks} Iskier${cyclesCurrency?`, +${cyclesCurrency} Cykli`:""}. Zostało ${sc.queueRemaining}/${sc.queueTotal}.`;
+      emitEvent(state,"scale.cycles_resolved","policy",sc.lastOutcome);
+    }
+    return{...report,queueRemaining:sc.queueRemaining,detail:sc.lastOutcome};
+  }
+  function advancePrestigePack(state, outcome) {
+    const layers=ensureLayers(state),sc=layers.scale;
+    if(!sc.enabled||sc.queueRemaining<=0||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    const pol=SCALE_POLICIES[sc.policy];
+    // Kartograf dokłada decyzję trasy, zamiast tylko mnożyć dochód.
+    if(pol.id==="cartographer"&&layers.topology.enabled&&topologyUnlocked(state)&&layers.topology.edges.length&&!layers.topology.route&&!(state.activeContract&&state.activeContract.boss)){
+      const routeId=sc.cyclesDone%2?"zigzag":"edge";
+      if(startTopologyRoute(state,routeId).ok)sc.decisions+=1;
+    }
+    const gate=scaleGate(state);
+    if(gate){
+      if(sc.lastGate!==gate.reason){sc.gateStops+=1;sc.lastGate=gate.reason;sc.lastOutcome=gate.reason;
+        emitEvent(state,"scale.gate_stop","policy",gate.reason);}
+      return{ok:false,gate,detail:gate.reason,queueRemaining:sc.queueRemaining};
+    }
+    sc.lastGate=null;
+    const model=scaleModel(state);
+    if(!model.ready){
+      const reason=model.reason;
+      if(sc.lastGate!==reason){sc.gateStops+=1;sc.lastGate=reason;sc.lastOutcome=reason;
+        emitEvent(state,"scale.gate_stop","policy",reason);}
+      return{ok:false,gate:{id:"threshold",reason},detail:reason,queueRemaining:sc.queueRemaining};
+    }
+    let gain=1;
+    if(outcome.topologyRouteDone)gain+=2;
+    if(outcome.recursionReturn)gain+=1;
+    if(outcome.contractDone)gain+=2;
+    sc.progress+=gain;
+    if(sc.progress<pol.progressNeed)return{ok:true,progress:sc.progress,progressNeed:pol.progressNeed,queueRemaining:sc.queueRemaining};
+    sc.progress-=pol.progressNeed;
+    const batch=pol.batch*(sc.packSize>=1000?100:sc.packSize>=100?10:sc.packSize>=10?2:1);
+    return resolveScaleCycles(state,batch);
+  }
   // Wspólny blueprint stołu: ten sam opis zasila stół główny, mini-stół,
   // sampler histogramu, prognozę rekurencji i przyszłe reaktory/fabrykę.
   // Blueprint jest danymi, nie runtime; nie mutuje stanu.
@@ -590,6 +842,8 @@
         heatBand: state.heat >= 75 ? "danger" : state.heat >= 45 ? "risk" : "safe"
       },
       policy: {
+        scale: { policy: layers.scale.policy, threshold: layers.scale.threshold,
+          packSize: layers.scale.packSize, queueRemaining: layers.scale.queueRemaining },
         recursion: r.policy,
         automation: state.automation ? {
           unlocked: !!state.automation.unlocked, on: !!state.automation.on,
@@ -791,7 +1045,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -862,6 +1116,21 @@
       layer.depth = clamp(layer.archivedDepth || 0, 0, 9);
       layer.archivedDepth = 0;
       emitEvent(state, "layer.enabled", "prototype", "Rekurencja włączona; głęboki slot i reszta Głębi wróciły z archiwum.");
+    }
+    else if (!enabled && layerId === "scale") {
+      const cycles=layer.cycles||0, sparks=Math.floor(cycles/5);
+      state.sparks+=sparks; layer.archivedCycles=cycles%5;
+      layer.archived={policy:layer.policy,threshold:layer.threshold,packSize:layer.packSize,
+        queueRemaining:layer.queueRemaining,queueTotal:layer.queueTotal,progress:layer.progress};
+      layer.cycles=0;layer.queueRemaining=0;layer.queueTotal=0;layer.progress=0;
+      conversion={cycles,sparks,archivedCycles:layer.archivedCycles,rate:"5 Cykli = 1 Iskra, reszta i paczka/polityka do archiwum"};
+      emitEvent(state,"layer.disabled","prototype",`Skala prestiżu wyłączona; ${cycles} Cykli zamieniono na ${sparks} Iskier, paczka zarchiwizowana.`);
+    } else if (enabled && layerId === "scale") {
+      if(layer.archived){layer.policy=layer.archived.policy;layer.threshold=layer.archived.threshold;
+        layer.packSize=layer.archived.packSize;layer.queueRemaining=layer.archived.queueRemaining;
+        layer.queueTotal=layer.archived.queueTotal;layer.progress=layer.archived.progress;layer.archived=null;}
+      layer.cycles=clamp(layer.archivedCycles||0,0,4);layer.archivedCycles=0;
+      emitEvent(state,"layer.enabled","prototype","Skala prestiżu włączona; polityka, paczka i reszta Cykli wróciły z archiwum.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -1092,7 +1361,7 @@
       lastMaterial: "standard",
       schemaVersion: 1,
       layers: defaultLayers(),
-      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41, topology: 53 },
+      rngStreams: { contracts: 1000, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67 },
       eventLog: [],
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
@@ -1143,9 +1412,9 @@
       if (!pair.options.some((o) => o.id === s.upgrades[pair.id])) delete s.upgrades[pair.id];
     }
     if (!DOCTRINES[s.doctrine]) s.doctrine = null;
-    s.sparks = Math.max(0, int(s.sparks, 0));
+    s.sparks = clamp(int(s.sparks, 0), 0, 1000000000000);
     s.cores = Math.max(0, int(s.cores, 0));
-    s.prestiges = Math.max(0, int(s.prestiges, 0));
+    s.prestiges = clamp(int(s.prestiges, 0), 0, 1000000000000);
     if (!GALAXIES[s.galaxy]) s.galaxy = "none";
     s.galaxiesDone = Array.isArray(s.galaxiesDone) ? s.galaxiesDone.filter((g) => GALAXIES[g]) : [];
     s.automation = { ...base.automation, ...(isObj(s.automation) ? s.automation : {}) };
@@ -1604,11 +1873,16 @@
           route.ballsLeft-=1;
           if (route.progress>=def.target) {
             const lawBonus=layers.fields.law && layers.fields.law!=="sticky" ? 1 : 0;
-            const rewardBinder=3+lawBonus;
+            const outerEdges=edgeIds.filter(id=>{const e=TOPOLOGY_EDGE_BY_ID[id];
+              const a=SOCKETS.find(x=>x.id===e.from),b=SOCKETS.find(x=>x.id===e.to);
+              return (a.x<150&&b.x<150)||(a.x>270&&b.x>270);}).length;
+            const edgeBonus=route.id==="edge"&&outerEdges>=1?1:0;
+            const rewardBinder=3+lawBonus+edgeBonus;
             t.binder=clamp(t.binder+rewardBinder,0,999); state.parts+=2; t.routesDone+=1;
+            if(route.id==="edge")state.heat=clamp(state.heat-4,0,100); // edges: Spoiwo/części/chłodzenie kosztem monet
             binderGained+=rewardBinder;
-            routeResult={id:route.id,done:true,progress:route.progress,target:def.target,ballsLeft:route.ballsLeft,rewardBinder,rewardParts:2,lawBonus};
-            t.lastOutcome=`${def.name} ukończony: +${rewardBinder} Spoiwa i +2 części${lawBonus?" (premia za prawo inne niż lepkie)":""}.`;
+            routeResult={id:route.id,done:true,progress:route.progress,target:def.target,ballsLeft:route.ballsLeft,rewardBinder,rewardParts:2,lawBonus,edgeBonus,outerEdges};
+            t.lastOutcome=`${def.name} ukończony: +${rewardBinder} Spoiwa i +2 części${lawBonus?" (premia za prawo inne niż lepkie)":""}${edgeBonus?" (szyna brzegowa +1 Spoiwo)":""}${route.id==="edge"?" i -4% ciepła":""}.`;
             t.route=null; messages.push(t.lastOutcome);
             emitEvent(state,"topology.route_done","player",t.lastOutcome);
           } else if (route.ballsLeft<=0) {
@@ -1699,8 +1973,13 @@
       else if (c.edges > c.edgeLimit && c.type === "precision") contractResult = finishContract(state, false, "za dużo krawędzi");
       else if (c.ballsLeft <= 0) contractResult = finishContract(state, false, "skończyły się kulki kontraktu");
     }
+    const scaleResult=advancePrestigePack(state,{...outcome,
+      topologyRouteDone:!!(topologyResult&&topologyResult.route&&topologyResult.route.done),
+      contractDone:!!(contractResult&&contractResult.success),
+      recursionReturn:!!outcome.recursionReturn});
+    if(scaleResult&&(scaleResult.cycles||scaleResult.gate))messages.push(scaleResult.detail);
     checkAchievements(state);
-    return { coins, messages, contractResult, chainResult, fieldResult, topologyResult };
+    return { coins, messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -2373,7 +2652,7 @@
         layers.recursion.unlockedEver = true;
         layers.recursion.pending = null; layers.recursion.seal = 0; layers.recursion.echo = 0;
         return layers; })(),
-      rngStreams: state.rngStreams || { contracts: state.contractSeed, fields: 17, chain: 29, recursion: 41, topology: 53 },
+      rngStreams: state.rngStreams || { contracts: state.contractSeed, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67 },
       eventLog: (state.eventLog || []).slice(-20),
       mutationOffers: generateMutationOffers(state),
       migratedFrom: state.migratedFrom
@@ -2590,15 +2869,29 @@
       ball.topologyCooldowns[edge.id]=ball.age+1.4;
       const dx=target.x-mod.x, dy=target.y-mod.y, len=Math.hypot(dx,dy)||1;
       if (edge.membrane && ((edge.membraneDir>0)!==forward)) {
-        ball.vx-=dx/len*95; ball.vy-=dy/len*45;
+        const outerMembrane=(mod.x<150&&target.x<150)||(mod.x>270&&target.x>270);
+        if(outerMembrane&&!ball.edgeValveUsed){
+          ball.edgeValveUsed=true;ball.edgeCharge=(ball.edgeCharge||0)+1;
+          ball.vx+=(mod.x<210?1:-1)*72;ball.vy=Math.max(ball.vy,120);
+          ball.events.push("topology_edge_valve");events.push("topology_edge_valve");
+        } else { ball.vx-=dx/len*95; ball.vy-=dy/len*45; }
         ball.events.push("topology_membrane"); events.push("topology_membrane");
         continue;
       }
       const load=clamp(num(t.loads[edge.id],0),0,20);
       const overloaded=load>=4;
-      const impulse=(overloaded?20:44)*(ball.material==="heavy"?0.78:ball.material==="light"?1.12:1);
+      const outer=(mod.x<150&&target.x<150)||(mod.x>270&&target.x>270);
+      const side=mod.x<210?-1:1;
+      const impulse=(overloaded?20:outer?52:44)*(ball.material==="heavy"?0.78:ball.material==="light"?1.12:1);
       ball.vx+=dx/len*impulse; ball.vy+=dy/len*impulse*0.55+18;
-      if ((ball.topologyHits||0)<3) ball.valueMult+=0.02;
+      if(outer&&!overloaded){
+        // Tożsamość edges: szyna brzegowa ładuje kulkę i odbija ją do środka,
+        // zamiast tylko wypychać w niskie sloty. Przeciążenie kasuje odbicie.
+        ball.edgeCharge=(ball.edgeCharge||0)+1;
+        ball.vx+=-side*(16+Math.min(2,ball.edgeCharge)*8);
+        
+        ball.events.push("topology_edge_bank");events.push("topology_edge_bank");
+      } else if ((ball.topologyHits||0)<3) ball.valueMult+=0.02;
       ball.topologyHits=(ball.topologyHits||0)+1;
       if (!ball.topologyEdges.includes(edge.id)) ball.topologyEdges.push(edge.id);
       for (const node of [edge.from,edge.to]) if (!ball.topologyNodes.includes(node)) ball.topologyNodes.push(node);
@@ -2821,6 +3114,12 @@
       if (ball.slotIndex === 3) slotMult *= 1.45;
       else if (ball.slotIndex === 2 || ball.slotIndex === 4) slotMult *= 0.62;
     }
+    if ((ball.slotIndex===0||ball.slotIndex===6) && (ball.edgeCharge||0)>=2 && !ball.automated) {
+      const topo=ensureLayers(state).topology;
+      if ((topo.edgeFloorStreak||0)<3) { slotMult=Math.max(slotMult,0.55); topo.edgeFloorStreak=(topo.edgeFloorStreak||0)+1; ball.edgeFloor=true; }
+    } else if (ball.slotIndex!==0&&ball.slotIndex!==6) {
+      const topo=ensureLayers(state).topology; topo.edgeFloorStreak=0;
+    }
     let value = ball.valueMult;
     if (state.doctrine === "alchemist") value *= ball.material === "standard" ? 0.82 : 1.28;
     if (state.galaxy === "heavy" && ball.material === "heavy") value *= 1.35;
@@ -2854,7 +3153,8 @@
     const topo=ensureLayers(state).topology;
     if (topo.enabled && topologyUnlocked(state) && topo.edges.length) {
       const avgLoad=topo.edges.reduce((a,id)=>a+(topo.loads[id]||0),0)/topo.edges.length;
-      mult *= 1 + Math.min(0.08, topo.edges.length*0.016) - Math.min(0.05, Math.max(0,avgLoad-3)*0.01);
+      const outerCount=topo.edges.filter(id=>{const e=TOPOLOGY_EDGE_BY_ID[id];const a=SOCKETS.find(x=>x.id===e.from),b=SOCKETS.find(x=>x.id===e.to);return(a.x<150&&b.x<150)||(a.x>270&&b.x>270);}).length;
+      mult *= 1 + Math.min(0.08, topo.edges.length*0.016) + Math.min(0.05,outerCount*0.012) - Math.min(0.05, Math.max(0,avgLoad-3)*0.01);
     }
     return 5.2 * slotAvg * mat.value * (1.08 + clamp(power || 0, 0, 1) * 0.12) *
       heatPayoutMultiplier(state, state.heat || 0) * (1 + (state.stage - 1) * 0.16) * mult;
@@ -3055,7 +3355,7 @@
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
   const LAYER_IDS = ["contracts","table","materials","mutations","fields","chain","boss","idle","duty",
-    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","coresTree",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","recursion","topology","scale","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
@@ -3082,6 +3382,7 @@
       ["galaxies", "Galaktyki", (state.prestiges || 0) >= 1, "Odblokuje się po pierwszym prestiżu. Galaktykę wybierasz na początku biegu."],
       ["recursion", "Rekurencja lite", recursionUnlocked(state), "Odblokuje się po pierwszym prestiżu albo przy 50 Iskrach. Jeden slot otworzy się do mini-stołu: wypłać albo nurkuj głębiej."],
       ["topology", "Topologia stołu", topologyUnlocked(state), "Odblokuje się po 3 wejściach w głęboki slot albo przy 100 Iskrach. Moduły staną się węzłami sieci, a krawędzie i membrana poprowadzą przepływ kulek."],
+      ["scale", "Skala prestiżu i polityki", scaleUnlocked(state), "Odblokuje się po 2 prestiżach, przy 150 Iskrach albo po 3 kontraktach tras. Paczki cykli rozwiązują się aktywną serią, a polityka zatrzymuje automat na bramkach."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -3163,6 +3464,17 @@
         `${def.desc} Postęp ${topology.route.progress}/${def.target}, zostało ${topology.route.ballsLeft} ręcznych kulek. Nagroda: Spoiwo i części.`,
         topology.route.progress, def.target, "tras", "table", "Zobacz trasę");
     }
+    const scale=ensureLayers(state).scale;
+    if(scaleUnlocked(state)&&scale.enabled&&scale.queueRemaining>0&&scale.lastGate){
+      return goal("Skala prestiżu: bramka",scale.lastGate,
+        "Paczka stoi z widoczną przyczyną. Rozwiąż bramkę albo świadomie zmień politykę/próg w panelu Prestiż; offline nie ruszy paczki.",
+        scale.queueTotal-scale.queueRemaining,scale.queueTotal,"cykli","prestige","Zobacz politykę paczki");
+    }
+    if(scaleUnlocked(state)&&scale.enabled&&scale.cyclesDone===0&&scale.queueRemaining===0){
+      return goal("Skala prestiżu i polityki","Wybierz politykę i uruchom pierwszą paczkę",
+        "Polityka zmienia bramki, rekurencję i automatykę, a paczka 1/10/100 cykli rozwiązuje się ręcznymi kulkami. To tysiące prestiży bez klikania resetów, ale nie bez aktywnej gry.",
+        0,1,"paczka","prestige","Otwórz skalę prestiżu");
+    }
     if (done === 0 && (state.drops || 0) === 0 && (state.prestiges || 0) === 0) {
       return goal("Pierwszy kontrakt · krok 1/3", "Wybierz kontrakt",
         "Otwórz kontrakty i porównaj stawkę, limit kulek, nagrodę oraz warunek porażki. Zwykły kontrakt przyjmiesz jednym kliknięciem, bez dodatkowego potwierdzenia.",
@@ -3198,6 +3510,7 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -3216,6 +3529,8 @@
     setRecursionPolicy, spendDepth, cashOutRecursion, beginRecursionDive,
     createInnerBall, settleInnerBall, resolveRecursionLevel2,
     topologyUnlocked, topologyConfig, setTopologyPreset, toggleTopologyEdge,
+    scaleUnlocked, scaleConfig, scaleGate, scaleModel, simulatePrestigePack,
+    applyScalePolicy, setScaleThreshold, startPrestigePack, advancePrestigePack,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };

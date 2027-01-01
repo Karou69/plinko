@@ -278,6 +278,41 @@ click("layer-toggle", "topology");
 check("ponowne włączenie topologii przywraca układ bez duplikacji",
   T.topology().enabled && T.topology().edges.length === 5 && T.topology().route.id === "edge");
 
+// --- P4 skala prestiżu i polityki proste ---
+T.state.prestiges = Math.max(T.state.prestiges, 2);
+T.state.sparks = Math.max(T.state.sparks, 160);
+T.state.layers.scale.cycles = 7;
+T.refresh();
+check("skala prestiżu odblokowana po 2 prestiżach/150 Iskrach",
+  T.unlocks().find((l) => l.id === "scale").unlocked);
+let scalePanel = T.openPanel("prestige");
+check("panel skali pokazuje polityki, progi, paczki, prognozę i bramki",
+  /Skala prestiżu i polityki proste/.test(scalePanel) && /Strażnik bramek/.test(scalePanel) &&
+  /Sprinter paczek/.test(scalePanel) && /Kartograf tras/.test(scalePanel) &&
+  /Archiwista cykli/.test(scalePanel) && /Model cyklu/.test(scalePanel) &&
+  /Prognoza paczki/.test(scalePanel) && /Offline i automatyka nie rozwiązują cykli/.test(scalePanel));
+click("scale-policy", "cartographer");
+check("wybór polityki zmienia rekurencję i automatykę",
+  T.scale().policy.id === "cartographer" && T.state.layers.recursion.policy === "dive1" &&
+  T.state.automation.heatCap === 55);
+click("scale-threshold", "8");
+check("próg polityki zmienia się z przyczyną w panelu",
+  T.scale().threshold === 8 && /Próg paczki: 8/.test(T.panelHtml()));
+click("scale-pack", "10");
+check("paczka startuje aktywną serią z prognozą",
+  T.scale().queueRemaining === 10 && /Paczka 10 cykli/.test(T.panelHtml()));
+T.openPanel("prestige");
+click("layer-toggle", "scale");
+check("flaga skali pokazuje konwersję Cykli 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie skali konwertuje Cykle i archiwizuje paczkę",
+  !T.scale().enabled && T.scale().queueRemaining === 0);
+T.openPanel("prestige");
+click("layer-toggle", "scale");
+check("ponowne włączenie skali przywraca paczkę bez duplikacji",
+  T.scale().enabled && T.scale().queueRemaining === 10 && T.scale().policy.id === "cartographer");
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

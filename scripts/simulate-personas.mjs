@@ -54,10 +54,8 @@ function runSeries(personaId, law, zone, seed, balls = 35, fieldsEnabled = true)
     if (chain.condition === "boundary" && law && fieldsEnabled) {
       const z = C.FIELD_ZONES[s.layers.fields.zone];
       aim = (z.x0 + z.x1) / 2 + (rand() * 2 - 1) * 45;
-      decisions++;
     } else if (chain.condition === "opposite" && chain.lastSlot != null) {
       aim = chain.lastSlot <= 2 ? 300 + rand() * 60 : chain.lastSlot >= 4 ? 60 + rand() * 60 : aim;
-      decisions++;
     }
     const power = persona.power[0] + rand() * (persona.power[1] - persona.power[0]);
     const ball = C.createBall(s, { x: aim, material: persona.material, power, rng: rand });
@@ -114,6 +112,7 @@ const zones = ["left", "center", "right"];
 const combos = [];
 for (const law of laws) for (const zone of zones) combos.push([law, zone]);
 
+console.log("Definicja decyzji: "+C.DECISION_DEFINITION);
 console.log("Persony P1 (24 seedy × 35 ręcznych kulek na kombinację prawo×strefa):");
 const personaBest = {};
 const optimalLawWins = { sticky: 0, mirror: 0, well: 0 };
@@ -139,7 +138,7 @@ for (const personaId of Object.keys(PERSONAS)) {
     `${PERSONAS[personaId].label.padEnd(17)} najlepszy: ${best.law}/${best.zone} ` +
     `monet/kulkę ${best.coinsPerBall.toFixed(2)}, środek ${(best.centerRate * 100).toFixed(0)}%, ` +
     `krawędzie ${(best.edgeRate * 100).toFixed(0)}%, granice/kulkę ${best.crossingsPerBall.toFixed(2)}, ` +
-    `decyzje ${best.decisions.toFixed(1)}, interwencje ${best.interventions.toFixed(1)}, ` +
+    `decyzje/35 ${C.decisionRate(best.decisions,35).toFixed(1)}, interwencje/35 ${C.decisionRate(best.interventions,35).toFixed(1)}, ` +
     `szczyt łańcucha ${best.chainPeak.toFixed(1)}, odłamki ${best.shards.toFixed(1)}, ` +
     `złamania ${best.breaks.toFixed(1)}, powroty ${best.recoveries.toFixed(1)}, σ ${best.stdDev.toFixed(1)}`
   );
@@ -169,7 +168,7 @@ for (let seed = 1; seed <= SEEDS; seed++) {
 ablationOn /= SEEDS; ablationOff /= SEEDS; decisionsOn /= SEEDS; decisionsOff /= SEEDS;
 const ablationDelta = ablationOff > 0 ? (ablationOn - ablationOff) / ablationOff : 0;
 console.log(`Ablacja ekonomiczna: z polem ${ablationOn.toFixed(2)} monet/kulkę, bez pól ${ablationOff.toFixed(2)} ` +
-  `(${(ablationDelta * 100).toFixed(1)}%), decyzje ${decisionsOn.toFixed(1)} vs ${decisionsOff.toFixed(1)}`);
+  `(${(ablationDelta * 100).toFixed(1)}%), decyzje/35 ${C.decisionRate(decisionsOn,35).toFixed(1)} vs ${C.decisionRate(decisionsOff,35).toFixed(1)}`);
 
 // Strategie w 130% optimum dochodowego.
 const optimum = personaBest.optimal.coinsPerBall;
@@ -231,7 +230,7 @@ function runRecursionPersona(personaId, seed, balls = 160) {
   assert.equal(C.chooseFieldLaw(s, lawByPersona[personaId][0], lawByPersona[personaId][1]).ok, true);
   assert.equal(C.chooseDeepSlot(s, persona.deepSlot).ok, true);
   const board = C.createBoard(s);
-  let coins = 0, decisions = 0, entries = 0, cashes = 0, dives = 0, deepDives = 0;
+  let coins = 0, decisions = 0, interventions = 0, entries = 0, cashes = 0, dives = 0, deepDives = 0;
   let failures = 0, recoveries = 0, nextChanged = 0, returns = 0;
   let entryAimBucket = null, awaitingNextAim = false, failedLast = false;
   const payouts = [];
@@ -239,8 +238,8 @@ function runRecursionPersona(personaId, seed, balls = 160) {
 
   for (let i = 0; i < balls; i++) {
     const rec = s.layers.recursion;
-    if (rec.depth >= 3 && s.heat > 78 && C.spendDepth(s, "stabilize").ok) decisions++;
-    else if (rec.depth >= 7 && !rec.echo && C.spendDepth(s, "echo").ok) decisions++;
+    if (rec.depth >= 3 && s.heat > 78 && C.spendDepth(s, "stabilize").ok) { decisions++; interventions++; }
+    else if (rec.depth >= 7 && !rec.echo && C.spendDepth(s, "echo").ok) { decisions++; interventions++; }
 
     let aim = base.aim[0] + rand() * (base.aim[1] - base.aim[0]);
     if (rec.seal > 0) {
@@ -255,7 +254,6 @@ function runRecursionPersona(personaId, seed, balls = 160) {
     } else if (s.layers.chain.condition === "boundary") {
       const z = C.FIELD_ZONES[s.layers.fields.zone];
       aim = (z.x0 + z.x1) / 2 + (rand() * 2 - 1) * 45;
-      decisions++;
     }
     if (awaitingNextAim) {
       if (aimBucket(aim) !== entryAimBucket || rec.seal > 0 || rec.echo > 0 || rec.awaitingRecovery) nextChanged++;
@@ -312,7 +310,7 @@ function runRecursionPersona(personaId, seed, balls = 160) {
   }
   const mean = coins / balls;
   const variance = payouts.reduce((acc, v) => acc + (v - mean) ** 2, 0) / balls;
-  return { persona: personaId, coinsPerBall: mean, decisions, entries, cashes, dives, deepDives,
+  return { persona: personaId, coinsPerBall: mean, decisions, interventions, entries, cashes, dives, deepDives,
     failures, recoveries, nextChanged, returns, depthEnd: s.layers.recursion.depth,
     bestMult: s.layers.recursion.bestMult, stdDev: Math.sqrt(variance) };
 }
@@ -325,14 +323,14 @@ for (const personaId of Object.keys(P2_PERSONAS)) {
   for (let seed = 1; seed <= SEEDS; seed++) runs.push(runRecursionPersona(personaId, seed * 15485863 + personaId.length * 977));
   const avg = (key) => runs.reduce((a, r) => a + r[key], 0) / runs.length;
   const sum = (key) => runs.reduce((a, r) => a + r[key], 0);
-  const r = { coinsPerBall: avg("coinsPerBall"), decisions: avg("decisions"), entries: avg("entries"),
+  const r = { coinsPerBall: avg("coinsPerBall"), decisions: avg("decisions"), interventions: avg("interventions"), entries: avg("entries"),
     cashes: avg("cashes"), dives: avg("dives"), deepDives: avg("deepDives"),
     failures: avg("failures"), recoveries: avg("recoveries"), nextChanged: avg("nextChanged"),
     returns: avg("returns"), depthEnd: avg("depthEnd"), bestMult: avg("bestMult"), stdDev: avg("stdDev") };
   p2Best[personaId] = r;
   for (const key of Object.keys(p2Totals)) p2Totals[key] += sum(key);
   console.log(
-    `${P2_PERSONAS[personaId].label.padEnd(17)} monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje ${r.decisions.toFixed(1)}, ` +
+    `${P2_PERSONAS[personaId].label.padEnd(17)} monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje/35 ${C.decisionRate(r.decisions,160).toFixed(1)}, interwencje/35 ${C.decisionRate(r.interventions,160).toFixed(1)}, ` +
     `wejścia ${r.entries.toFixed(1)}, wypłaty ${r.cashes.toFixed(1)}, nurkowania ${r.dives.toFixed(1)}, poziom2 ${r.deepDives.toFixed(1)}, ` +
     `zmiana następnego celu ${(r.returns ? r.nextChanged / r.returns * 100 : 0).toFixed(0)}%, porażki ${r.failures.toFixed(1)}, ` +
     `powroty ${r.recoveries.toFixed(1)}, Głębia na końcu ${r.depthEnd.toFixed(1)}, najlepszy ×${r.bestMult.toFixed(2)}, σ ${r.stdDev.toFixed(1)}`
@@ -343,7 +341,7 @@ const p2DiveShare = p2Totals.entries ? p2Totals.dives / p2Totals.entries : 0;
 const p2NextShare = p2Totals.returns ? p2Totals.nextChanged / p2Totals.returns : 0;
 console.log(`P2 łącznie: wejścia ${p2Totals.entries}, wypłaty ${(p2CashShare * 100).toFixed(1)}%, ` +
   `nurkowania ${(p2DiveShare * 100).toFixed(1)}%, poziom2 ${p2Totals.deepDives}, ` +
-  `powrót zmienia następną decyzję ${(p2NextShare * 100).toFixed(1)}%, decyzje ${p2Totals.decisions}`);
+  `powrót zmienia następną decyzję ${(p2NextShare * 100).toFixed(1)}%, decyzje/35 ${C.decisionRate(p2Totals.decisions,SEEDS*5*160).toFixed(1)}`);
 assert.ok(p2Totals.entries >= 500, "P2 musi mieć dość wejść do oceny");
 assert.ok(p2CashShare >= 0.2, "wypłata co najmniej 20% wejść P2");
 assert.ok(p2DiveShare >= 0.2, "nurkowanie co najmniej 20% wejść P2");
@@ -453,7 +451,7 @@ function topologyBase(personaId,presetId){
 function runTopologyPersona(personaId,presetId,seed,balls=120){
   const persona=P3_PERSONAS[personaId], base=PERSONAS[personaId], rand=rng(seed);
   const s=topologyBase(personaId,presetId);
-  let board=C.createBoard(s), coins=0, centers=0, edges=0, routeBalls=0, decisions=presetId?1:0;
+  let board=C.createBoard(s), coins=0, centers=0, edges=0, routeBalls=0, decisions=presetId?1:0, interventions=0;
   let overloads=0, nextChanged=0, overloadEvents=0, awaiting=false, lastAimBucket=null;
   const payouts=[];
   const bucket=x=>x<150?"left":x>270?"right":"center";
@@ -462,8 +460,8 @@ function runTopologyPersona(personaId,presetId,seed,balls=120){
     const topo=s.layers.topology;
     if(presetId && !topo.route && i>0 && i%28===0 && C.startTopologyRoute(s,persona.route).ok) decisions++;
     const maxLoad=Math.max(0,...Object.values(topo.loads||{}));
-    if(presetId && maxLoad>=4 && topo.binder>=1 && C.spendBinder(s,"vent").ok){decisions++;nextChanged++;}
-    else if(presetId && s.layers.chain.value>=4 && topo.membrane && rand()<0.35 && C.spendChain(s,"reroute").ok) decisions++;
+    if(presetId && maxLoad>=4 && topo.binder>=1 && C.spendBinder(s,"vent").ok){decisions++;interventions++;nextChanged++;}
+    else if(presetId && s.layers.chain.value>=4 && topo.membrane && rand()<0.35 && C.spendChain(s,"reroute").ok){decisions++;interventions++;}
     let aim=base.aim[0]+rand()*(base.aim[1]-base.aim[0]);
     if(persona.route==="edge") aim=rand()<0.5?70+rand()*70:280+rand()*70;
     else if(persona.route==="zigzag") aim=i%2?285+rand()*65:70+rand()*65;
@@ -489,7 +487,7 @@ function runTopologyPersona(personaId,presetId,seed,balls=120){
   }
   const mean=coins/balls, variance=payouts.reduce((a,v)=>a+(v-mean)**2,0)/balls;
   return {persona:personaId,preset:presetId,coinsPerBall:mean,centerRate:centers/balls,edgeRate:edges/balls,
-    routeRate:routeBalls/balls,decisions,binder:s.layers.topology.binder,overloads,
+    routeRate:routeBalls/balls,decisions,interventions,binder:s.layers.topology.binder,overloads,
     routesDone:s.layers.topology.routesDone,routesFailed:s.layers.topology.routesFailed,
     nextChanged,overloadEvents,stdDev:Math.sqrt(variance)};
 }
@@ -499,10 +497,10 @@ for(const personaId of Object.keys(P3_PERSONAS)){
   for(let seed=1;seed<=SEEDS;seed++)runs.push(runTopologyPersona(personaId,P3_PERSONAS[personaId].preset,seed*32452843+personaId.length*733));
   const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
   const r={preset:P3_PERSONAS[personaId].preset,coinsPerBall:avg("coinsPerBall"),centerRate:avg("centerRate"),
-    edgeRate:avg("edgeRate"),routeRate:avg("routeRate"),decisions:avg("decisions"),binder:avg("binder"),
+    edgeRate:avg("edgeRate"),routeRate:avg("routeRate"),decisions:avg("decisions"),interventions:avg("interventions"),binder:avg("binder"),
     overloads:avg("overloads"),routesDone:avg("routesDone"),routesFailed:avg("routesFailed"),stdDev:avg("stdDev")};
   p3Best[personaId]=r;
-  console.log(`${P3_PERSONAS[personaId].label.padEnd(17)} ${r.preset.padEnd(7)} monet/kulkę ${r.coinsPerBall.toFixed(2)}, środek ${(r.centerRate*100).toFixed(0)}%, krawędzie ${(r.edgeRate*100).toFixed(0)}%, trasy≥2 ${(r.routeRate*100).toFixed(0)}%, decyzje ${r.decisions.toFixed(1)}, Spoiwo ${r.binder.toFixed(1)}, kontrakty tras ${r.routesDone.toFixed(1)}/${(r.routesDone+r.routesFailed).toFixed(1)}, przeciążenia ${r.overloads.toFixed(1)}, σ ${r.stdDev.toFixed(1)}`);
+  console.log(`${P3_PERSONAS[personaId].label.padEnd(17)} ${r.preset.padEnd(7)} monet/kulkę ${r.coinsPerBall.toFixed(2)}, środek ${(r.centerRate*100).toFixed(0)}%, krawędzie ${(r.edgeRate*100).toFixed(0)}%, trasy≥2 ${(r.routeRate*100).toFixed(0)}%, decyzje/35 ${C.decisionRate(r.decisions,120).toFixed(1)}, interwencje/35 ${C.decisionRate(r.interventions,120).toFixed(1)}, Spoiwo ${r.binder.toFixed(1)}, kontrakty tras ${r.routesDone.toFixed(1)}/${(r.routesDone+r.routesFailed).toFixed(1)}, przeciążenia ${r.overloads.toFixed(1)}, σ ${r.stdDev.toFixed(1)}`);
 }
 // Różnorodność blueprintów: per seed najlepszy preset dla persony optymalnej.
 const presetWins={funnel:0,edges:0,zigzag:0,none:0};
@@ -530,10 +528,129 @@ for(let seed=1;seed<=SEEDS;seed++){
   centerOn+=on.centerRate;centerOff+=off.centerRate;
 }
 topoOn/=SEEDS;topoOff/=SEEDS;decOn/=SEEDS;decOff/=SEEDS;centerOn/=SEEDS;centerOff/=SEEDS;
-console.log(`Ablacja topologii: z trasami ${topoOn.toFixed(2)} monet/kulkę, bez ${topoOff.toFixed(2)} (${((topoOn-topoOff)/topoOff*100).toFixed(1)}%), decyzje ${decOn.toFixed(1)} vs ${decOff.toFixed(1)}, środek ${(centerOn*100).toFixed(0)}% vs ${(centerOff*100).toFixed(0)}%`);
+console.log(`Ablacja topologii: z trasami ${topoOn.toFixed(2)} monet/kulkę, bez ${topoOff.toFixed(2)} (${((topoOn-topoOff)/topoOff*100).toFixed(1)}%), decyzje/35 ${C.decisionRate(decOn,90).toFixed(1)} vs ${C.decisionRate(decOff,90).toFixed(1)}, środek ${(centerOn*100).toFixed(0)}% vs ${(centerOff*100).toFixed(0)}%`);
 const maxPresetShare=Math.max(...Object.values(presetWins))/(SEEDS*Object.keys(P3_PERSONAS).length);
 assert.ok(presetsWithin130.length>=3,"co najmniej 3 blueprinty w 130% optimum P3");
 assert.ok(maxPresetShare<=0.6,"jeden blueprint nie dominuje ponad 60% seedów P3");
 assert.ok(Object.values(p3Best).every(r=>r.routeRate>0.15&&r.decisions>2),"każda persona używa tras i podejmuje decyzje P3");
 assert.ok(Math.abs((topoOn-topoOff)/topoOff)>=0.03||decOn>decOff+2,"ablacja topologii zmienia dochód albo decyzje");
 console.log("PERSONY P3 OK — werdykt wstępny: KEEP warunkowy topologii lite (feel nadal do testu na telefonie)");
+
+
+// ---------- Diagnoza edges P4 ----------
+console.log("\nDiagnoza edges P4: przed funnel 50/120, zigzag 49/120, edges 20/120 (17%), wynik edges 14,30.");
+console.log("Przyczyna: impuls był generyczny, lewa szyna urywała się na s7, prawa dochodziła do s11, a trasy krawędzi lądowały w niskich slotach bez własnej nagrody. P4: zewnętrzna krawędź ładuje kulkę, odbija ją do środka i daje +1 Spoiwo premii kontraktu krawędzi; przeciążenie kasuje odbicie. Funnel/zigzag bez nerfa.");
+
+// ---------- Persony P4: skala prestiżu i polityki proste ----------
+console.log("\nPersony P4 skala prestiżu (24 seedy × 210 ręcznych kulek, paczki aktywne, bramki):");
+const P4_PERSONAS={
+  fast:{label:"szybka",policy:"sprinter",threshold:8,pack:10,preset:"zigzag",law:["mirror","right"]},
+  safe:{label:"bezpieczna",policy:"guardian",threshold:16,pack:10,preset:"funnel",law:["sticky","center"]},
+  economic:{label:"ekonomiczna",policy:"cartographer",threshold:16,pack:10,preset:"edges",law:["well","center"]},
+  experiment:{label:"eksperymentalna",policy:"archivist",threshold:28,pack:10,preset:"zigzag",law:["mirror","left"]},
+  optimal:{label:"optymalna",policy:"cartographer",threshold:16,pack:100,preset:"funnel",law:["well","center"]}
+};
+function runScalePersona(personaId,seed,balls=210,scaleEnabled=true){
+  const persona=P4_PERSONAS[personaId],base=PERSONAS[personaId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=30;s.mutationOffers=[];s.prestiges=2;s.sparks=160;
+  s.stage=5;s.highestStage=5;s.coins=5000;s.balls=9999;s.materials={heavy:999,light:999,copper:999};s.heat=55;
+  s.layers.recursion.entries=3;s.layers.topology.routesDone=3;s.layers.scale.cycles=25;
+  const types=["bumper","bubble","cooler","gate","rotor","pocket","portal","magnet","splitter","bumper","gate","rotor"];
+  C.SOCKETS.forEach((sock,i)=>{s.placedModules[sock.id]={type:types[i],hp:99};});
+  assert.equal(C.chooseFieldLaw(s,persona.law[0],persona.law[1]).ok,true);
+  assert.equal(C.setTopologyPreset(s,persona.preset).ok,true);
+  assert.equal(C.chooseDeepSlot(s,3).ok,true);
+  let decisions=2,interventions=0,coins=0,gateResponses=0,policyChanges=0;
+  if(scaleEnabled){
+    assert.equal(C.applyScalePolicy(s,persona.policy).ok,true);decisions++;
+    assert.equal(C.setScaleThreshold(s,persona.threshold).ok,true);decisions++;
+  } else C.setLayerEnabled(s,"scale",false);
+  const board=C.createBoard(s),payouts=[];
+  for(let i=0;i<balls;i++){
+    const sc=s.layers.scale;
+    if(scaleEnabled&&sc.queueRemaining<=0){
+      const size=persona.pack===100&&sc.cycles<5?10:persona.pack;
+      if(C.startPrestigePack(s,size).ok)decisions++;
+    }
+    if(scaleEnabled&&i>0&&i%70===0){
+      // Sesja gracza: czasem zmienia próg/politykę po raporcie bramki.
+      const next=personaId==="experiment"?(sc.threshold===28?16:28):persona.threshold;
+      if(C.setScaleThreshold(s,next).ok){decisions++;policyChanges++;}
+    }
+    if(scaleEnabled&&(s.mutationOffers||[]).length){s.mutationOffers=[];decisions++;gateResponses++;} // gracz wybiera/odrzuca mutację, paczka nie wybiera za niego
+    let aim=base.aim[0]+rand()*(base.aim[1]-base.aim[0]);
+    if(s.layers.topology.route){aim=s.layers.topology.route.id==="edge"?(rand()<0.5?70+rand()*70:280+rand()*70):180+rand()*60;}
+    else if(s.layers.chain.condition==="boundary"){const z=C.FIELD_ZONES[s.layers.fields.zone];aim=(z.x0+z.x1)/2+(rand()*2-1)*45;}
+    if(s.layers.chain.value>=4&&C.spendChain(s,"shield").ok){decisions++;interventions++;}
+    const ball=C.createBall(s,{x:aim,material:base.material,power:base.power[0]+rand()*(base.power[1]-base.power[0]),rng:rand});
+    const runtime={bubbles:{},rng:rand};
+    for(let step=0;step<1200&&!ball.settled;step++)C.stepBall(s,board,ball,1/60,runtime);
+    assert.ok(ball.settled,`P4 kulka musi się rozliczyć ${personaId} seed=${seed}`);
+    let result=C.settleBall(s,{coins:C.payoutForBall(s,ball),slotIndex:ball.slotIndex,events:ball.events,
+      material:ball.material,heatAtSettle:s.heat,automated:false,countsForContract:true,contractId:null,
+      fieldCrossings:ball.fieldCrossings||0,topologyEdges:ball.topologyEdges||[],topologyNodes:ball.topologyNodes||[],
+      topologyHits:ball.topologyHits||0,topologyOverloads:ball.topologyOverloads||0});
+    if(result.recursionPending){
+      const pend=s.layers.recursion.pending;
+      if(pend&&pend.phase==="innerReady"){
+        const inner=C.createInnerBall(s,{aimX:210,power:0.32,rng:rand});
+        if(inner){const rt={bubbles:{},rng:rand};for(let st=0;st<1200&&!inner.settled;st++)C.stepBall(s,board,inner,1/60,rt);C.settleInnerBall(s,inner);}
+      }
+      decisions++;result=C.cashOutRecursion(s);
+    }
+    coins+=result.coins||0;payouts.push(result.coins||0);
+    s.heat=Math.max(0,Math.min(90,s.heat+(55-s.heat)*0.08+(rand()*2-1)*5));
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.sparks)&&Number.isFinite(s.prestiges));
+  }
+  const mean=coins/balls,variance=payouts.reduce((a,v)=>a+(v-mean)**2,0)/balls;
+  return {persona:personaId,policy:persona.policy,coinsPerBall:mean,decisions,interventions,
+    cyclesDone:s.layers.scale.cyclesDone,packsDone:s.layers.scale.packsDone,
+    sparksFromPacks:s.layers.scale.sparksFromPacks,gateStops:s.layers.scale.gateStops,
+    gateResponses,policyChanges,cycles:s.layers.scale.cycles,prestiges:s.prestiges,
+    routesDone:s.layers.topology.routesDone,stdDev:Math.sqrt(variance),lastGate:s.layers.scale.lastGate,signals:s.signals,mutation:(s.mutationOffers||[]).length,route:!!s.layers.topology.route,pending:!!s.layers.recursion.pending,queue:s.layers.scale.queueRemaining};
+}
+const p4Best={};
+for(const personaId of Object.keys(P4_PERSONAS)){
+  const runs=[];for(let seed=1;seed<=SEEDS;seed++)runs.push(runScalePersona(personaId,seed*999999937+personaId.length*104729));
+  const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
+  const r={policy:P4_PERSONAS[personaId].policy,coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),
+    interventions:avg("interventions"),cyclesDone:avg("cyclesDone"),packsDone:avg("packsDone"),
+    sparksFromPacks:avg("sparksFromPacks"),gateStops:avg("gateStops"),policyChanges:avg("policyChanges"),
+    cycles:avg("cycles"),prestiges:avg("prestiges"),routesDone:avg("routesDone"),stdDev:avg("stdDev")};
+  p4Best[personaId]=r;
+  console.log(`${P4_PERSONAS[personaId].label.padEnd(17)} ${r.policy.padEnd(12)} monet/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje/35 ${C.decisionRate(r.decisions,210).toFixed(1)}, interwencje/35 ${C.decisionRate(r.interventions,210).toFixed(1)}, cykle ${r.cyclesDone.toFixed(1)}, paczki ${r.packsDone.toFixed(1)}, Iskry z paczek ${r.sparksFromPacks.toFixed(0)}, bramki ${r.gateStops.toFixed(1)}, zmiany polityki ${r.policyChanges.toFixed(1)}, prestiże ${r.prestiges.toFixed(0)}, σ ${r.stdDev.toFixed(1)}`);
+}
+// Dominacja polityki: per seed×persona najlepszy wynik ekonomiczny paczki.
+const policyWins={guardian:0,sprinter:0,cartographer:0,archivist:0};const policyScores={guardian:[],sprinter:[],cartographer:[],archivist:[]};
+for(let seed=1;seed<=SEEDS;seed++)for(const personaId of Object.keys(P4_PERSONAS)){
+  let best=null;
+  for(const policy of Object.keys(policyWins)){
+    const original=P4_PERSONAS[personaId].policy,originalThreshold=P4_PERSONAS[personaId].threshold;
+    P4_PERSONAS[personaId].policy=policy;P4_PERSONAS[personaId].threshold=C.SCALE_POLICIES[policy].threshold;
+    const r=runScalePersona(personaId,seed*424243+personaId.length*7919,105);
+    P4_PERSONAS[personaId].policy=original;P4_PERSONAS[personaId].threshold=originalThreshold;
+    const score=r.sparksFromPacks+r.cyclesDone*2+r.coinsPerBall*10-r.gateStops*8;
+    policyScores[policy].push(score);if(!best||score>best.score)best={policy,score};
+  }
+  policyWins[best.policy]++;
+}
+const policyAvg=Object.fromEntries(Object.entries(policyScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const policyOptimum=Math.max(...Object.values(policyAvg));
+const policiesWithin130=Object.entries(policyAvg).filter(([,v])=>v>=policyOptimum/1.3).map(([k])=>k);
+console.log("Polityki P4 per seed×persona:",JSON.stringify(policyWins),"/",SEEDS*5,"średnie wyniki",JSON.stringify(Object.fromEntries(Object.entries(policyAvg).map(([k,v])=>[k,+v.toFixed(1)]))));
+console.log(`Polityki w 130% optimum: ${policiesWithin130.join(", ")} (${policiesWithin130.length}/4)`);
+let scaleOn=0,scaleOff=0,scaleDecOn=0,scaleDecOff=0;
+for(let seed=1;seed<=SEEDS;seed++){
+  const on=runScalePersona("economic",seed*1234567,105,true);
+  const off=runScalePersona("economic",seed*1234567,105,false);
+  scaleOn+=on.sparksFromPacks+on.coinsPerBall*10;scaleOff+=off.sparksFromPacks+off.coinsPerBall*10;
+  scaleDecOn+=on.decisions;scaleDecOff+=off.decisions;
+}
+scaleOn/=SEEDS;scaleOff/=SEEDS;scaleDecOn/=SEEDS;scaleDecOff/=SEEDS;
+console.log(`Ablacja skali: z politykami wynik ${scaleOn.toFixed(1)}, bez ${scaleOff.toFixed(1)}, decyzje/35 ${C.decisionRate(scaleDecOn,105).toFixed(1)} vs ${C.decisionRate(scaleDecOff,105).toFixed(1)}`);
+const maxPolicyShare=Math.max(...Object.values(policyWins))/(SEEDS*5);
+assert.ok(policiesWithin130.length>=3,"co najmniej 3 polityki w 130% optimum P4");
+assert.ok(maxPolicyShare<=0.6,"jedna polityka nie dominuje ponad 60% buildów P4");
+assert.ok(Object.values(p4Best).every(r=>r.cyclesDone>5&&r.packsDone>0.5),"każda persona rozwiązuje paczki aktywną grą");
+assert.ok(scaleDecOn>scaleDecOff+2,"ablacja skali zmienia decyzje");
+console.log("PERSONY P4 OK — werdykt wstępny: KEEP warunkowy skali prestiżu (nie final product, feel do testu z Puszkiem)");

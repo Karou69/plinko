@@ -49,6 +49,22 @@ function spend() {
   const maxLoad = Math.max(0, ...Object.values(s.layers.topology.loads || {}));
   if (maxLoad >= 4 && s.layers.topology.binder >= 1 && C.spendBinder(s, "vent").ok) { decisions++; interventions++; }
   if (s.layers.chain.value >= 4 && s.layers.topology.membrane && rng() < 0.2 && C.spendChain(s, "reroute").ok) { decisions++; interventions++; }
+  // P4: skala prestiżu — bot wybiera politykę/próg i uruchamia paczki aktywną serią.
+  if (C.scaleUnlocked(s)) {
+    mark("skala prestiżu odblokowana");
+    const sc = s.layers.scale;
+    const wantPolicy = sc.packsDone >= 6 ? "archivist"
+      : sc.packsDone >= 3 ? "guardian"
+      : s.layers.topology.routesDone >= 3 ? "cartographer"
+      : s.heat > 65 ? "guardian" : s.prestiges >= 4 ? "archivist" : "sprinter";
+    if (sc.policy !== wantPolicy && C.applyScalePolicy(s, wantPolicy).ok) { decisions++; mark("polityka imperium: " + wantPolicy); }
+    const wantThreshold = C.SCALE_POLICIES[wantPolicy].threshold;
+    if (sc.threshold !== wantThreshold && C.setScaleThreshold(s, wantThreshold).ok) decisions++;
+    if (sc.queueRemaining <= 0 && sc.cyclesDone < 1000 && !(s.activeContract && s.activeContract.boss) && !(s.mutationOffers || []).length) {
+      const size = sc.cycles >= 5 && sc.cyclesDone >= 20 ? 100 : 10;
+      if (C.startPrestigePack(s, size).ok) { decisions++; mark("paczka prestiżu " + size); }
+    }
+  }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -146,11 +162,11 @@ function dropOne(automated) {
   if (result.recursionPending) {
     mark("rekurencja: pierwsze wejście w głęboki slot");
     const pending = s.layers.recursion.pending;
-    const cash = s.heat > 78 || pending.heldCoins > 28 + s.stage * 6 || rng() < 0.22 ||
-      (contract && (contract.type === "precision" || contract.type === "sequence"));
+    const cash = pending.phase === "choice1" && (s.heat > 78 || pending.heldCoins > 28 + s.stage * 6 || rng() < 0.22 ||
+      (contract && (contract.type === "precision" || contract.type === "sequence")));
     if (cash) {
       result = C.cashOutRecursion(s);
-    } else if (C.beginRecursionDive(s).ok) {
+    } else if (pending.phase === "innerReady" || C.beginRecursionDive(s).ok) {
       const inner = C.createInnerBall(s, { aimX: pending.slotIndex >= 3 ? 315 : 105, power: 0.32, rng });
       const innerBoard = C.createBoard(s, C.tableBlueprint(s, 1));
       let innerSteps = 0;
@@ -158,7 +174,8 @@ function dropOne(automated) {
       activeSec += Math.max(1.2, innerSteps / 120);
       const innerResult = C.settleInnerBall(s, inner);
       if (!innerResult.ok) throw new Error("Bot: mini-stół nie rozliczył kulki");
-      result = s.layers.recursion.pending.heldCoins <= 22 + s.stage * 5 && s.heat < 82
+      result = !s.layers.recursion.pending ? innerResult
+        : s.layers.recursion.pending.heldCoins <= 22 + s.stage * 5 && s.heat < 82
         ? C.resolveRecursionLevel2(s, rng)
         : C.cashOutRecursion(s);
     }
@@ -215,6 +232,7 @@ while (activeSec < maxActive) {
     seen.modules.size >= 9 && seen.generators.size >= 6 &&
     seen.doctrines.size >= 4 && s.permanentMutations.length >= 4 &&
     s.layers.topology.routesDone >= 6 && s.layers.topology.decisions >= 12 &&
+    s.layers.scale.cyclesDone >= 500 && s.layers.scale.packsDone >= 5 && s.layers.scale.policyChanges >= 2 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -288,7 +306,15 @@ console.log(JSON.stringify({
     membrane: s.layers.topology.membrane, traversals: s.layers.topology.traversals,
     overloads: s.layers.topology.overloads, routesDone: s.layers.topology.routesDone,
     routesFailed: s.layers.topology.routesFailed, decisions: s.layers.topology.decisions },
+  skala: { policy: s.layers.scale.policy, threshold: s.layers.scale.threshold,
+    cycles: s.layers.scale.cycles, cyclesDone: s.layers.scale.cyclesDone,
+    packsDone: s.layers.scale.packsDone, sparksFromPacks: s.layers.scale.sparksFromPacks,
+    gateStops: s.layers.scale.gateStops, policyChanges: s.layers.scale.policyChanges,
+    lastReport: s.layers.scale.lastReport },
   decyzjeAktywne: decisions, interwencje: interventions,
+  decyzjeNa35: Math.round(C.decisionRate(decisions, Math.max(1, drops - autoDrops)) * 10) / 10,
+  interwencjeNa35: Math.round(C.decisionRate(interventions, Math.max(1, drops - autoDrops)) * 10) / 10,
+  definicjaDecyzji: C.DECISION_DEFINITION,
   udzialAktywnejGryCzas: Math.round(activeSec / Math.max(1, now()) * 1000) / 10 + "%",
   monetyOffline: offlineCoins, czesciOffline: offlineParts,
   udzialOfflineWMonetachLifetime: Math.round(offlineCoins / Math.max(1, s.lifetimeCoins) * 1000) / 10 + "%",
