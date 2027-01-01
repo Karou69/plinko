@@ -30,6 +30,15 @@ test("migracja starego zapisu zachowuje postęp w skali", () => {
   assert.equal(s.offers.length, 3);
 });
 
+test("motyw AMOLED: domyślny dark, migracja i sanityzacja", () => {
+  assert.equal(C.defaultState(0).theme, "dark");
+  const legacy = JSON.stringify({ coins: 100, theme: "amoled" });
+  assert.equal(C.parseSave(null, legacy, 1000).theme, "amoled");
+  assert.equal(C.sanitizeState({ theme: "amoled" }, 1000).theme, "amoled");
+  assert.equal(C.sanitizeState({ theme: "neon" }, 1000).theme, "dark");
+  assert.equal(C.sanitizeState({}, 1000).theme, "dark");
+});
+
 test("uszkodzony zapis daje nową grę, nie crash", () => {
   const s = C.parseSave("{zepsuty", "{też zepsuty", 1000);
   assert.equal(s.version, C.SAVE_VERSION);

@@ -1,0 +1,235 @@
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const C = require("../src/core.js");
+
+// Pełna progresja botem przez wszystkie warstwy: aktywna gra + idle/offline,
+// prestiże, doktryny, galaktyki, drzewa, mutacje, mistrzostwo.
+// Czas = czas gry (aktywny + offline), nie czas wykonania skryptu.
+const seed = Number(process.argv[2] || 42);
+const s = C.defaultState(0);
+s.theme = "amoled";
+s.contractSeed = seed;
+C.refreshOffers(s);
+const rng = C.mulberry32(seed * 977 + 13);
+const runtime = { bubbles: {}, rng };
+let board = C.createBoard(s);
+let activeSec = 0, offlineSec = 0, drops = 0, autoDrops = 0;
+const milestones = {};
+const seen = { modules: new Set(), generators: new Set(), doctrines: new Set(), galaxies: new Set(), duty: new Set() };
+const fmtT = (sec) => sec < 3600 ? (sec / 60).toFixed(1) + " min" : (sec / 3600).toFixed(2) + " h";
+const now = () => activeSec + offlineSec;
+const mark = (name) => { if (!(name in milestones)) milestones[name] = { t: fmtT(now()), active: fmtT(activeSec), offline: fmtT(offlineSec) }; };
+const finite = () => {
+  for (const k of ["coins", "parts", "sparks", "cores", "heat", "runCoins", "lifetimeCoins", "researchData"])
+    if (!Number.isFinite(s[k])) throw new Error("NaN/overflow: " + k + "=" + s[k]);
+};
+
+function spend() {
+  let changed = true, guard = 0;
+  while (changed && guard++ < 60) {
+    changed = false;
+    if (s.activeContract && s.activeContract.boss) break;
+    // Drzewa trwałe: kupuj, gdy waluta jest (nie blokuje monet).
+    for (const treeId of ["sparks", "cores", "challenges"])
+      for (const node of C.TREES[treeId].nodes)
+        if (C.buyTreeNode(s, treeId, node.id).ok) { changed = true; mark("drzewo " + treeId + ": " + node.id); }
+    // Build: wszystkie pary, wybór pod bota (regen/cooling/sight/durability/negotiator).
+    const buildPick = { supply: "regen", heat: "cooling", aim: "sight", workshop: "durability", contract: "negotiator" };
+    for (const pair of C.UPGRADE_PAIRS)
+      if (!s.upgrades[pair.id] && s.coins > pair.options[0].cost + 120)
+        if (C.chooseUpgrade(s, pair.id, buildPick[pair.id]).ok) { changed = true; mark("build: " + pair.id); }
+    // Badania: od najtańszych, z rezerwą na stawki.
+    for (const node of [...C.TREES.research.nodes].sort((a, b) => a.cost - b.cost))
+      if (!C.hasNode(s, "research", node.id) && s.coins > node.cost + 120)
+        if (C.buyTreeNode(s, "research", node.id).ok) { changed = true; mark("badanie: " + node.id); }
+    // Generatory: najlepszy zwrot, z rezerwą.
+    for (const g of Object.values(C.GENERATORS)) {
+      if (s.stage >= g.unlockStage && s.coins > C.generatorCost(s, g.id) + 120)
+        if (C.buyGenerator(s, g.id).ok) { changed = true; seen.generators.add(g.id); mark("generator: " + g.id); }
+    }
+    // Moduły: kupuj brakujące typy, stawiaj, naprawiaj.
+    for (const m of Object.values(C.MODULES)) {
+      if (s.stage >= m.unlockStage && !(s.ownedModules[m.id] > 0) && s.parts >= C.moduleCostParts(s, m.id))
+        if (C.buyModule(s, m.id).ok) { changed = true; seen.modules.add(m.id); mark("moduł: " + m.id); }
+    }
+    for (const socket of C.SOCKETS) {
+      if (!s.placedModules[socket.id]) {
+        const type = Object.keys(C.MODULES).find((t) => C.availableModuleCount(s, t) > 0);
+        if (type && C.placeModule(s, socket.id, type).ok) { changed = true; board = C.createBoard(s); }
+      }
+    }
+    for (const socket of C.SOCKETS) {
+      const placed = s.placedModules[socket.id];
+      if (placed && placed.hp < C.moduleMaxHp(s, placed.type) * 0.3 && s.coins > 80)
+        if (C.repairModule(s, socket.id).ok) changed = true;
+    }
+    // Materiały i dane badawcze.
+    if (s.parts >= 6 && (s.materials.light || 0) < 8 && C.craftMaterial(s, "light").ok) changed = true;
+    if (s.parts >= 6 && (s.materials.heavy || 0) < 8 && C.craftMaterial(s, "heavy").ok) changed = true;
+    if (s.stage >= 2 && s.parts >= 8 && (s.materials.copper || 0) < 6 && C.craftMaterial(s, "copper").ok) changed = true;
+    if ((s.researchData || 0) >= 6 && C.exchangeResearchData(s).ok) changed = true;
+    // Mutacja 1 z 3.
+    if ((s.mutationOffers || []).length && !s.activeContract) {
+      const pref = ["cool_reactor", "gravity_well", "fragile_rich", "heavy_air_rich", "slick_pegs", "magnetic_drift", "edge_jackpot", "splitter_echo"];
+      const pick = pref.find((id) => s.mutationOffers.includes(id)) || s.mutationOffers[0];
+      if (C.chooseMutation(s, pick).ok) { changed = true; mark("mutacja aktywna: " + pick); }
+    }
+  }
+  for (const t of Object.keys(s.ownedModules)) if (s.ownedModules[t] > 0) seen.modules.add(t);
+  for (const g of Object.keys(s.generators)) if (s.generators[g] > 0) seen.generators.add(g);
+}
+
+function pickContract() {
+  const score = (c) => (c.boss ? -1000 : 0) + ({ earn: 0, bet: 1, material: 2, heat: 3, precision: 5, sequence: 7 }[c.type] ?? 9) + c.stake / 50;
+  const offer = [...s.offers].sort((a, b) => score(a) - score(b)).find((o) => s.coins >= o.stake);
+  if (offer) C.startContract(s, offer.id);
+  else if (s.coins < 30) { // farmienie bez kontraktu, aż stać na stawkę
+    return false;
+  }
+  return !!s.activeContract;
+}
+
+function dropOne(automated) {
+  const contract = s.activeContract;
+  let material = "standard";
+  if (contract && contract.type === "material" && (s.materials[contract.material] || 0) > 0) material = contract.material;
+  else if ((s.materials.light || 0) > 3 && rng() < 0.35) material = "light";
+  else if ((s.materials.copper || 0) > 2 && rng() < 0.15) material = "copper";
+  const power = contract && contract.type === "heat" ? 0.8 : 0.32;
+  const drop = C.consumeDrop(s, material, power, !!automated);
+  if (!drop.ok) return false;
+  drops++; if (automated) autoDrops++;
+  const ball = C.createBall(s, { x: 86 + rng() * 55, material, power, rng });
+  ball.automated = !!automated;
+  ball.overheated = drop.overheated;
+  if (drop.overheated) C.triggerOverheat(s);
+  let steps = 0;
+  while (!ball.settled && steps++ < 3000) C.stepBall(s, board, ball, 1 / 120, runtime);
+  const flight = Math.max(2.4, steps / 120);
+  activeSec += flight; C.tick(s, flight);
+  const coins = C.payoutForBall(s, ball);
+  const result = C.settleBall(s, { coins, slotIndex: ball.slotIndex, events: ball.events, material, heatAtSettle: s.heat, overheated: !!ball.overheated });
+  if (result.contractResult && result.contractResult.stageAdvanced) board = C.createBoard(s);
+  return true;
+}
+
+function wait(sec) { activeSec += sec; C.tick(s, sec); }
+function offline(hours, mode) {
+  C.setDutyMode(s, mode); seen.duty.add(mode);
+  s.lastSavedAt = 0;
+  const report = C.applyOffline(s, hours * 3600 * 1000);
+  offlineSec += report.seconds;
+  mark("dyżur offline: " + mode);
+  return report;
+}
+
+const doctrines = ["controller", "gambler", "engineer", "alchemist"];
+const galaxies = ["glass", "magnetic", "heavy", "twin"];
+let run = 0, stuckDrops = 0, lastProgressMark = "";
+const maxActive = 60 * 3600; // 60 h aktywnej gry bota jako bezpiecznik
+while (activeSec < maxActive) {
+  spend(); finite();
+  // Kamienie milowe warstw
+  if (s.contractsDone >= 1) mark("pierwszy kontrakt");
+  if (s.bossesDone >= 1) mark("boss etapu 1");
+  if (s.stage >= 2) mark("etap 2");
+  if (s.stage >= 5) mark("etap 5");
+  if (s.stage >= 6) mark("etap 6");
+  if (C.prestigeGain(s) > 0) mark("prestiż dostępny");
+  if (s.prestiges >= 1) mark("pierwszy prestiż");
+  if (s.cores >= 1 || s.galaxiesDone.length >= 1) mark("pierwszy Rdzeń");
+  if (s.automation.unlocked) mark("automatyzacja");
+  if (s.permanentMutations.length >= 1) mark("mutacja trwała");
+  if (s.achievements.length >= 6) mark("wszystkie osiągnięcia");
+
+  const endgame =
+    s.galaxiesDone.length >= 4 &&
+    C.TREES.sparks.nodes.every((n) => C.hasNode(s, "sparks", n.id)) &&
+    C.TREES.cores.nodes.every((n) => C.hasNode(s, "cores", n.id)) &&
+    C.TREES.challenges.nodes.every((n) => C.hasNode(s, "challenges", n.id)) &&
+    C.TREES.research.nodes.every((n) => C.hasNode(s, "research", n.id)) &&
+    C.UPGRADE_PAIRS.every((p) => s.upgrades[p.id]) &&
+    seen.modules.size >= 9 && seen.generators.size >= 6 &&
+    seen.doctrines.size >= 4 && s.permanentMutations.length >= 4 &&
+    s.automation.unlocked;
+  if (endgame) { mark("ENDGAME (checklista)"); break; }
+
+  const permanentDone = s.galaxiesDone.length >= 4 &&
+    C.TREES.sparks.nodes.every((n) => C.hasNode(s, "sparks", n.id)) &&
+    C.TREES.cores.nodes.every((n) => C.hasNode(s, "cores", n.id)) &&
+    C.TREES.challenges.nodes.every((n) => C.hasNode(s, "challenges", n.id));
+  if (permanentDone && !s.activeContract) {
+    // Endgame run: dokup badania/build/generatory, farmiąc idle i dyżury.
+    mark("faza endgame (farmienie jednego biegu)");
+    const before = s.coins;
+    offline(8, "safe"); spend();
+    if (s.coins <= before && C.idleRates(s).coinsPerSec <= 0) { /* brak idle: graj aktywnie poniżej */ }
+    else if (seen.generators.size < 6 || s.trees.research.length < 10) continue;
+  }
+
+  // Decyzja o prestiżu: po bossie etapu 5 (etap 6) albo gdy run się dłuży na etapie 5.
+  const wantPrestige = !permanentDone && !s.activeContract && C.prestigeGain(s) > 0 &&
+    (s.stage >= 6 || (s.stage >= 5 && s.signals === 0 && s.bossesDone >= 4 && run > 0 && s.galaxy === "none"));
+  if (wantPrestige || (!permanentDone && !s.activeContract && s.stage >= 6)) {
+    offline(8, ["safe", "experimental", "risky"][run % 3]);
+    spend();
+    const doctrine = doctrines[run % 4];
+    const before = { sparks: s.sparks, theme: s.theme };
+    const r = C.doPrestige(s, doctrine);
+    if (r.ok) {
+      run++; seen.doctrines.add(doctrine);
+      if (s.theme !== before.theme) throw new Error("Prestiż zmienił motyw!");
+      if (run <= 15) mark("prestiż #" + run + " (" + doctrine + ", +" + r.gain + " Iskier)");
+      // Galaktyka na nowy bieg: najpierw niedokończone, potem farmienie Rdzeni.
+      const galaxy = galaxies.find((g) => !s.galaxiesDone.includes(g)) || galaxies[run % 4];
+      const gr = C.selectGalaxy(s, galaxy);
+      if (gr.ok) { seen.galaxies.add(galaxy); mark("galaktyka: " + galaxy); }
+      board = C.createBoard(s);
+      continue;
+    }
+  }
+
+  if (s.automation.unlocked && autoDrops < 5 && !s.activeContract && s.balls > 3) {
+    s.automation.on = true;
+    if (dropOne(true)) { mark("auto-zrzut automatyzacji"); continue; }
+  }
+  if (!s.activeContract) pickContract();
+  if (s.automation.unlocked) s.automation.on = true;
+  // Automatyzacja: czasem auto-zrzut poza kontraktem (jak w grze).
+  if (s.automation.unlocked && !s.activeContract && s.balls > 3 && rng() < 0.2) {
+    if (dropOne(true)) continue;
+  }
+  if (s.balls <= 0 || s.overheatLock > 0) { wait(Math.max(1, Math.min(15, C.regenSeconds(s)))); continue; }
+  if (s.heat > 85) { if (s.balls > 2) C.ventHeat(s); wait(8); continue; }
+  const progressMark = [s.stage, s.signals, s.contractsDone, s.prestiges, s.galaxiesDone.length].join("/");
+  if (progressMark !== lastProgressMark) { lastProgressMark = progressMark; stuckDrops = 0; }
+  if (!dropOne(false)) { wait(5); continue; }
+  if (++stuckDrops > 4000) { console.log("BOT UTKNĄŁ przy", progressMark, JSON.stringify({ stage: s.stage, coins: s.coins, parts: s.parts })); break; }
+}
+
+// Zapis/przeładowanie na późnym etapie + migracja
+const savedText = JSON.stringify(s);
+const reloaded = C.parseSave(savedText, null, Date.now());
+const reloadOk = reloaded.theme === s.theme && reloaded.prestiges === s.prestiges &&
+  reloaded.galaxiesDone.length === s.galaxiesDone.length && reloaded.cores === s.cores;
+const legacy = C.parseSave(null, JSON.stringify({ coins: 999999, theme: "amoled", sparks: 5, highestStage: 9 }), 1000);
+
+console.log("=== Pełna progresja bota (seed " + seed + ") ===");
+for (const [name, m] of Object.entries(milestones)) console.log(name.padEnd(42), m.t, "(aktywny " + m.active + ", offline " + m.offline + ")");
+console.log(JSON.stringify({
+  czasGry: fmtT(now()), aktywny: fmtT(activeSec), offline: fmtT(offlineSec),
+  zrzuty: drops, autoZrzuty: autoDrops, prestize: s.prestiges, etap: s.stage, najwyzszyEtap: s.highestStage,
+  kontrakty: s.contractsDone, oblane: s.contractsFailed, bossowie: s.bossesDone, przegrzania: s.overheats,
+  monety: s.coins, czesci: s.parts, iskry: s.sparks, rdzenie: s.cores, zetony: s.challengeTokens,
+  galaktyki: s.galaxiesDone, doktryny: [...seen.doctrines], moduly: [...seen.modules], generatory: s.generators,
+  idle: C.idleRates(s), mutacjeTrwale: s.permanentMutations, osiagniecia: s.achievements,
+  drzewa: Object.fromEntries(Object.entries(s.trees).map(([k, v]) => [k, v.length + "/" + C.TREES[k].nodes.length])),
+  badaniaWBiegu: s.trees.research.length + "/" + C.TREES.research.nodes.length,
+  build: s.upgrades, automatyzacja: s.automation,
+  mistrzostwoModulow: Object.fromEntries(Object.entries(s.mastery.modules).map(([k, v]) => [k, C.masteryLevel(s, "modules", k)])),
+  mistrzostwoMaterialow: Object.fromEntries(Object.entries(s.mastery.materials).map(([k, v]) => [k, C.masteryLevel(s, "materials", k)])),
+  dyzury: [...seen.duty], zapisRozmiar: savedText.length, reloadOk, migracjaTheme: legacy.theme
+}, null, 2));
+if (!reloadOk) throw new Error("Reload późnego zapisu nie zgadza się");
+finite();
+console.log("FULL SIM DONE");

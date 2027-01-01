@@ -1,119 +1,134 @@
 <!doctype html>
-<html lang="pl">
+<html lang="pl" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#070b14">
+  <meta name="theme-color" content="#0b0e13">
   <title>Plinko Imperium: Reaktor</title>
   <style>:root{
-  --bg:#070b14;--panel:#101827;--panel2:#162033;--line:#26334d;--text:#eef4ff;--muted:#9fb0c9;
-  --cyan:#38bdf8;--amber:#f5b841;--rose:#fb7185;--green:#34d399;--violet:#a78bfa;
+  --bg:#0b0e13;--panel:#0b0e13;--panel2:#11151d;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+  --text:#f2f4f7;--muted:#8b94a3;--faint:#5c6572;
+  --accent:#e8a93d;--accent-ink:#1a1206;--rose:#fb7185;--green:#3fb68b;--violet:#a78bfa;--cyan:#7fb3d5;
+  --board:#0d1117;--btn:#11151d;--btn-active:#1a2029;
+}
+html[data-theme="amoled"]{
+  --bg:#000;--panel:#000;--panel2:#000;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);
+  --text:#e8eaed;--muted:#7d8590;--faint:#484f58;
+  --board:#000;--btn:#000;--btn-active:#0a0a0a;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;background:radial-gradient(900px 500px at 50% -120px,#17345e 0,#070b14 55%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:background-color .2s,color .2s}
 html,body{height:100%;overscroll-behavior:none}
 body{height:100dvh;overflow:hidden}
-button{font:inherit;color:inherit}
-#app{max-width:560px;height:100dvh;margin:0 auto;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 2px;flex:0 0 auto}
-.topbar h1{font-size:20px;margin:0;letter-spacing:.2px;line-height:1.05}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:active{opacity:.75}
+#app{max-width:560px;height:100dvh;margin:0 auto;padding:max(6px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:6px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex:0 0 auto}
+.topbar h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.01em;line-height:1.1}
 .topbar p{margin:1px 0 0;color:var(--muted);font-size:12px}
-.icon-btn{width:40px;height:40px;flex:0 0 auto;border-radius:14px;border:1px solid var(--line);background:var(--panel);font-size:20px}
-.resources{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;flex:0 0 auto}
-.resources>div{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:4px 2px;text-align:center;min-width:0}
-.resources span{display:inline;font-size:12px;margin-right:3px}
-.resources strong{display:inline;font-size:15px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.resources small{display:block;color:var(--muted);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.heat-card,.contract-banner,.controls,.panel{background:rgba(16,24,39,.92);border:1px solid var(--line);border-radius:16px;padding:7px 10px}
+.topbar p strong{color:var(--text);font-weight:600}
+.top-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.theme-btn{height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line2);background:var(--btn);font-size:12px;font-weight:650;letter-spacing:.04em;color:var(--muted)}
+html[data-theme="amoled"] .theme-btn{color:var(--accent);border-color:rgba(232,169,61,.45)}
+.icon-btn{width:34px;height:34px;border-radius:999px;border:1px solid var(--line2);background:var(--btn);font-size:16px;color:var(--muted)}
+.resources{display:grid;grid-template-columns:repeat(5,1fr);flex:0 0 auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.resources>div{padding:6px 2px 5px;text-align:center;min-width:0}
+.resources>div+div{border-left:1px solid var(--line)}
+.resources strong{display:block;font-size:16px;font-weight:650;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.resources small{display:block;color:var(--faint);font-size:10px;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .heat-card,.contract-banner,.controls{flex:0 0 auto}
-.contract-banner{cursor:pointer}
-.heat-head{display:flex;gap:8px;align-items:center;font-size:13px}
-.heat-head strong{font-size:16px}
-.heat-head span:last-child{margin-left:auto;color:var(--amber);font-weight:700}
-.heat-track{position:relative;height:10px;background:#0a101d;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:4px}
-#heatFill{height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#f5b841 62%,#fb7185);transition:width .18s}
-.heat-danger{position:absolute;right:12%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.55)}
-.heat-card p{margin:3px 0 0;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.contract-banner{border-color:#3b4d73;background:linear-gradient(135deg,#14243f,#101827)}
-.contract-banner .kicker{color:var(--amber);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-.contract-banner h2{margin:1px 0 2px;font-size:15px;display:inline}
-.contract-banner p{margin:0;color:#c8d6ee;font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.contract-banner .progress{height:6px;background:#0a101d;border-radius:999px;overflow:hidden;margin-top:5px;border:1px solid var(--line)}
-.contract-banner .progress i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--green))}
-.board-wrap{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;border:1px solid #2b3d5f;border-radius:22px;overflow:hidden;background:#08101e;box-shadow:0 18px 44px rgba(0,0,0,.38)}
+.heat-head{display:flex;gap:8px;align-items:baseline;font-size:12px;color:var(--muted)}
+.heat-head strong{font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
+.heat-head span:last-child{margin-left:auto;color:var(--accent);font-weight:650;font-variant-numeric:tabular-nums}
+.heat-track{position:relative;height:3px;background:var(--line);border-radius:999px;margin-top:5px}
+#heatFill{height:100%;width:0%;background:var(--accent);border-radius:999px;transition:width .18s}
+.heat-danger{position:absolute;right:12%;top:-2px;bottom:-2px;width:1px;background:var(--rose);opacity:.7}
+.heat-card p{display:none}
+.contract-banner{cursor:pointer;padding:2px 0}
+.contract-banner .kicker{color:var(--accent);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-right:8px}
+.contract-banner h2{margin:0;font-size:15px;font-weight:650;display:inline}
+.contract-banner p{margin:2px 0 0;color:var(--muted);font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.contract-banner .progress{height:3px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:6px}
+.contract-banner .progress i{display:block;height:100%;background:var(--accent)}
+.board-wrap{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--board)}
 #board{display:block;aspect-ratio:420/640;max-width:100%;max-height:100%;touch-action:none}
-.toast{position:absolute;left:10px;right:10px;top:10px;background:rgba(5,10,20,.88);border:1px solid #3b4d73;color:#fff;border-radius:14px;padding:9px 11px;font-size:13px;line-height:1.35;opacity:0;transform:translateY(-6px);pointer-events:none;transition:.22s}
+.toast{position:absolute;left:12px;right:12px;top:12px;background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.4;opacity:0;transform:translateY(-4px);pointer-events:none;transition:.2s}
+html[data-theme="amoled"] .toast{background:#000}
 .toast.show{opacity:1;transform:none}
 .material-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.material-btn{min-height:42px;border-radius:14px;border:1px solid var(--line);background:#0d1626;padding:6px 3px;font-size:12px;line-height:1.2}
-.material-btn strong{display:block;font-size:13px}
-.material-btn.active{border-color:var(--cyan);background:#12304a;box-shadow:inset 0 0 0 1px var(--cyan)}
-.material-btn:disabled{opacity:.42}
+.material-btn{min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--btn);padding:6px 3px;font-size:11px;line-height:1.25;color:var(--muted)}
+.material-btn strong{display:block;font-size:12px;color:var(--text);font-weight:600}
+.material-btn.active{border-color:var(--accent);color:var(--accent)}
+.material-btn.active strong{color:var(--accent)}
+.material-btn:disabled{opacity:.35}
 .aim-row{display:flex;align-items:center;gap:9px;margin-top:4px;color:var(--muted);font-size:13px}
-.aim-row input{flex:1;accent-color:var(--cyan);height:26px}
-.action-row{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:4px}
-.secondary-btn,.drop-btn{min-height:50px;border-radius:16px;border:1px solid var(--line);font-weight:800;line-height:1.2}
-.secondary-btn{background:#142033}
-.drop-btn{background:linear-gradient(180deg,#f5b841,#d97706);color:#211300;border-color:#fbbf24;touch-action:none;user-select:none}
-.drop-btn:active{transform:translateY(1px)}
-.drop-btn:disabled{filter:grayscale(.7);opacity:.55}
-.action-row small{font-weight:600;opacity:.78}
+.aim-row input{flex:1;accent-color:var(--accent);height:26px}
+.action-row{display:grid;grid-template-columns:1fr 1.35fr;gap:8px;margin-top:6px}
+.secondary-btn,.drop-btn{min-height:50px;border-radius:14px;font-weight:650;line-height:1.25}
+.secondary-btn{border:1px solid var(--line2);background:var(--btn);color:var(--muted)}
+.drop-btn{background:var(--accent);color:var(--accent-ink);touch-action:none;user-select:none}
+html[data-theme="amoled"] .drop-btn{background:#000;color:var(--accent);border:1px solid var(--accent)}
+.drop-btn:disabled{opacity:.35}
+.action-row small{font-weight:500;opacity:.75}
 .control-hint{display:none}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;flex:0 0 auto}
-.tabs button{min-height:46px;border-radius:15px;border:1px solid var(--line);background:var(--panel);font-size:18px;line-height:1.1}
-.tabs button span{display:block;font-size:11px;margin-top:2px}
-.tabs button.active{border-color:var(--cyan);background:#12304a}
-.panel{position:fixed;z-index:30;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:max(10dvh,env(safe-area-inset-top));bottom:max(8px,env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;box-shadow:0 24px 60px rgba(0,0,0,.55);display:none}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);flex:0 0 auto;border-top:1px solid var(--line)}
+.tabs button{min-height:46px;position:relative;color:var(--faint);font-size:12px;font-weight:600}
+.tabs button span{display:block}
+.tabs button.active{color:var(--text)}
+.tabs button.active::after{content:"";position:absolute;left:50%;bottom:6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
+.panel{position:fixed;z-index:30;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:max(10dvh,env(safe-area-inset-top));bottom:max(8px,env(safe-area-inset-bottom));overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);display:none}
+html[data-theme="amoled"] .panel{box-shadow:none}
 .panel.open{display:block}
-.panel-close{position:sticky;top:0;float:right;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#162033;font-size:18px;z-index:2}
-.panel h2{margin:2px 0 4px;font-size:18px}
-.panel h3{margin:16px 0 7px;font-size:15px}
-.panel .sub{color:var(--muted);font-size:13px;line-height:1.4;margin:0 0 10px}
-.card{background:#0d1626;border:1px solid var(--line);border-radius:16px;padding:11px;margin:8px 0}
-.card.boss{border-color:#8a5a13;background:linear-gradient(135deg,#241a08,#0d1626)}
-.card h4{margin:0 0 4px;font-size:15px}
-.card p{margin:0;color:#c8d6ee;font-size:13px;line-height:1.4}
+.panel-close{position:sticky;top:0;float:right;width:36px;height:36px;border-radius:999px;border:1px solid var(--line2);background:var(--btn);font-size:15px;color:var(--muted);z-index:2}
+.panel h2{margin:2px 0 4px;font-size:18px;font-weight:650}
+.panel h3{margin:18px 0 8px;font-size:13px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.panel .sub{color:var(--muted);font-size:13px;line-height:1.45;margin:0 0 10px}
+.card{border-top:1px solid var(--line);padding:12px 0;margin:0}
+.card.boss{border-top-color:rgba(232,169,61,.5)}
+.card h4{margin:0 0 4px;font-size:15px;font-weight:650}
+.card p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
 .card .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.pill{display:inline-flex;align-items:center;gap:4px;background:#162033;border:1px solid var(--line);border-radius:999px;padding:4px 8px;font-size:12px}
-.primary-btn,.ghost-btn,.danger-btn{min-height:44px;border-radius:13px;padding:8px 12px;font-weight:800;border:1px solid var(--line);margin-top:9px}
-.primary-btn{background:linear-gradient(180deg,#38bdf8,#0284c7);color:#fff;border-color:#38bdf8}
-.ghost-btn{background:#162033}
-.danger-btn{background:#3a1420;border-color:#7f1d2d;color:#fecdd3}
-.primary-btn:disabled,.ghost-btn:disabled,.danger-btn:disabled{opacity:.45}
+.pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--muted)}
+.primary-btn,.ghost-btn,.danger-btn{min-height:42px;border-radius:12px;padding:8px 14px;font-weight:650;margin-top:10px}
+.primary-btn{background:var(--accent);color:var(--accent-ink)}
+html[data-theme="amoled"] .primary-btn{background:#000;color:var(--accent);border:1px solid var(--accent)}
+.ghost-btn{border:1px solid var(--line2);color:var(--muted)}
+.danger-btn{border:1px solid rgba(251,113,133,.4);color:var(--rose)}
+.primary-btn:disabled,.ghost-btn:disabled,.danger-btn:disabled{opacity:.35}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .socket-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.socket-btn{min-height:58px;border-radius:14px;border:1px dashed #3b4d73;background:#0a1220;font-size:12px;line-height:1.25;padding:5px}
-.socket-btn.filled{border-style:solid;background:#14243f}
-.socket-btn.selected{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
-.socket-btn.broken{border-color:var(--rose);color:#fecdd3}
+.socket-btn{min-height:58px;border-radius:12px;border:1px dashed var(--line2);background:var(--btn);font-size:12px;line-height:1.3;padding:5px;color:var(--muted)}
+.socket-btn.filled{border-style:solid;color:var(--text)}
+.socket-btn.selected{border-color:var(--accent)}
+.socket-btn.broken{border-color:var(--rose);color:var(--rose)}
 .choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.choice-card{background:#0d1626;border:1px solid var(--line);border-radius:16px;padding:11px}
-.choice-card.selected{border-color:var(--green);background:#0d241c}
-.choice-card h4{margin:0 0 5px;font-size:14px}
-.choice-card p{margin:0;color:var(--muted);font-size:12px;line-height:1.4}
+.choice-card{border:1px solid var(--line);border-radius:14px;padding:12px}
+.choice-card.selected{border-color:var(--green)}
+.choice-card h4{margin:0 0 5px;font-size:14px;font-weight:650}
+.choice-card p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
 .tree-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
-.tree-tabs button{flex:0 0 auto;min-height:42px;border-radius:999px;border:1px solid var(--line);background:#0d1626;padding:7px 12px;font-weight:700}
-.tree-tabs button.active{border-color:var(--violet);background:#241a3f}
+.tree-tabs button{flex:0 0 auto;min-height:38px;border-radius:999px;border:1px solid var(--line);color:var(--muted);padding:7px 13px;font-weight:600}
+.tree-tabs button.active{border-color:var(--accent);color:var(--accent)}
 .node{position:relative}
-.node.owned{border-color:var(--green)}
-.node.locked{opacity:.62}
-.node .branch{color:var(--violet);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
-.rate-line{display:flex;justify-content:space-between;gap:10px;background:#0d241c;border:1px solid #14532d;border-radius:14px;padding:10px 12px;font-size:13px}
+.node.owned h4{color:var(--green)}
+.node.locked{opacity:.5}
+.node .branch{color:var(--faint);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em}
+.rate-line{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px 0;font-size:13px;color:var(--muted)}
 footer{display:none;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:11px}
 footer button{background:none;border:0;color:var(--muted);text-decoration:underline;padding:8px 0}
 @media (max-width:390px){
-  .resources strong{font-size:14px}
-  .tabs button span{font-size:10px}
-  .material-btn{font-size:11px}
-  .topbar h1{font-size:20px}
+  .resources strong{font-size:15px}
+  .tabs button{font-size:11px}
+  .material-btn{font-size:10px}
+  .topbar h1{font-size:18px}
 }
-
 @media (max-height:760px){
-  .topbar h1{font-size:18px}.topbar p{display:none}.icon-btn{width:36px;height:36px}
-  .heat-card p{display:none}.contract-banner p{-webkit-line-clamp:1}
+  .topbar h1{font-size:17px}.topbar p{display:none}.icon-btn{width:32px;height:32px}.theme-btn{height:32px}
+  .contract-banner p{-webkit-line-clamp:1}
   .material-btn{min-height:38px}.secondary-btn,.drop-btn{min-height:46px}.tabs button{min-height:42px}
 }
 @media (max-height:950px){.aim-row{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
@@ -123,20 +138,23 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
         <h1>Plinko Imperium</h1>
         <p>Reaktor · etap <strong id="stageLabel">1</strong> · sygnały <strong id="signalLabel">0/3</strong></p>
       </div>
-      <button id="soundBtn" class="icon-btn" type="button" aria-label="Dźwięk">🔊</button>
+      <div class="top-actions">
+        <button id="themeBtn" class="theme-btn" type="button" aria-label="Przełącz tryb AMOLED" aria-pressed="false">Dark</button>
+        <button id="soundBtn" class="icon-btn" type="button" aria-label="Dźwięk">♪</button>
+      </div>
     </header>
 
     <section class="resources" aria-label="Zasoby">
-      <div><span>🪙</span><strong id="coinsLabel">0</strong><small>monety</small></div>
-      <div><span>⚙️</span><strong id="partsLabel">0</strong><small>części</small></div>
-      <div><span>⚪</span><strong id="ballsLabel">0/6</strong><small id="regenLabel">kulki</small></div>
-      <div><span>⚡</span><strong id="sparksLabel">0</strong><small>iskry</small></div>
-      <div><span>💠</span><strong id="coresLabel">0</strong><small>rdzenie</small></div>
+      <div><strong id="coinsLabel">0</strong><small>monety</small></div>
+      <div><strong id="partsLabel">0</strong><small>części</small></div>
+      <div><strong id="ballsLabel">0/6</strong><small id="regenLabel">kulki</small></div>
+      <div><strong id="sparksLabel">0</strong><small>iskry</small></div>
+      <div><strong id="coresLabel">0</strong><small>rdzenie</small></div>
     </section>
 
     <section class="heat-card">
       <div class="heat-head">
-        <span>🌡️ Ciepło reaktora</span>
+        <span>Ciepło reaktora</span>
         <strong id="heatLabel">0%</strong>
         <span id="heatBonus">premia ×1.00</span>
       </div>
@@ -166,11 +184,11 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
     </section>
 
     <nav class="tabs" aria-label="Panele gry">
-      <button type="button" data-tab="contracts" class="active">📜<span>Kontrakty</span></button>
-      <button type="button" data-tab="idle">🏭<span>Idle</span></button>
-      <button type="button" data-tab="table">🛠️<span>Stół</span></button>
-      <button type="button" data-tab="trees">🌳<span>Drzewa</span></button>
-      <button type="button" data-tab="prestige">⚡<span>Prestiż</span></button>
+      <button type="button" data-tab="contracts" class="active"><span>Kontrakty</span></button>
+      <button type="button" data-tab="idle"><span>Idle</span></button>
+      <button type="button" data-tab="table"><span>Stół</span></button>
+      <button type="button" data-tab="trees"><span>Drzewa</span></button>
+      <button type="button" data-tab="prestige"><span>Prestiż</span></button>
     </nav>
 
     <section id="panel" class="panel"></section>
@@ -368,6 +386,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
       doctrineRuns: {},
       researchData: 0,
       dutyMode: "safe",
+      theme: "dark",
       activeMutation: null,
       mutationOffers: [],
       permanentMutations: [],
@@ -480,6 +499,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
     for (const k of Object.keys(s.doctrineRuns)) s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999);
     s.researchData = Math.max(0, int(s.researchData, 0));
     if (!DUTY_MODES[s.dutyMode]) s.dutyMode = "safe";
+    s.theme = s.theme === "amoled" ? "amoled" : "dark";
     if (!MUTATIONS[s.activeMutation]) s.activeMutation = null;
     s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => MUTATIONS[id]) : [];
     s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => MUTATIONS[id]) : [];
@@ -507,6 +527,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
     s.materials.heavy += Math.min(6, Math.floor(oldStage / 3));
     s.materials.light += Math.min(6, Math.floor(oldStage / 3));
     s.materials.copper += oldSparks >= 14 ? 3 : 0;
+    s.theme = raw.theme === "amoled" ? "amoled" : "dark";
     s.migratedFrom = "plinko_imperium_ad_v7";
     s.offers = generateOffers(s);
     return sanitizeState(s, now);
@@ -1119,6 +1140,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
       doctrineRuns: { ...(state.doctrineRuns || {}), [doctrineId]: ((state.doctrineRuns || {})[doctrineId] || 0) + 1 },
       researchData: state.researchData || 0,
       dutyMode: state.dutyMode || "safe",
+      theme: state.theme === "amoled" ? "amoled" : "dark",
       permanentMutations: state.permanentMutations || [],
       activeMutation: null,
       mutationOffers: generateMutationOffers(state),
@@ -1466,11 +1488,11 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
 
   const GENERATORS = Object.freeze({
     feeder: { id: "feeder", name: "Podajnik", icon: "🎛️", baseCost: 180, growth: 1.22, coinsPerSec: 0.16, partsPerMin: 0, unlockStage: 2, desc: "Powoli zarabia monety bez zużywania kulek." },
-    sorter: { id: "sorter", name: "Sortownia", icon: "🧲", baseCost: 950, growth: 1.23, coinsPerSec: 0.62, partsPerMin: 0, unlockStage: 2, desc: "Sortuje kulki i sprzedaje nadwyżki." },
-    refinery: { id: "refinery", name: "Rafineria", icon: "🏭", baseCost: 4800, growth: 1.24, coinsPerSec: 2.3, partsPerMin: 0.12, unlockStage: 3, desc: "Monety i rzadkie części z odpadów reaktora." },
-    laboratory: { id: "laboratory", name: "Laboratorium", icon: "🔬", baseCost: 22000, growth: 1.25, coinsPerSec: 7.8, partsPerMin: 0.35, unlockStage: 4, desc: "Bada tor kulki i monetyzuje wyniki." },
-    factory: { id: "factory", name: "Fabryka części", icon: "⚙️", baseCost: 100000, growth: 1.26, coinsPerSec: 26, partsPerMin: 1.1, unlockStage: 5, desc: "Stały dopływ części do budowy stołu." },
-    aux_reactor: { id: "aux_reactor", name: "Reaktor pomocniczy", icon: "☢️", baseCost: 480000, growth: 1.27, coinsPerSec: 95, partsPerMin: 2.6, unlockStage: 6, desc: "Idle na poziomie imperium. Nadal nie robi bossów." }
+    sorter: { id: "sorter", name: "Sortownia", icon: "🧲", baseCost: 650, growth: 1.23, coinsPerSec: 0.62, partsPerMin: 0, unlockStage: 2, desc: "Sortuje kulki i sprzedaje nadwyżki." },
+    refinery: { id: "refinery", name: "Rafineria", icon: "🏭", baseCost: 2600, growth: 1.24, coinsPerSec: 2.3, partsPerMin: 0.12, unlockStage: 3, desc: "Monety i rzadkie części z odpadów reaktora." },
+    laboratory: { id: "laboratory", name: "Laboratorium", icon: "🔬", baseCost: 9000, growth: 1.25, coinsPerSec: 7.8, partsPerMin: 0.35, unlockStage: 4, desc: "Bada tor kulki i monetyzuje wyniki." },
+    factory: { id: "factory", name: "Fabryka części", icon: "⚙️", baseCost: 32000, growth: 1.26, coinsPerSec: 26, partsPerMin: 1.1, unlockStage: 5, desc: "Stały dopływ części do budowy stołu." },
+    aux_reactor: { id: "aux_reactor", name: "Reaktor pomocniczy", icon: "☢️", baseCost: 110000, growth: 1.27, coinsPerSec: 95, partsPerMin: 2.6, unlockStage: 6, desc: "Idle na poziomie imperium. Nadal nie robi bossów." }
   });
 
   const TREES = Object.freeze({
@@ -1478,15 +1500,15 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
       id: "research", name: "Badania", currency: "coins", currencyLabel: "monet", reset: "Reset przy prestiżu",
       nodes: [
         { id: "fast_feeder", branch: "Ekonomia", name: "Szybki podajnik", icon: "⏳", cost: 180, req: [], desc: "Regeneracja kulek o 20% szybciej." },
-        { id: "ball_silo", branch: "Ekonomia", name: "Silos kulek", icon: "📦", cost: 650, req: ["fast_feeder"], desc: "+2 do magazynu kulek." },
-        { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 2400, req: ["ball_silo"], desc: "Generatory +60% produkcji." },
-        { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 5200, req: ["idle_synergy"], desc: "Offline rośnie z 35% do 55% wydajności." },
+        { id: "ball_silo", branch: "Ekonomia", name: "Silos kulek", icon: "📦", cost: 380, req: ["fast_feeder"], desc: "+2 do magazynu kulek." },
+        { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 1200, req: ["ball_silo"], desc: "Generatory +60% produkcji." },
+        { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 2600, req: ["idle_synergy"], desc: "Offline rośnie z 35% do 55% wydajności." },
         { id: "gyro", branch: "Fizyka", name: "Żyroskop emitera", icon: "🧭", cost: 320, req: [], desc: "Rozrzut -25%." },
-        { id: "alloys", branch: "Fizyka", name: "Stopy modułów", icon: "🧱", cost: 900, req: ["gyro"], desc: "Moduły +40% wytrzymałości." },
-        { id: "auto_dropper", branch: "Fizyka", name: "Auto-zrzut", icon: "🤖", cost: 4200, req: ["alloys"], desc: "Odblokowuje wolny auto-zrzut z limitem ciepła. Wypłata -28%." },
+        { id: "alloys", branch: "Fizyka", name: "Stopy modułów", icon: "🧱", cost: 520, req: ["gyro"], desc: "Moduły +40% wytrzymałości." },
+        { id: "auto_dropper", branch: "Fizyka", name: "Auto-zrzut", icon: "🤖", cost: 2100, req: ["alloys"], desc: "Odblokowuje wolny auto-zrzut z limitem ciepła. Wypłata -28%." },
         { id: "heat_pipes", branch: "Reaktor", name: "Rury cieplne", icon: "♨️", cost: 460, req: [], desc: "Chłodzenie +35%." },
-        { id: "heat_battery", branch: "Reaktor", name: "Bateria cieplna", icon: "🔋", cost: 1850, req: ["heat_pipes"], desc: "Generatory zarabiają więcej przy gorącym reaktorze." },
-        { id: "overclock", branch: "Reaktor", name: "Podkręcenie", icon: "🚀", cost: 6500, req: ["heat_battery"], desc: "Idle +80%, ale ciepło spada wolniej w tle." }
+        { id: "heat_battery", branch: "Reaktor", name: "Bateria cieplna", icon: "🔋", cost: 950, req: ["heat_pipes"], desc: "Generatory zarabiają więcej przy gorącym reaktorze." },
+        { id: "overclock", branch: "Reaktor", name: "Podkręcenie", icon: "🚀", cost: 3200, req: ["heat_battery"], desc: "Idle +80%, ale ciepło spada wolniej w tle." }
       ]
     },
     sparks: {
@@ -1745,6 +1767,39 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch (_) {}
   }
 
+  // ---------- Motyw: minimalistyczny Dark / prawdziwy AMOLED (#000) ----------
+  const PALETTES = {
+    dark: { bg:"#0d1117", aim:"rgba(148,163,184,.45)", emitter:"#161c26", emitterLine:"#3d4a61",
+      peg:"#5b6b82", socket:"rgba(22,28,38,.9)", socketEmpty:"rgba(13,17,23,.6)", socketLine:"#46536a",
+      socketEmptyLine:"#232b38", hpBg:"#0b0e13", slotCenter:"rgba(232,169,61,.14)", slotEdge:"rgba(251,113,133,.07)",
+      slot:"rgba(148,163,184,.05)", slotLine:"#232b38", slotText:"#c9d1d9", slotMuted:"#7d8590",
+      accent:"#e8a93d", shadow:6 },
+    amoled: { bg:"#000000", aim:"rgba(125,133,144,.5)", emitter:"#000000", emitterLine:"#2a2f36",
+      peg:"#3d444d", socket:"#000000", socketEmpty:"#000000", socketLine:"#2a2f36",
+      socketEmptyLine:"#171a1f", hpBg:"#000000", slotCenter:"rgba(232,169,61,.10)", slotEdge:"rgba(251,113,133,.05)",
+      slot:"rgba(255,255,255,.02)", slotLine:"#171a1f", slotText:"#c9d1d9", slotMuted:"#6e7681",
+      accent:"#e8a93d", shadow:0 }
+  };
+  let palette = PALETTES[state.theme === "amoled" ? "amoled" : "dark"];
+  function applyTheme() {
+    const amoled = state.theme === "amoled";
+    palette = amoled ? PALETTES.amoled : PALETTES.dark;
+    const rootEl = document.documentElement;
+    if (rootEl) {
+      if (rootEl.dataset) rootEl.dataset.theme = amoled ? "amoled" : "dark";
+      if (rootEl.setAttribute) rootEl.setAttribute("data-theme", amoled ? "amoled" : "dark");
+    }
+    if (document.querySelector) {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", amoled ? "#000000" : "#0b0e13");
+    }
+    const btn = $("themeBtn");
+    if (btn) {
+      btn.textContent = amoled ? "AMOLED" : "Dark";
+      if (btn.setAttribute) btn.setAttribute("aria-pressed", amoled ? "true" : "false");
+    }
+  }
+
   function toast(text, ms) {
     const el = $("toast");
     el.textContent = text;
@@ -1967,27 +2022,26 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
       canvas.width = targetW; canvas.height = targetH;
     }
     ctx.setTransform(canvas.width / 420, 0, 0, canvas.height / 640, 0, 0);
-    if (!_grad) { _grad = ctx.createLinearGradient(0, 0, 0, 640); _grad.addColorStop(0, "#0b1626"); _grad.addColorStop(1, "#070d18"); }
-    ctx.fillStyle = _grad;
+    ctx.fillStyle = palette.bg;
     ctx.fillRect(0, 0, 420, 640);
 
     // Emitter i celownik
-    ctx.strokeStyle = "rgba(56,189,248,.35)";
+    ctx.strokeStyle = palette.aim;
     ctx.setLineDash([4, 7]);
     ctx.beginPath(); ctx.moveTo(aimX, 66); ctx.lineTo(aimX, 150); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = "#16283f";
-    ctx.strokeStyle = "#38bdf8";
+    ctx.fillStyle = palette.emitter;
+    ctx.strokeStyle = palette.emitterLine;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(aimX - 24, 34, 48, 24, 9); else ctx.rect(aimX - 24, 34, 48, 24); ctx.fill(); ctx.stroke();
     ctx.fillStyle = C.MATERIALS[selectedMaterial].color;
     ctx.beginPath(); ctx.arc(aimX, 46, 8 + power * 3, 0, Math.PI * 2); ctx.fill();
     if (charging) {
-      ctx.fillStyle = "rgba(245,184,65,.9)";
+      ctx.fillStyle = palette.accent;
       ctx.fillRect(aimX - 24, 28, 48 * power, 4);
     }
 
     // Kołki
-    ctx.fillStyle = "#7d92b5";
+    ctx.fillStyle = palette.peg;
     for (const peg of board.pegs) {
       ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
     }
@@ -1997,9 +2051,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
       const placed = state.placedModules[socket.id];
       ctx.beginPath();
       ctx.arc(socket.x, socket.y, 21, 0, Math.PI * 2);
-      ctx.fillStyle = placed ? "rgba(22,40,63,.92)" : "rgba(13,22,38,.55)";
+      ctx.fillStyle = placed ? palette.socket : palette.socketEmpty;
       ctx.fill();
-      ctx.strokeStyle = activeTab === "table" && selectedSocket === socket.id ? "#f5b841" : placed ? "#3b5a86" : "#26334d";
+      ctx.strokeStyle = activeTab === "table" && selectedSocket === socket.id ? palette.accent : placed ? palette.socketLine : palette.socketEmptyLine;
       ctx.setLineDash(placed ? [] : [4, 5]);
       ctx.stroke(); ctx.setLineDash([]);
       if (placed) {
@@ -2011,7 +2065,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
         ctx.fillText(def.icon, socket.x, socket.y - 2);
         ctx.globalAlpha = 1;
         const maxHp = C.moduleMaxHp(state, placed.type);
-        ctx.fillStyle = "#0a101d"; ctx.fillRect(socket.x - 16, socket.y + 15, 32, 4);
+        ctx.fillStyle = palette.hpBg; ctx.fillRect(socket.x - 16, socket.y + 15, 32, 4);
         ctx.fillStyle = broken ? "#fb7185" : "#34d399";
         ctx.fillRect(socket.x - 16, socket.y + 15, 32 * Math.max(0, placed.hp / maxHp), 4);
         if (placed.type === "bubble" && (runtime.bubbles[socket.id] || 0) > 0) {
@@ -2019,7 +2073,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
           ctx.beginPath(); ctx.arc(socket.x, socket.y, 17, 0, Math.PI * 2); ctx.fill();
         }
       } else if (activeTab === "table") {
-        ctx.fillStyle = "#5f7496"; ctx.font = "16px system-ui";
+        ctx.fillStyle = palette.slotMuted; ctx.font = "16px system-ui";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("+", socket.x, socket.y);
       }
@@ -2029,14 +2083,14 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     const slotW = 420 / 7;
     for (let i = 0; i < 7; i++) {
       const center = i === 3;
-      ctx.fillStyle = center ? "rgba(245,184,65,.2)" : i === 0 || i === 6 ? "rgba(251,113,133,.12)" : "rgba(56,189,248,.1)";
+      ctx.fillStyle = center ? palette.slotCenter : i === 0 || i === 6 ? palette.slotEdge : palette.slot;
       ctx.fillRect(i * slotW + 2, 586, slotW - 4, 48);
-      ctx.strokeStyle = center ? "#f5b841" : "#26334d";
+      ctx.strokeStyle = center ? palette.accent : palette.slotLine;
       ctx.strokeRect(i * slotW + 2, 586, slotW - 4, 48);
-      ctx.fillStyle = center ? "#f5b841" : "#c8d6ee";
+      ctx.fillStyle = center ? palette.accent : palette.slotText;
       ctx.font = "bold 13px system-ui"; ctx.textAlign = "center";
       ctx.fillText("×" + C.BOARD.slotMultipliers[i], i * slotW + slotW / 2, 606);
-      ctx.font = "10px system-ui"; ctx.fillStyle = "#9fb0c9";
+      ctx.font = "10px system-ui"; ctx.fillStyle = palette.slotMuted;
       ctx.fillText(center ? "ŚRODEK" : i === 0 || i === 6 ? "krawędź" : "", i * slotW + slotW / 2, 622);
     }
 
@@ -2044,7 +2098,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     for (const ball of balls) {
       const mat = C.MATERIALS[ball.material];
       ctx.fillStyle = mat.color;
-      ctx.shadowColor = mat.color; ctx.shadowBlur = 9;
+      ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
       ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,.75)";
@@ -2104,7 +2158,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
       : state.heat >= 75 ? "Uwaga: rozrzut jest duży, przegrzanie blisko."
       : state.heat >= 45 ? "Strefa ryzyka: dobra premia, ale celowanie trudniejsze."
       : "Gorący reaktor płaci więcej, ale rozrzuca kulki. 100% = przegrzanie.";
-    $("soundBtn").textContent = muted ? "🔇" : "🔊";
+    $("soundBtn").textContent = muted ? "—" : "♪";
     const dropBtn = $("dropBtn");
     dropBtn.disabled = state.balls <= 0 || state.overheatLock > 0;
     $("powerLabel").textContent = charging ? "moc " + Math.round(power * 100) + "% — puść!" :
@@ -2483,6 +2537,10 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     const r = C.ventHeat(state);
     handleResult(r, r.ok ? "Upust ciepła: -" + r.cooled + "%." : null);
   });
+  $("themeBtn").addEventListener("click", () => {
+    state.theme = state.theme === "amoled" ? "dark" : "amoled";
+    applyTheme(); save(true); draw();
+  });
   $("soundBtn").addEventListener("click", () => {
     muted = !muted;
     try { localStorage.setItem("plinko_rebuild_muted", muted ? "1" : "0"); } catch (_) {}
@@ -2491,7 +2549,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
   $("resetBtn").addEventListener("click", () => {
     if (!confirm("Zresetować zapis przebudowy? Stary zapis sprzed przebudowy nie zostanie skasowany.")) return;
     try { localStorage.removeItem(C.SAVE_KEY); } catch (_) {}
+    const keepTheme = state.theme;
     state = C.defaultState(Date.now());
+    state.theme = keepTheme;
     balls = []; rebuildBoard(); save(true); refreshUI();
     toast("Nowa gra. Pierwszy kontrakt czeka.");
   });
@@ -2549,6 +2609,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
   }
 
   // ---------- Start ----------
+  applyTheme();
   initNativeCore();
   rebuildBoard();
   refreshUI();
@@ -2586,6 +2647,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     get balls() { return balls; },
     get nativeReady() { return nativeCore.ready; },
     drop: () => { power = 0.35; return dropBall(false); },
+    toggleTheme: () => { $("themeBtn").click && $("themeBtn").click(); return state.theme; },
     setAim: (x) => { aimX = x; }
   };
 })();

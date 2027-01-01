@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pl">
+<html lang="pl" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#070b14">
+  <meta name="theme-color" content="#0b0e13">
   <title>Plinko Imperium: Reaktor</title>
   <style>/*__CSS__*/</style>
 </head>
@@ -14,20 +14,23 @@
         <h1>Plinko Imperium</h1>
         <p>Reaktor · etap <strong id="stageLabel">1</strong> · sygnały <strong id="signalLabel">0/3</strong></p>
       </div>
-      <button id="soundBtn" class="icon-btn" type="button" aria-label="Dźwięk">🔊</button>
+      <div class="top-actions">
+        <button id="themeBtn" class="theme-btn" type="button" aria-label="Przełącz tryb AMOLED" aria-pressed="false">Dark</button>
+        <button id="soundBtn" class="icon-btn" type="button" aria-label="Dźwięk">♪</button>
+      </div>
     </header>
 
     <section class="resources" aria-label="Zasoby">
-      <div><span>🪙</span><strong id="coinsLabel">0</strong><small>monety</small></div>
-      <div><span>⚙️</span><strong id="partsLabel">0</strong><small>części</small></div>
-      <div><span>⚪</span><strong id="ballsLabel">0/6</strong><small id="regenLabel">kulki</small></div>
-      <div><span>⚡</span><strong id="sparksLabel">0</strong><small>iskry</small></div>
-      <div><span>💠</span><strong id="coresLabel">0</strong><small>rdzenie</small></div>
+      <div><strong id="coinsLabel">0</strong><small>monety</small></div>
+      <div><strong id="partsLabel">0</strong><small>części</small></div>
+      <div><strong id="ballsLabel">0/6</strong><small id="regenLabel">kulki</small></div>
+      <div><strong id="sparksLabel">0</strong><small>iskry</small></div>
+      <div><strong id="coresLabel">0</strong><small>rdzenie</small></div>
     </section>
 
     <section class="heat-card">
       <div class="heat-head">
-        <span>🌡️ Ciepło reaktora</span>
+        <span>Ciepło reaktora</span>
         <strong id="heatLabel">0%</strong>
         <span id="heatBonus">premia ×1.00</span>
       </div>
@@ -57,11 +60,11 @@
     </section>
 
     <nav class="tabs" aria-label="Panele gry">
-      <button type="button" data-tab="contracts" class="active">📜<span>Kontrakty</span></button>
-      <button type="button" data-tab="idle">🏭<span>Idle</span></button>
-      <button type="button" data-tab="table">🛠️<span>Stół</span></button>
-      <button type="button" data-tab="trees">🌳<span>Drzewa</span></button>
-      <button type="button" data-tab="prestige">⚡<span>Prestiż</span></button>
+      <button type="button" data-tab="contracts" class="active"><span>Kontrakty</span></button>
+      <button type="button" data-tab="idle"><span>Idle</span></button>
+      <button type="button" data-tab="table"><span>Stół</span></button>
+      <button type="button" data-tab="trees"><span>Drzewa</span></button>
+      <button type="button" data-tab="prestige"><span>Prestiż</span></button>
     </nav>
 
     <section id="panel" class="panel"></section>

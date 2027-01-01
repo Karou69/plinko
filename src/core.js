@@ -186,6 +186,7 @@
       doctrineRuns: {},
       researchData: 0,
       dutyMode: "safe",
+      theme: "dark",
       activeMutation: null,
       mutationOffers: [],
       permanentMutations: [],
@@ -298,6 +299,7 @@
     for (const k of Object.keys(s.doctrineRuns)) s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999);
     s.researchData = Math.max(0, int(s.researchData, 0));
     if (!DUTY_MODES[s.dutyMode]) s.dutyMode = "safe";
+    s.theme = s.theme === "amoled" ? "amoled" : "dark";
     if (!MUTATIONS[s.activeMutation]) s.activeMutation = null;
     s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => MUTATIONS[id]) : [];
     s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => MUTATIONS[id]) : [];
@@ -325,6 +327,7 @@
     s.materials.heavy += Math.min(6, Math.floor(oldStage / 3));
     s.materials.light += Math.min(6, Math.floor(oldStage / 3));
     s.materials.copper += oldSparks >= 14 ? 3 : 0;
+    s.theme = raw.theme === "amoled" ? "amoled" : "dark";
     s.migratedFrom = "plinko_imperium_ad_v7";
     s.offers = generateOffers(s);
     return sanitizeState(s, now);
@@ -937,6 +940,7 @@
       doctrineRuns: { ...(state.doctrineRuns || {}), [doctrineId]: ((state.doctrineRuns || {})[doctrineId] || 0) + 1 },
       researchData: state.researchData || 0,
       dutyMode: state.dutyMode || "safe",
+      theme: state.theme === "amoled" ? "amoled" : "dark",
       permanentMutations: state.permanentMutations || [],
       activeMutation: null,
       mutationOffers: generateMutationOffers(state),
@@ -1284,11 +1288,11 @@
 
   const GENERATORS = Object.freeze({
     feeder: { id: "feeder", name: "Podajnik", icon: "🎛️", baseCost: 180, growth: 1.22, coinsPerSec: 0.16, partsPerMin: 0, unlockStage: 2, desc: "Powoli zarabia monety bez zużywania kulek." },
-    sorter: { id: "sorter", name: "Sortownia", icon: "🧲", baseCost: 950, growth: 1.23, coinsPerSec: 0.62, partsPerMin: 0, unlockStage: 2, desc: "Sortuje kulki i sprzedaje nadwyżki." },
-    refinery: { id: "refinery", name: "Rafineria", icon: "🏭", baseCost: 4800, growth: 1.24, coinsPerSec: 2.3, partsPerMin: 0.12, unlockStage: 3, desc: "Monety i rzadkie części z odpadów reaktora." },
-    laboratory: { id: "laboratory", name: "Laboratorium", icon: "🔬", baseCost: 22000, growth: 1.25, coinsPerSec: 7.8, partsPerMin: 0.35, unlockStage: 4, desc: "Bada tor kulki i monetyzuje wyniki." },
-    factory: { id: "factory", name: "Fabryka części", icon: "⚙️", baseCost: 100000, growth: 1.26, coinsPerSec: 26, partsPerMin: 1.1, unlockStage: 5, desc: "Stały dopływ części do budowy stołu." },
-    aux_reactor: { id: "aux_reactor", name: "Reaktor pomocniczy", icon: "☢️", baseCost: 480000, growth: 1.27, coinsPerSec: 95, partsPerMin: 2.6, unlockStage: 6, desc: "Idle na poziomie imperium. Nadal nie robi bossów." }
+    sorter: { id: "sorter", name: "Sortownia", icon: "🧲", baseCost: 650, growth: 1.23, coinsPerSec: 0.62, partsPerMin: 0, unlockStage: 2, desc: "Sortuje kulki i sprzedaje nadwyżki." },
+    refinery: { id: "refinery", name: "Rafineria", icon: "🏭", baseCost: 2600, growth: 1.24, coinsPerSec: 2.3, partsPerMin: 0.12, unlockStage: 3, desc: "Monety i rzadkie części z odpadów reaktora." },
+    laboratory: { id: "laboratory", name: "Laboratorium", icon: "🔬", baseCost: 9000, growth: 1.25, coinsPerSec: 7.8, partsPerMin: 0.35, unlockStage: 4, desc: "Bada tor kulki i monetyzuje wyniki." },
+    factory: { id: "factory", name: "Fabryka części", icon: "⚙️", baseCost: 32000, growth: 1.26, coinsPerSec: 26, partsPerMin: 1.1, unlockStage: 5, desc: "Stały dopływ części do budowy stołu." },
+    aux_reactor: { id: "aux_reactor", name: "Reaktor pomocniczy", icon: "☢️", baseCost: 110000, growth: 1.27, coinsPerSec: 95, partsPerMin: 2.6, unlockStage: 6, desc: "Idle na poziomie imperium. Nadal nie robi bossów." }
   });
 
   const TREES = Object.freeze({
@@ -1296,15 +1300,15 @@
       id: "research", name: "Badania", currency: "coins", currencyLabel: "monet", reset: "Reset przy prestiżu",
       nodes: [
         { id: "fast_feeder", branch: "Ekonomia", name: "Szybki podajnik", icon: "⏳", cost: 180, req: [], desc: "Regeneracja kulek o 20% szybciej." },
-        { id: "ball_silo", branch: "Ekonomia", name: "Silos kulek", icon: "📦", cost: 650, req: ["fast_feeder"], desc: "+2 do magazynu kulek." },
-        { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 2400, req: ["ball_silo"], desc: "Generatory +60% produkcji." },
-        { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 5200, req: ["idle_synergy"], desc: "Offline rośnie z 35% do 55% wydajności." },
+        { id: "ball_silo", branch: "Ekonomia", name: "Silos kulek", icon: "📦", cost: 380, req: ["fast_feeder"], desc: "+2 do magazynu kulek." },
+        { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 1200, req: ["ball_silo"], desc: "Generatory +60% produkcji." },
+        { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 2600, req: ["idle_synergy"], desc: "Offline rośnie z 35% do 55% wydajności." },
         { id: "gyro", branch: "Fizyka", name: "Żyroskop emitera", icon: "🧭", cost: 320, req: [], desc: "Rozrzut -25%." },
-        { id: "alloys", branch: "Fizyka", name: "Stopy modułów", icon: "🧱", cost: 900, req: ["gyro"], desc: "Moduły +40% wytrzymałości." },
-        { id: "auto_dropper", branch: "Fizyka", name: "Auto-zrzut", icon: "🤖", cost: 4200, req: ["alloys"], desc: "Odblokowuje wolny auto-zrzut z limitem ciepła. Wypłata -28%." },
+        { id: "alloys", branch: "Fizyka", name: "Stopy modułów", icon: "🧱", cost: 520, req: ["gyro"], desc: "Moduły +40% wytrzymałości." },
+        { id: "auto_dropper", branch: "Fizyka", name: "Auto-zrzut", icon: "🤖", cost: 2100, req: ["alloys"], desc: "Odblokowuje wolny auto-zrzut z limitem ciepła. Wypłata -28%." },
         { id: "heat_pipes", branch: "Reaktor", name: "Rury cieplne", icon: "♨️", cost: 460, req: [], desc: "Chłodzenie +35%." },
-        { id: "heat_battery", branch: "Reaktor", name: "Bateria cieplna", icon: "🔋", cost: 1850, req: ["heat_pipes"], desc: "Generatory zarabiają więcej przy gorącym reaktorze." },
-        { id: "overclock", branch: "Reaktor", name: "Podkręcenie", icon: "🚀", cost: 6500, req: ["heat_battery"], desc: "Idle +80%, ale ciepło spada wolniej w tle." }
+        { id: "heat_battery", branch: "Reaktor", name: "Bateria cieplna", icon: "🔋", cost: 950, req: ["heat_pipes"], desc: "Generatory zarabiają więcej przy gorącym reaktorze." },
+        { id: "overclock", branch: "Reaktor", name: "Podkręcenie", icon: "🚀", cost: 3200, req: ["heat_battery"], desc: "Idle +80%, ale ciepło spada wolniej w tle." }
       ]
     },
     sparks: {

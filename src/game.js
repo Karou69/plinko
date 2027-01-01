@@ -88,6 +88,39 @@
     try { localStorage.setItem(C.SAVE_KEY, JSON.stringify(state)); } catch (_) {}
   }
 
+  // ---------- Motyw: minimalistyczny Dark / prawdziwy AMOLED (#000) ----------
+  const PALETTES = {
+    dark: { bg:"#0d1117", aim:"rgba(148,163,184,.45)", emitter:"#161c26", emitterLine:"#3d4a61",
+      peg:"#5b6b82", socket:"rgba(22,28,38,.9)", socketEmpty:"rgba(13,17,23,.6)", socketLine:"#46536a",
+      socketEmptyLine:"#232b38", hpBg:"#0b0e13", slotCenter:"rgba(232,169,61,.14)", slotEdge:"rgba(251,113,133,.07)",
+      slot:"rgba(148,163,184,.05)", slotLine:"#232b38", slotText:"#c9d1d9", slotMuted:"#7d8590",
+      accent:"#e8a93d", shadow:6 },
+    amoled: { bg:"#000000", aim:"rgba(125,133,144,.5)", emitter:"#000000", emitterLine:"#2a2f36",
+      peg:"#3d444d", socket:"#000000", socketEmpty:"#000000", socketLine:"#2a2f36",
+      socketEmptyLine:"#171a1f", hpBg:"#000000", slotCenter:"rgba(232,169,61,.10)", slotEdge:"rgba(251,113,133,.05)",
+      slot:"rgba(255,255,255,.02)", slotLine:"#171a1f", slotText:"#c9d1d9", slotMuted:"#6e7681",
+      accent:"#e8a93d", shadow:0 }
+  };
+  let palette = PALETTES[state.theme === "amoled" ? "amoled" : "dark"];
+  function applyTheme() {
+    const amoled = state.theme === "amoled";
+    palette = amoled ? PALETTES.amoled : PALETTES.dark;
+    const rootEl = document.documentElement;
+    if (rootEl) {
+      if (rootEl.dataset) rootEl.dataset.theme = amoled ? "amoled" : "dark";
+      if (rootEl.setAttribute) rootEl.setAttribute("data-theme", amoled ? "amoled" : "dark");
+    }
+    if (document.querySelector) {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", amoled ? "#000000" : "#0b0e13");
+    }
+    const btn = $("themeBtn");
+    if (btn) {
+      btn.textContent = amoled ? "AMOLED" : "Dark";
+      if (btn.setAttribute) btn.setAttribute("aria-pressed", amoled ? "true" : "false");
+    }
+  }
+
   function toast(text, ms) {
     const el = $("toast");
     el.textContent = text;
@@ -310,27 +343,26 @@
       canvas.width = targetW; canvas.height = targetH;
     }
     ctx.setTransform(canvas.width / 420, 0, 0, canvas.height / 640, 0, 0);
-    if (!_grad) { _grad = ctx.createLinearGradient(0, 0, 0, 640); _grad.addColorStop(0, "#0b1626"); _grad.addColorStop(1, "#070d18"); }
-    ctx.fillStyle = _grad;
+    ctx.fillStyle = palette.bg;
     ctx.fillRect(0, 0, 420, 640);
 
     // Emitter i celownik
-    ctx.strokeStyle = "rgba(56,189,248,.35)";
+    ctx.strokeStyle = palette.aim;
     ctx.setLineDash([4, 7]);
     ctx.beginPath(); ctx.moveTo(aimX, 66); ctx.lineTo(aimX, 150); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = "#16283f";
-    ctx.strokeStyle = "#38bdf8";
+    ctx.fillStyle = palette.emitter;
+    ctx.strokeStyle = palette.emitterLine;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(aimX - 24, 34, 48, 24, 9); else ctx.rect(aimX - 24, 34, 48, 24); ctx.fill(); ctx.stroke();
     ctx.fillStyle = C.MATERIALS[selectedMaterial].color;
     ctx.beginPath(); ctx.arc(aimX, 46, 8 + power * 3, 0, Math.PI * 2); ctx.fill();
     if (charging) {
-      ctx.fillStyle = "rgba(245,184,65,.9)";
+      ctx.fillStyle = palette.accent;
       ctx.fillRect(aimX - 24, 28, 48 * power, 4);
     }
 
     // Kołki
-    ctx.fillStyle = "#7d92b5";
+    ctx.fillStyle = palette.peg;
     for (const peg of board.pegs) {
       ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
     }
@@ -340,9 +372,9 @@
       const placed = state.placedModules[socket.id];
       ctx.beginPath();
       ctx.arc(socket.x, socket.y, 21, 0, Math.PI * 2);
-      ctx.fillStyle = placed ? "rgba(22,40,63,.92)" : "rgba(13,22,38,.55)";
+      ctx.fillStyle = placed ? palette.socket : palette.socketEmpty;
       ctx.fill();
-      ctx.strokeStyle = activeTab === "table" && selectedSocket === socket.id ? "#f5b841" : placed ? "#3b5a86" : "#26334d";
+      ctx.strokeStyle = activeTab === "table" && selectedSocket === socket.id ? palette.accent : placed ? palette.socketLine : palette.socketEmptyLine;
       ctx.setLineDash(placed ? [] : [4, 5]);
       ctx.stroke(); ctx.setLineDash([]);
       if (placed) {
@@ -354,7 +386,7 @@
         ctx.fillText(def.icon, socket.x, socket.y - 2);
         ctx.globalAlpha = 1;
         const maxHp = C.moduleMaxHp(state, placed.type);
-        ctx.fillStyle = "#0a101d"; ctx.fillRect(socket.x - 16, socket.y + 15, 32, 4);
+        ctx.fillStyle = palette.hpBg; ctx.fillRect(socket.x - 16, socket.y + 15, 32, 4);
         ctx.fillStyle = broken ? "#fb7185" : "#34d399";
         ctx.fillRect(socket.x - 16, socket.y + 15, 32 * Math.max(0, placed.hp / maxHp), 4);
         if (placed.type === "bubble" && (runtime.bubbles[socket.id] || 0) > 0) {
@@ -362,7 +394,7 @@
           ctx.beginPath(); ctx.arc(socket.x, socket.y, 17, 0, Math.PI * 2); ctx.fill();
         }
       } else if (activeTab === "table") {
-        ctx.fillStyle = "#5f7496"; ctx.font = "16px system-ui";
+        ctx.fillStyle = palette.slotMuted; ctx.font = "16px system-ui";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("+", socket.x, socket.y);
       }
@@ -372,14 +404,14 @@
     const slotW = 420 / 7;
     for (let i = 0; i < 7; i++) {
       const center = i === 3;
-      ctx.fillStyle = center ? "rgba(245,184,65,.2)" : i === 0 || i === 6 ? "rgba(251,113,133,.12)" : "rgba(56,189,248,.1)";
+      ctx.fillStyle = center ? palette.slotCenter : i === 0 || i === 6 ? palette.slotEdge : palette.slot;
       ctx.fillRect(i * slotW + 2, 586, slotW - 4, 48);
-      ctx.strokeStyle = center ? "#f5b841" : "#26334d";
+      ctx.strokeStyle = center ? palette.accent : palette.slotLine;
       ctx.strokeRect(i * slotW + 2, 586, slotW - 4, 48);
-      ctx.fillStyle = center ? "#f5b841" : "#c8d6ee";
+      ctx.fillStyle = center ? palette.accent : palette.slotText;
       ctx.font = "bold 13px system-ui"; ctx.textAlign = "center";
       ctx.fillText("×" + C.BOARD.slotMultipliers[i], i * slotW + slotW / 2, 606);
-      ctx.font = "10px system-ui"; ctx.fillStyle = "#9fb0c9";
+      ctx.font = "10px system-ui"; ctx.fillStyle = palette.slotMuted;
       ctx.fillText(center ? "ŚRODEK" : i === 0 || i === 6 ? "krawędź" : "", i * slotW + slotW / 2, 622);
     }
 
@@ -387,7 +419,7 @@
     for (const ball of balls) {
       const mat = C.MATERIALS[ball.material];
       ctx.fillStyle = mat.color;
-      ctx.shadowColor = mat.color; ctx.shadowBlur = 9;
+      ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
       ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,.75)";
@@ -447,7 +479,7 @@
       : state.heat >= 75 ? "Uwaga: rozrzut jest duży, przegrzanie blisko."
       : state.heat >= 45 ? "Strefa ryzyka: dobra premia, ale celowanie trudniejsze."
       : "Gorący reaktor płaci więcej, ale rozrzuca kulki. 100% = przegrzanie.";
-    $("soundBtn").textContent = muted ? "🔇" : "🔊";
+    $("soundBtn").textContent = muted ? "—" : "♪";
     const dropBtn = $("dropBtn");
     dropBtn.disabled = state.balls <= 0 || state.overheatLock > 0;
     $("powerLabel").textContent = charging ? "moc " + Math.round(power * 100) + "% — puść!" :
@@ -826,6 +858,10 @@
     const r = C.ventHeat(state);
     handleResult(r, r.ok ? "Upust ciepła: -" + r.cooled + "%." : null);
   });
+  $("themeBtn").addEventListener("click", () => {
+    state.theme = state.theme === "amoled" ? "dark" : "amoled";
+    applyTheme(); save(true); draw();
+  });
   $("soundBtn").addEventListener("click", () => {
     muted = !muted;
     try { localStorage.setItem("plinko_rebuild_muted", muted ? "1" : "0"); } catch (_) {}
@@ -834,7 +870,9 @@
   $("resetBtn").addEventListener("click", () => {
     if (!confirm("Zresetować zapis przebudowy? Stary zapis sprzed przebudowy nie zostanie skasowany.")) return;
     try { localStorage.removeItem(C.SAVE_KEY); } catch (_) {}
+    const keepTheme = state.theme;
     state = C.defaultState(Date.now());
+    state.theme = keepTheme;
     balls = []; rebuildBoard(); save(true); refreshUI();
     toast("Nowa gra. Pierwszy kontrakt czeka.");
   });
@@ -892,6 +930,7 @@
   }
 
   // ---------- Start ----------
+  applyTheme();
   initNativeCore();
   rebuildBoard();
   refreshUI();
@@ -929,6 +968,7 @@
     get balls() { return balls; },
     get nativeReady() { return nativeCore.ready; },
     drop: () => { power = 0.35; return dropBall(false); },
+    toggleTheme: () => { $("themeBtn").click && $("themeBtn").click(); return state.theme; },
     setAim: (x) => { aimX = x; }
   };
 })();
