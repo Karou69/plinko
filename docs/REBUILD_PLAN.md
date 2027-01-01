@@ -251,7 +251,9 @@ Gracz wybiera tryb dyżuru w zakładce Idle:
 - **Ryzykowny**: więcej części i danych, ale część serii przepada.
 
 Bazowa wydajność offline to 18%, a jej spadek zaczyna się po pierwszej godzinie. Limit bazowy to 6 h, z drzewami 9 h albo 12 h; dłuższa
-nieobecność nie jest karana. Raport powrotu pokazuje histogram slotów,
+nieobecność nie jest karana. Raport powrotu pokazuje histogram slotów
+z deterministycznej symulacji fizyki ostatniego stołu (do 180 próbek
+createBall/stepBall na kopii stanu, z modułami i materiałami gracza),
 najlepszą sekwencję i anomalię. Po dłuższej nieobecności gra przygotowuje
 3 karty mutacji oraz serię kalibracyjną z celem wynikającym z dyżuru.
 Mutacja odblokowuje się na stałe dopiero po wygraniu kontraktu z aktywną

@@ -60,7 +60,7 @@ test("kontrakt: stawka, sukces i sygnał", () => {
   assert.equal(s.coins, coinsBefore - offer.stake);
   s.activeContract.type = "earn";
   s.activeContract.target = 10;
-  const result = C.settleBall(s, { coins: 12, slotIndex: 3, events: ["bumper"], material: "standard", heatAtSettle: 30 });
+  const result = C.settleBall(s, { coins: 12, slotIndex: 3, events: ["bumper"], material: "standard", heatAtSettle: 30, contractId: s.activeContract.id });
   assert.equal(result.contractResult.success, true);
   assert.equal(s.signals, 1);
   assert.equal(s.contractsDone, 1);
@@ -75,7 +75,7 @@ test("kontrakt: porażka zabiera stawkę", () => {
   s.activeContract.target = 999999;
   s.activeContract.rule = null;
   const coinsBefore = s.coins;
-  const result = C.settleBall(s, { coins: 1, slotIndex: 0, events: [], material: "standard", heatAtSettle: 10 });
+  const result = C.settleBall(s, { coins: 1, slotIndex: 0, events: [], material: "standard", heatAtSettle: 10, contractId: s.activeContract.id });
   assert.equal(result.contractResult.success, false);
   assert.equal(s.coins, coinsBefore + 1);
   assert.equal(s.contractsFailed, 1);
@@ -223,8 +223,8 @@ test("kontrakt zakładu na rozkład liczy strefę slotów", () => {
     stake: 0, rewardCoins: 10, rewardParts: 1, ballsLeft: 7, ballsTotal: 7,
     progress: 0, target: 3, material: null, sequence: null, zone: "center", edges: 0, edgeLimit: 99, stage: 1
   };
-  C.settleBall(state, { coins: 5, slotIndex: 3, material: "standard", heatAtSettle: 10, events: [] });
-  C.settleBall(state, { coins: 5, slotIndex: 0, material: "standard", heatAtSettle: 10, events: [] });
+  C.settleBall(state, { coins: 5, slotIndex: 3, material: "standard", heatAtSettle: 10, events: [], contractId: "bet1" });
+  C.settleBall(state, { coins: 5, slotIndex: 0, material: "standard", heatAtSettle: 10, events: [], contractId: "bet1" });
   assert.equal(state.activeContract.progress, 1);
 });
 
@@ -391,4 +391,67 @@ test("repairCost zgadza się z repairModule", () => {
   assert.equal(r.cost, cost);
   assert.equal(s.coins, coins - cost);
   assert.equal(C.repairCost(s, "s1"), 0);
+});
+
+test("exploit: kulka sprzed kontraktu nie zalicza nowego kontraktu", () => {
+  const s = C.defaultState(0);
+  s.coins = 500;
+  // Kulka wyrzucona bez aktywnego kontraktu.
+  const early = C.createBall(s, { x: 210, material: "standard", power: 0.3, rng: C.mulberry32(3) });
+  assert.equal(early.contractId, null);
+  C.startContract(s, s.offers[0].id);
+  s.activeContract.type = "earn";
+  s.activeContract.target = 999999;
+  s.activeContract.rule = null;
+  const left = s.activeContract.ballsLeft;
+  // Lądowanie starej kulki: monety tak, postęp i limit kontraktu nie.
+  const coinsBefore = s.coins;
+  C.settleBall(s, { coins: 50, slotIndex: 3, material: "standard", events: [], contractId: early.contractId, countsForContract: true });
+  assert.equal(s.coins, coinsBefore + 50);
+  assert.equal(s.activeContract.ballsLeft, left);
+  assert.equal(s.activeContract.progress, 0);
+  // Stary outcome bez pola contractId też nie zalicza.
+  C.settleBall(s, { coins: 50, slotIndex: 3, material: "standard", events: [] });
+  assert.equal(s.activeContract.ballsLeft, left);
+  assert.equal(s.activeContract.progress, 0);
+  // Kulka z innego kontraktu nie zalicza.
+  C.settleBall(s, { coins: 50, slotIndex: 3, material: "standard", events: [], contractId: "inny-kontrakt" });
+  assert.equal(s.activeContract.ballsLeft, left);
+  // Kulka wyrzucona już w trakcie kontraktu zalicza normalnie.
+  const during = C.createBall(s, { x: 210, material: "standard", power: 0.3, rng: C.mulberry32(4) });
+  assert.equal(during.contractId, s.activeContract.id);
+  C.settleBall(s, { coins: 50, slotIndex: 3, material: "standard", events: [], contractId: during.contractId, countsForContract: during.countsForContract });
+  assert.equal(s.activeContract.ballsLeft, left - 1);
+  assert.equal(s.activeContract.progress, 50);
+});
+
+test("offline histogram: symulacja stołu, deterministyczna, moduły zmieniają wynik", () => {
+  function run(placedModules) {
+    const state = C.defaultState(1700000000000);
+    state.stage = 4; state.highestStage = 4; state.contractsDone = 8;
+    state.generators = { feeder: 20, sorter: 10 };
+    state.placedModules = placedModules;
+    const hpBefore = JSON.stringify(state.placedModules);
+    const heatBefore = state.heat;
+    state.lastSavedAt = 1700000000000;
+    const report = C.applyOffline(state, 1700000000000 + 4 * 3600 * 1000);
+    // Symulacja na kopii: nie zużywa modułów.
+    assert.equal(JSON.stringify(state.placedModules), hpBefore);
+    assert.equal(report.histogramSource, "simulation");
+    assert.ok(report.histogram.every((n) => Number.isFinite(n) && n >= 0));
+    assert.equal(report.histogram.reduce((a, b) => a + b, 0), report.histogramSamples);
+    assert.ok(report.histogramSamples > 0 && report.histogramSamples <= 180);
+    assert.ok(report.bestSequence && report.bestSequence.length >= 1);
+    return report;
+  }
+  const empty = run({});
+  const emptyAgain = run({});
+  assert.deepEqual(emptyAgain.histogram, empty.histogram);
+  assert.deepEqual(emptyAgain.bestSequence, empty.bestSequence);
+  const withMagnets = run({
+    s1: { type: "magnet", hp: 14 }, s4: { type: "magnet", hp: 14 },
+    s5: { type: "magnet", hp: 14 }, s8: { type: "pocket", hp: 14 },
+    s10: { type: "bumper", hp: 18 }, s11: { type: "bumper", hp: 18 }
+  });
+  assert.notDeepEqual(withMagnets.histogram, empty.histogram);
 });

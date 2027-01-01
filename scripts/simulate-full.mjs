@@ -108,7 +108,7 @@ function dropOne(automated) {
   const flight = Math.max(2.4, steps / 120);
   activeSec += flight; C.tick(s, flight);
   const coins = C.payoutForBall(s, ball);
-  const result = C.settleBall(s, { coins, slotIndex: ball.slotIndex, events: ball.events, material, heatAtSettle: s.heat, overheated: !!ball.overheated });
+  const result = C.settleBall(s, { coins, slotIndex: ball.slotIndex, events: ball.events, material, heatAtSettle: s.heat, overheated: !!ball.overheated, contractId: ball.contractId, countsForContract: ball.countsForContract !== false });
   if (result.contractResult && result.contractResult.stageAdvanced) board = C.createBoard(s);
   return true;
 }

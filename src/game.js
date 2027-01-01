@@ -670,7 +670,7 @@
     return `<h2>Idle / generatory</h2>
       <p class="sub">Generatory zarabiają w tle i offline, ale słabo i nie robią kontraktów ani sygnałów. Aktywne serie, ciepło i bossowie dają główną przewagę.</p>
       <div class="rate-line"><span>Produkcja teraz</span><strong>${rates.coinsPerSec.toFixed(2)} monet/s · ${rates.partsPerMin.toFixed(2)} części/min</strong></div>
-      <p class="sub" style="margin-top:8px">Offline: ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h. Po powrocie zobaczysz raport z histogramem slotów.</p>
+      <p class="sub" style="margin-top:8px">Offline: ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h. Po powrocie zobaczysz raport z histogramem slotów z symulacji twojego stołu.</p>
       <h3>Dyżur offline</h3>
       <p class="sub">Wybierz przed zamknięciem gry. Zmiana jest odwracalna i działa od następnej nieobecności.</p>
       ${Object.values(C.DUTY_MODES).map((m) => `<div class="card ${state.dutyMode === m.id ? "node owned" : ""}">
@@ -1164,7 +1164,7 @@
   if (offlineReport.seconds > 120 && (offlineReport.coins > 0 || offlineReport.parts > 0 || offlineReport.balls > 0 || offlineReport.researchData > 0)) {
     const mins = Math.round(offlineReport.seconds / 60);
     const hist = offlineReport.histogram && offlineReport.histogram.some((n) => n > 0)
-      ? " Sloty: " + offlineReport.histogram.join("/") + "." : "";
+      ? ` Symulacja stołu (${offlineReport.histogramSamples || 0} próbek), sloty: ` + offlineReport.histogram.join("/") + "." : "";
     const seq = offlineReport.bestSequence ? ` Najlepsza sekwencja: slot ${offlineReport.bestSequence.slot + 1} ×${offlineReport.bestSequence.length}.` : "";
     const anomaly = offlineReport.anomaly ? " Anomalia: " + offlineReport.anomaly + "." : "";
     toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly} Mutacje czekają w Kontraktach.`, 12000);

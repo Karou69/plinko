@@ -641,8 +641,10 @@
     if (outcome.material) state.mastery.materials[outcome.material] = (state.mastery.materials[outcome.material] || 0) + 1;
     const c = state.activeContract;
     let contractResult = null;
+    // Kulka zalicza się wyłącznie do kontraktu aktywnego w chwili zrzutu.
+    // Brak contractId (kulka sprzed kontraktu / stary outcome) nigdy nie zalicza.
     const countsForContract = c && outcome.countsForContract !== false &&
-      (!outcome.contractId || outcome.contractId === c.id);
+      outcome.contractId != null && outcome.contractId === c.id;
     if (c && countsForContract) {
       c.ballsLeft -= 1;
       const isEdge = outcome.slotIndex === 0 || outcome.slotIndex === 6;
@@ -761,6 +763,7 @@
     let histogram = [0, 0, 0, 0, 0, 0, 0];
     let anomaly = null;
     let bestSequence = null;
+    let histogramSamples = 0;
     if (elapsed > 5) {
       const rates = idleRates(state);
       let eff = offlineEfficiency(state);
@@ -778,21 +781,35 @@
       state.lifetimeCoins += coins;
       state.parts += parts;
       state.researchData = (state.researchData || 0) + researchData;
-      // Symulacja rozkładu slotów ostatniej konfiguracji (deterministyczna).
+      // Prawdziwa uproszczona symulacja ostatniej konfiguracji stołu:
+      // deterministyczne trajektorie createBall/stepBall na kopii stanu,
+      // więc moduły, materiały, mutacja, doktryna i galaktyka wpływają na
+      // histogram, ale symulacja nie zużywa modułów ani nie grzeje reaktora.
+      // Limit 180 próbek i krok 1/60 s chroni telefon przed zawieszeniem.
       const rng = mulberry32(Math.floor(last / 1000) + (state.stage || 1) * 101);
       const samples = clamp(Math.floor(elapsed / 240), 0, 180);
-      const centerBias = state.activeMutation === "gravity_well" ? 0.2 : state.doctrine === "controller" ? 0.17 : 0.13;
-      const edgeBias = state.activeMutation === "edge_jackpot" ? 0.2 : 0.13;
-      const weights = [edgeBias, 0.15, 0.17, centerBias, 0.17, 0.15, edgeBias];
-      const totalW = weights.reduce((a, b) => a + b, 0);
+      const simState = JSON.parse(JSON.stringify(state));
+      const simBoard = createBoard(simState);
+      const simRuntime = { bubbles: {}, rng };
+      const materialPool = ["standard", "standard", "standard"];
+      for (const id of ["heavy", "light", "copper"]) {
+        if ((state.materials && state.materials[id]) > 0) materialPool.push(id);
+      }
       let bestRun = 0, run = 0, lastSlot = -1;
       for (let i = 0; i < samples; i++) {
-        let roll = rng() * totalW, slot = 0;
-        while (roll > weights[slot]) { roll -= weights[slot]; slot++; }
+        const material = materialPool[Math.floor(rng() * materialPool.length)];
+        const ball = createBall(simState, {
+          x: 140 + rng() * 140, material, power: 0.2 + rng() * 0.35,
+          automated: true, rng, countsForContract: false
+        });
+        let steps = 0;
+        while (!ball.settled && steps++ < 900) stepBall(simState, simBoard, ball, 1 / 60, simRuntime);
+        const slot = clamp(Number.isFinite(ball.slotIndex) ? ball.slotIndex : Math.floor((ball.x / BOARD.width) * 7), 0, 6);
         histogram[slot]++;
         if (slot === lastSlot) run++; else { run = 1; lastSlot = slot; }
         if (run > bestRun) { bestRun = run; bestSequence = { slot, length: run }; }
       }
+      histogramSamples = samples;
       if ((mode.id === "experimental" && rng() < 0.55) || (mode.id === "risky" && rng() < 0.4)) {
         anomaly = ["dryf magnetyczny", "gorący środek", "kruche kołki", "echo podziału"][Math.floor(rng() * 4)];
         state.researchData += 2;
@@ -809,7 +826,7 @@
       coins, parts, researchData, balls: Math.max(0, state.balls - ballsBefore),
       heatCooled: Math.max(0, Math.round(heatBefore - state.heat)),
       efficiency: offlineEfficiency(state), mode: mode.id,
-      histogram, bestSequence, anomaly,
+      histogram, histogramSamples, histogramSource: "simulation", bestSequence, anomaly,
       calibrationTarget: elapsed > 1800 ? Math.max(28, Math.round(coins * 0.08)) : 0
     };
   }

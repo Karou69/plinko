@@ -137,7 +137,8 @@ function simulateBot(seed, maxMinutes) {
     const coins = C.payoutForBall(s, ball);
     const result = C.settleBall(s, {
       coins, slotIndex: ball.slotIndex, events: ball.events, material,
-      heatAtSettle: s.heat, overheated: !!ball.overheated
+      heatAtSettle: s.heat, overheated: !!ball.overheated,
+      contractId: ball.contractId, countsForContract: ball.countsForContract !== false
     });
     if (s.contractsDone >= 1) mark("pierwszy kontrakt");
     if (Object.keys(s.placedModules).length >= 4) mark("czwarty moduł na stole");
