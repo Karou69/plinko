@@ -1,0 +1,8 @@
+/* UI finalne Plinko, baza 4fb9a72 */
+:root { --ui-bg: #000; }
+body.ui-amoled { background: #000; }
+.ui-banner-collapsed { max-height: 3rem; overflow: hidden; }
+.ui-subtabs { display: flex; gap: .5rem; }
+.ui-subtabs button { min-height: 48px; min-width: 48px; }
+button[data-cooldown] { opacity: .6; }
+.ui-sheet { max-height: 85vh; overflow-y: auto; }
