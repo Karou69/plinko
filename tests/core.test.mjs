@@ -437,7 +437,7 @@ test("offline histogram: symulacja stołu, deterministyczna, moduły zmieniają 
     const report = C.applyOffline(state, 1700000000000 + 4 * 3600 * 1000);
     // Symulacja na kopii: nie zużywa modułów.
     assert.equal(JSON.stringify(state.placedModules), hpBefore);
-    assert.equal(report.histogramSource, "simulation");
+    assert.equal(report.histogramSource, "simulation-estimate");
     assert.ok(report.histogram.every((n) => Number.isFinite(n) && n >= 0));
     assert.equal(report.histogram.reduce((a, b) => a + b, 0), report.histogramSamples);
     assert.ok(report.histogramSamples > 0 && report.histogramSamples <= 180);
@@ -454,4 +454,125 @@ test("offline histogram: symulacja stołu, deterministyczna, moduły zmieniają 
     s10: { type: "bumper", hp: 18 }, s11: { type: "bumper", hp: 18 }
   });
   assert.notDeepEqual(withMagnets.histogram, empty.histogram);
+});
+
+
+test("audyt3 offline: częste rozliczenia nie resetują spadku wydajności", () => {
+  function make() {
+    const state = C.defaultState(1700000000000);
+    state.stage = 6; state.highestStage = 6; state.contractsDone = 100; state.prestiges = 11;
+    state.generators = { feeder: 50, sorter: 40, refinery: 30, laboratory: 20, factory: 15, aux_reactor: 10 };
+    state.trees.research = ["fast_feeder", "ball_silo", "idle_synergy", "offline_lab", "gyro", "alloys", "auto_dropper", "heat_pipes", "heat_battery", "overclock"];
+    state.trees.sparks = ["big_magazine", "eternal_feeder", "gold_contracts", "spark_magnet", "offline_crew", "long_offline", "doctrine_mastery"];
+    state.trees.cores = ["auto_core", "smart_auto", "deep_offline", "twin_core", "gravity_lens"];
+    state.lastSavedAt = 1700000000000;
+    return state;
+  }
+  function run(stepMinutes, totalHours) {
+    const state = make();
+    let t = state.lastSavedAt, coins = 0, parts = 0, data = 0, done = 0;
+    const total = totalHours * 3600;
+    while (done < total) {
+      const step = Math.min(stepMinutes * 60, total - done);
+      t += step * 1000;
+      const report = C.applyOffline(state, t);
+      coins += report.coins; parts += report.parts; data += report.researchData;
+      done += step;
+      assert.ok([coins, parts, data, state.coins].every(Number.isFinite));
+    }
+    return { coins, parts, data, age: state.offlineAgeSeconds };
+  }
+  const frequent = run(31, 96);
+  const rare = run(12 * 60, 96);
+  assert.equal(frequent.age, 96 * 3600);
+  assert.equal(rare.age, 96 * 3600);
+  const ratio = frequent.coins / rare.coins;
+  assert.ok(ratio > 0.95 && ratio < 1.05, `stosunek 31 min / 12 h = ${ratio}`);
+  assert.ok(Math.abs(frequent.parts - rare.parts) <= 1);
+  assert.ok(Math.abs(frequent.data - rare.data) <= 1);
+});
+
+test("audyt3 offline: aktywna gra odbudowuje wydajność, odebranie raportu nie", () => {
+  const s = C.defaultState(0);
+  s.stage = 6; s.highestStage = 6; s.contractsDone = 100;
+  s.generators = { aux_reactor: 10 };
+  s.trees.cores = ["deep_offline"];
+  s.lastSavedAt = 0;
+  const first = C.applyOffline(s, 12 * 3600 * 1000);
+  assert.ok(first.coins > 0);
+  assert.equal(s.offlineAgeSeconds, 12 * 3600);
+  assert.equal(C.offlineDecayAt(s.offlineAgeSeconds), 0.3);
+  // Samo kolejne odebranie raportu nie cofa wieku.
+  s.lastSavedAt = 12 * 3600 * 1000;
+  C.applyOffline(s, 12 * 3600 * 1000 + 31 * 60 * 1000);
+  assert.equal(s.offlineAgeSeconds, 12 * 3600 + 31 * 60);
+  // Auto-zrzut nie odbudowuje, ręczna seria tak.
+  s.balls = 20;
+  const ageBeforeAuto = s.offlineAgeSeconds;
+  assert.equal(C.consumeDrop(s, "standard", 0.35, true).ok, true);
+  assert.equal(s.offlineAgeSeconds, ageBeforeAuto);
+  for (let i = 0; i < 5; i++) assert.equal(C.consumeDrop(s, "standard", 0.35, false).ok, true);
+  assert.equal(s.offlineAgeSeconds, ageBeforeAuto - 5 * 1800);
+  // Porzucenie kontraktu nie resetuje, ukończenie tak.
+  s.coins = 1000;
+  C.startContract(s, s.offers[0].id);
+  C.abandonContract(s);
+  assert.ok(s.offlineAgeSeconds > 0);
+  C.startContract(s, s.offers[0].id);
+  C.finishContract(s, true);
+  assert.equal(s.offlineAgeSeconds, 0);
+  assert.equal(C.offlineDecayAt(s.offlineAgeSeconds), 1);
+});
+
+test("audyt3 zapis v8 bez nowych pól: migracja pól offline i emitera", () => {
+  const old = C.sanitizeState({ coins: 100, stage: 3, highestStage: 3 }, 1000);
+  assert.equal(old.offlineAgeSeconds, 0);
+  assert.equal(old.offlineCoinAcc, 0);
+  assert.equal(old.lastEmitterX, 210);
+  assert.equal(old.lastEmitterPower, 0.35);
+  assert.equal(old.lastMaterial, "standard");
+  const weird = C.sanitizeState({
+    offlineAgeSeconds: -5, offlineCoinAcc: "x", lastEmitterX: 9999,
+    lastEmitterPower: 7, lastMaterial: "neon"
+  }, 1000);
+  assert.equal(weird.offlineAgeSeconds, 0);
+  assert.equal(weird.offlineCoinAcc, 0);
+  assert.equal(weird.lastEmitterX, 384);
+  assert.equal(weird.lastEmitterPower, 1);
+  assert.equal(weird.lastMaterial, "standard");
+});
+
+test("audyt3 kalibracja: cel z mediany 5 kulek, nie z ogromnego dochodu offline", () => {
+  const s = C.defaultState(1700000000000);
+  s.stage = 6; s.highestStage = 6; s.contractsDone = 100; s.prestiges = 11;
+  s.generators = { feeder: 100, sorter: 100, refinery: 100, laboratory: 100, factory: 100, aux_reactor: 100 };
+  s.trees.cores = ["deep_offline"];
+  s.lastEmitterX = 210; s.lastEmitterPower = 0.35; s.lastMaterial = "standard";
+  s.lastSavedAt = 1700000000000;
+  const report = C.applyOffline(s, 1700000000000 + 31 * 60 * 1000);
+  assert.ok(report.coins > 1000000, "dochód offline ma być ogromny w tym teście");
+  const expectedFive = C.expectedPayout(s, "standard", 0.35) * 5;
+  assert.ok(report.calibrationTarget > 0);
+  assert.ok(report.calibrationTarget < expectedFive * 2.5,
+    `cel ${report.calibrationTarget} vs oczekiwane 5 kulek ${expectedFive}`);
+  assert.ok(report.calibrationTarget > expectedFive * 0.25);
+  assert.ok(Math.abs(report.calibrationTarget - report.calibrationMedianFive * 0.9) <=
+    Math.max(2, report.calibrationMedianFive * 0.6));
+  assert.ok(report.calibrationReward >= Math.round(report.calibrationTarget * 0.4));
+  assert.ok(report.calibrationReward <= Math.round(report.calibrationTarget * 0.75));
+});
+
+test("audyt3 histogram: estymacja wokół ostatniego emitera gracza", () => {
+  const s = C.defaultState(0);
+  const ball = C.createBall(s, { x: 120, material: "light", power: 0.6, rng: C.mulberry32(5) });
+  assert.ok(ball);
+  assert.equal(s.lastEmitterX, 120);
+  assert.equal(s.lastEmitterPower, 0.6);
+  assert.equal(s.lastMaterial, "light");
+  s.stage = 4; s.highestStage = 4; s.contractsDone = 8;
+  s.generators = { feeder: 20, sorter: 10 };
+  s.lastSavedAt = 1700000000000;
+  const report = C.applyOffline(s, 1700000000000 + 4 * 3600 * 1000);
+  assert.equal(report.histogramSource, "simulation-estimate");
+  assert.equal(report.histogram.reduce((a, b) => a + b, 0), report.histogramSamples);
 });

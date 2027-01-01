@@ -670,7 +670,7 @@
     return `<h2>Idle / generatory</h2>
       <p class="sub">Generatory zarabiają w tle i offline, ale słabo i nie robią kontraktów ani sygnałów. Aktywne serie, ciepło i bossowie dają główną przewagę.</p>
       <div class="rate-line"><span>Produkcja teraz</span><strong>${rates.coinsPerSec.toFixed(2)} monet/s · ${rates.partsPerMin.toFixed(2)} części/min</strong></div>
-      <p class="sub" style="margin-top:8px">Offline: ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h. Po powrocie zobaczysz raport z histogramem slotów z symulacji twojego stołu.</p>
+      <p class="sub" style="margin-top:8px">Offline: bazowo ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h na nieobecność. Spadek wydajności zależy od łącznego czasu offline od ostatniej aktywnej serii; samo odebranie raportu go nie resetuje. Ręczne zrzuty i ukończone kontrakty odbudowują wydajność. Histogram slotów to estymacja z symulacji stołu wokół twojego ostatniego emitera, nie gwarancja rozkładu aktywnej gry.</p>
       <h3>Dyżur offline</h3>
       <p class="sub">Wybierz przed zamknięciem gry. Zmiana jest odwracalna i działa od następnej nieobecności.</p>
       ${Object.values(C.DUTY_MODES).map((m) => `<div class="card ${state.dutyMode === m.id ? "node owned" : ""}">
@@ -1164,15 +1164,15 @@
   if (offlineReport.seconds > 120 && (offlineReport.coins > 0 || offlineReport.parts > 0 || offlineReport.balls > 0 || offlineReport.researchData > 0)) {
     const mins = Math.round(offlineReport.seconds / 60);
     const hist = offlineReport.histogram && offlineReport.histogram.some((n) => n > 0)
-      ? ` Symulacja stołu (${offlineReport.histogramSamples || 0} próbek), sloty: ` + offlineReport.histogram.join("/") + "." : "";
+      ? ` Estymacja symulacji stołu (${offlineReport.histogramSamples || 0} próbek, wejścia wokół ostatniego emitera), sloty: ` + offlineReport.histogram.join("/") + ". To nie gwarancja rozkładu aktywnej gry." : "";
     const seq = offlineReport.bestSequence ? ` Najlepsza sekwencja: slot ${offlineReport.bestSequence.slot + 1} ×${offlineReport.bestSequence.length}.` : "";
     const anomaly = offlineReport.anomaly ? " Anomalia: " + offlineReport.anomaly + "." : "";
     toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly} Mutacje czekają w Kontraktach.`, 12000);
     if (offlineReport.calibrationTarget > 0 && !state.activeContract) {
       state.offers.unshift({
         id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
-        title: "Seria kalibracyjna", desc: `Pobij wynik dyżuru: zarób ${offlineReport.calibrationTarget} monet w 5 kulkach.`,
-        stake: 0, rewardCoins: Math.round(offlineReport.calibrationTarget * 0.5), rewardParts: 2,
+        title: "Seria kalibracyjna", desc: `Zarób ${offlineReport.calibrationTarget} monet w 5 kulkach. Cel liczony z symulacji twojego stołu i mediany wypłat, nie z dochodu dyżuru.`,
+        stake: 0, rewardCoins: offlineReport.calibrationReward || Math.round(offlineReport.calibrationTarget * 0.55), rewardParts: 2,
         ballsLeft: 5, ballsTotal: 5, progress: 0, target: offlineReport.calibrationTarget,
         material: null, sequence: null, zone: null, edges: 0, edgeLimit: 99, stage: state.stage
       });

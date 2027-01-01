@@ -193,6 +193,15 @@
       contractsSinceMutation: 0,
       seenUnlocks: ["contracts"],
       migratedFrom: null,
+      // Pamięć krzywej offline: łączny czas offline od ostatniej aktywnej
+      // serii. Samo odebranie raportu jej nie resetuje.
+      offlineAgeSeconds: 0,
+      offlineCoinAcc: 0,
+      offlinePartAcc: 0,
+      offlineDataAcc: 0,
+      lastEmitterX: 210,
+      lastEmitterPower: 0.35,
+      lastMaterial: "standard",
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
     };
@@ -310,6 +319,15 @@
     s.seenUnlocks = Array.isArray(raw.seenUnlocks)
       ? [...new Set(raw.seenUnlocks.filter((id) => LAYER_IDS.includes(id)))]
       : layerUnlocks(s).filter((l) => l.unlocked).map((l) => l.id);
+    // Stary zapis v8 bez pól audytu 3: wiek offline zaczyna od zera,
+    // emiter od środka planszy. Brak pól nie może dawać NaN ani crasha.
+    s.offlineAgeSeconds = clamp(num(s.offlineAgeSeconds, 0), 0, 10 * 365 * 24 * 3600);
+    s.offlineCoinAcc = clamp(num(s.offlineCoinAcc, 0), 0, 1e12);
+    s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 1e9);
+    s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 1e6);
+    s.lastEmitterX = clamp(num(s.lastEmitterX, 210), 36, 384);
+    s.lastEmitterPower = clamp(num(s.lastEmitterPower, 0.35), 0, 1);
+    if (!MATERIALS[s.lastMaterial]) s.lastMaterial = "standard";
     s.lastSavedAt = int(s.lastSavedAt, now || Date.now());
     if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
     return s;
@@ -546,6 +564,9 @@
     const success = outcome === "success";
     const abandoned = outcome === "abandoned";
     state.activeContract = null;
+    // Ukończony kontrakt (wygrana albo prawdziwa porażka) to rzeczywisty
+    // postęp aktywnej gry: odbudowuje wydajność offline. Porzucenie nie.
+    if (!abandoned) state.offlineAgeSeconds = 0;
     let message = "";
     let stageAdvanced = false;
     let coreEarned = false;
@@ -752,6 +773,75 @@
     if (hasNode(state, "cores", "deep_offline")) eff = 0.55;
     return eff;
   }
+  // Krzywa spadku wydajności offline jako funkcja ŁĄCZNEGO wieku offline
+  // od ostatniej aktywnej serii, nie długości pojedynczej nieobecności.
+  // Pierwsza godzina pełna, potem liniowo do podłogi 30% przy 4,5 h wieku.
+  function offlineDecayAt(ageSeconds) {
+    const age = Math.max(0, num(ageSeconds, 0));
+    if (age <= 3600) return 1;
+    return Math.max(0.3, 1 - (age - 3600) / 18000);
+  }
+  // Całka krzywej: efektywne sekundy offline dla przedziału wieku
+  // [ageStart, ageStart+duration]. Dzięki temu ten sam łączny czas offline
+  // rozliczony co 31 min i co 12 h daje ten sam wynik (przy limicie >= 12 h):
+  // samo odebranie raportu nie resetuje spadku.
+  function offlineEffectiveSeconds(ageStart, duration) {
+    const a = Math.max(0, num(ageStart, 0));
+    const d = Math.max(0, num(duration, 0));
+    if (d <= 0) return 0;
+    const F = (t) => {
+      if (t <= 3600) return t;
+      if (t <= 16200) {
+        const x = t - 3600;
+        return 3600 + x - (x * x) / 36000;
+      }
+      return 3600 + 12600 - (12600 * 12600) / 36000 + 0.3 * (t - 16200);
+    };
+    return Math.max(0, F(a + d) - F(a));
+  }
+  // Cel serii kalibracyjnej z aktywnej gry, nie z dochodu dyżuru:
+  // deterministyczna symulacja 12 serii po 5 kulek na kopii stanu,
+  // wejścia wokół ostatniego emitera/mocy/materiału gracza, mediana sumy
+  // przycięta do rozsądnego pasma wokół expectedPayout.
+  function calibrationEstimate(state, seedBase) {
+    const material = state.lastMaterial && MATERIALS[state.lastMaterial] &&
+      (state.lastMaterial === "standard" || (state.materials && state.materials[state.lastMaterial] > 0))
+      ? state.lastMaterial : "standard";
+    const power = clamp(num(state.lastEmitterPower, 0.35), 0, 1);
+    const emitterX = clamp(num(state.lastEmitterX, 210), 36, 384);
+    const expected = Math.max(1, expectedPayout(state, material, power) * 5);
+    const rng = mulberry32((seedBase || 1) + (state.stage || 1) * 104729 + (state.drops || 0) * 31);
+    const simState = JSON.parse(JSON.stringify(state));
+    simState.activeContract = null;
+    const simBoard = createBoard(simState);
+    const simRuntime = { bubbles: {}, rng };
+    const sums = [];
+    for (let series = 0; series < 12; series++) {
+      let sum = 0;
+      for (let i = 0; i < 5; i++) {
+        const ball = createBall(simState, {
+          x: clamp(emitterX + (rng() * 2 - 1) * 70, 36, 384),
+          material, power: clamp(power + (rng() * 2 - 1) * 0.15, 0, 1),
+          automated: false, rng, countsForContract: false
+        });
+        let steps = 0;
+        while (!ball.settled && steps++ < 900) stepBall(simState, simBoard, ball, 1 / 60, simRuntime);
+        sum += payoutForBall(simState, ball);
+      }
+      sums.push(sum);
+    }
+    sums.sort((a, b) => a - b);
+    const median = (sums[5] + sums[6]) / 2;
+    const boundedMedian = clamp(median, expected * 0.4, expected * 2.2);
+    const target = Math.max(18, Math.round(boundedMedian * 0.9));
+    return {
+      target,
+      rewardCoins: Math.max(10, Math.round(target * 0.55)),
+      expectedFive: expected,
+      medianFive: median,
+      material
+    };
+  }
   function applyOffline(state, now) {
     const last = Number.isFinite(state.lastSavedAt) ? state.lastSavedAt : (now || Date.now());
     const rawElapsed = Math.max(0, ((now || Date.now()) - last) / 1000);
@@ -759,33 +849,49 @@
     const ballsBefore = state.balls;
     const heatBefore = state.heat;
     const mode = DUTY_MODES[state.dutyMode] || DUTY_MODES.safe;
+    const ageBefore = clamp(num(state.offlineAgeSeconds, 0), 0, 10 * 365 * 24 * 3600);
     let coins = 0, parts = 0, researchData = 0;
     let histogram = [0, 0, 0, 0, 0, 0, 0];
     let anomaly = null;
     let bestSequence = null;
     let histogramSamples = 0;
+    let effectiveSeconds = 0;
+    let avgDecay = 1;
+    let calibration = null;
     if (elapsed > 5) {
       const rates = idleRates(state);
-      let eff = offlineEfficiency(state);
-      // Malejąca wydajność v6: pierwsza godzina pełna, potem coraz słabsza, bez kary.
-      const decay = elapsed <= 3600 ? 1 : Math.max(0.3, 1 - (elapsed - 3600) / 18000);
-      eff *= decay;
+      const baseEff = offlineEfficiency(state);
+      // Efektywne sekundy z całki krzywej wieku offline. Częste rozliczenia
+      // nie resetują spadku; wiek rośnie o rozliczony czas i maleje tylko
+      // przez aktywną grę (ręczne zrzuty, ukończone kontrakty, prestiż).
+      effectiveSeconds = offlineEffectiveSeconds(ageBefore, elapsed);
+      avgDecay = elapsed > 0 ? effectiveSeconds / elapsed : 1;
       let coinMult = 0.85, partMult = 0.8, dataRate = 0.8;
+      let modeEffMult = 1;
       if (mode.id === "experimental") { coinMult = 0.4; partMult = 0.65; dataRate = 3.2; }
-      if (mode.id === "risky") { coinMult = 0.55; partMult = 1.5; dataRate = 1.8; eff *= 0.7; }
-      coins = Math.floor(rates.coinsPerSec * elapsed * eff * coinMult);
-      parts = Math.floor((rates.partsPerMin / 60) * elapsed * eff * partMult);
-      researchData = Math.floor((elapsed / 3600) * dataRate * Math.sqrt(Math.max(eff, 0.01))) + (elapsed > 1800 ? 1 : 0);
+      if (mode.id === "risky") { coinMult = 0.55; partMult = 1.5; dataRate = 1.8; modeEffMult = 0.7; }
+      const eff = baseEff * modeEffMult;
+      // Akumulatory ułamkowe: rozliczenie co 31 min nie traci na zaokrągleniach
+      // względem rozliczenia co 12 h.
+      state.offlineCoinAcc = (state.offlineCoinAcc || 0) + rates.coinsPerSec * effectiveSeconds * eff * coinMult;
+      coins = Math.floor(state.offlineCoinAcc);
+      state.offlineCoinAcc -= coins;
+      state.offlinePartAcc = (state.offlinePartAcc || 0) + (rates.partsPerMin / 60) * effectiveSeconds * eff * partMult;
+      parts = Math.floor(state.offlinePartAcc);
+      state.offlinePartAcc -= parts;
+      state.offlineDataAcc = (state.offlineDataAcc || 0) +
+        (effectiveSeconds / 3600) * dataRate * Math.sqrt(Math.max(eff, 0.01));
+      researchData = Math.floor(state.offlineDataAcc);
+      state.offlineDataAcc -= researchData;
       state.coins += coins;
       state.runCoins += coins;
       state.lifetimeCoins += coins;
       state.parts += parts;
       state.researchData = (state.researchData || 0) + researchData;
-      // Prawdziwa uproszczona symulacja ostatniej konfiguracji stołu:
-      // deterministyczne trajektorie createBall/stepBall na kopii stanu,
-      // więc moduły, materiały, mutacja, doktryna i galaktyka wpływają na
-      // histogram, ale symulacja nie zużywa modułów ani nie grzeje reaktora.
-      // Limit 180 próbek i krok 1/60 s chroni telefon przed zawieszeniem.
+      // Estymacja histogramu: uproszczona symulacja ostatniej konfiguracji
+      // stołu na kopii stanu. Wejścia losowane wokół ostatniego emitera,
+      // mocy i materiału gracza, ale to nadal estymacja, nie gwarancja
+      // rozkładu aktywnej gry. Symulacja nie zużywa modułów ani reaktora.
       const rng = mulberry32(Math.floor(last / 1000) + (state.stage || 1) * 101);
       const samples = clamp(Math.floor(elapsed / 240), 0, 180);
       const simState = JSON.parse(JSON.stringify(state));
@@ -795,11 +901,18 @@
       for (const id of ["heavy", "light", "copper"]) {
         if ((state.materials && state.materials[id]) > 0) materialPool.push(id);
       }
+      if (state.lastMaterial && MATERIALS[state.lastMaterial] &&
+          (state.lastMaterial === "standard" || (state.materials && state.materials[state.lastMaterial] > 0))) {
+        materialPool.push(state.lastMaterial, state.lastMaterial);
+      }
+      const emitterX = clamp(num(state.lastEmitterX, 210), 36, 384);
+      const emitterPower = clamp(num(state.lastEmitterPower, 0.35), 0, 1);
       let bestRun = 0, run = 0, lastSlot = -1;
       for (let i = 0; i < samples; i++) {
         const material = materialPool[Math.floor(rng() * materialPool.length)];
         const ball = createBall(simState, {
-          x: 140 + rng() * 140, material, power: 0.2 + rng() * 0.35,
+          x: clamp(emitterX + (rng() * 2 - 1) * 70, 36, 384),
+          material, power: clamp(emitterPower + (rng() * 2 - 1) * 0.15, 0, 1),
           automated: true, rng, countsForContract: false
         });
         let steps = 0;
@@ -810,14 +923,21 @@
         if (run > bestRun) { bestRun = run; bestSequence = { slot, length: run }; }
       }
       histogramSamples = samples;
-      if ((mode.id === "experimental" && rng() < 0.55) || (mode.id === "risky" && rng() < 0.4)) {
+      // Anomalia skalowana efektywnym czasem, nie liczbą otwarć gry.
+      const anomalyChance = (mode.id === "experimental" ? 0.55 : mode.id === "risky" ? 0.4 : 0) *
+        (1 - Math.exp(-effectiveSeconds / (8 * 3600)));
+      if (anomalyChance > 0 && rng() < anomalyChance) {
         anomaly = ["dryf magnetyczny", "gorący środek", "kruche kołki", "echo podziału"][Math.floor(rng() * 4)];
         state.researchData += 2;
         researchData += 2;
       }
       tick(state, elapsed, { idle: false });
-      if (elapsed > 1800 && (!state.mutationOffers || state.mutationOffers.length === 0)) {
-        state.mutationOffers = generateMutationOffers(state);
+      state.offlineAgeSeconds = ageBefore + elapsed;
+      if (elapsed > 1800) {
+        calibration = calibrationEstimate(state, Math.floor(last / 1000));
+        if (!state.mutationOffers || state.mutationOffers.length === 0) {
+          state.mutationOffers = generateMutationOffers(state);
+        }
       }
     }
     state.lastSavedAt = now || Date.now();
@@ -825,9 +945,15 @@
       seconds: Math.floor(elapsed), capped: rawElapsed > elapsed,
       coins, parts, researchData, balls: Math.max(0, state.balls - ballsBefore),
       heatCooled: Math.max(0, Math.round(heatBefore - state.heat)),
-      efficiency: offlineEfficiency(state), mode: mode.id,
-      histogram, histogramSamples, histogramSource: "simulation", bestSequence, anomaly,
-      calibrationTarget: elapsed > 1800 ? Math.max(28, Math.round(coins * 0.08)) : 0
+      efficiency: offlineEfficiency(state) * avgDecay * (mode.id === "risky" ? 0.7 : 1),
+      baseEfficiency: offlineEfficiency(state), decay: avgDecay,
+      effectiveSeconds, offlineAgeSeconds: state.offlineAgeSeconds || 0,
+      mode: mode.id,
+      histogram, histogramSamples, histogramSource: "simulation-estimate", bestSequence, anomaly,
+      calibrationTarget: calibration ? calibration.target : 0,
+      calibrationReward: calibration ? calibration.rewardCoins : 0,
+      calibrationExpectedFive: calibration ? calibration.expectedFive : 0,
+      calibrationMedianFive: calibration ? calibration.medianFive : 0
     };
   }
 
@@ -847,6 +973,13 @@
     if (material !== "standard") state.materials[material] -= 1;
     state.drops += 1;
     state.runDrops = (state.runDrops || 0) + 1;
+    if (!automated) {
+      // Aktywna gra odbudowuje wydajność offline: ręczny zrzut cofa wiek
+      // offline o 30 min. Auto-zrzut i samo odebranie raportu nie.
+      state.offlineAgeSeconds = Math.max(0, (state.offlineAgeSeconds || 0) - 1800);
+      state.lastMaterial = MATERIALS[material] ? material : "standard";
+      state.lastEmitterPower = clamp(power, 0, 1);
+    }
     let heatGain = 5 + clamp(power, 0, 1) * 11;
     if (state.upgrades && state.upgrades.aim === "power") heatGain *= 1.25;
     if (state.galaxy === "twin") heatGain *= 1.25;
@@ -1000,6 +1133,9 @@
       theme: state.theme === "amoled" ? "amoled" : "dark",
       permanentMutations: state.permanentMutations || [],
       seenUnlocks: state.seenUnlocks || ["contracts"],
+      lastEmitterX: clamp(num(state.lastEmitterX, 210), 36, 384),
+      lastEmitterPower: clamp(num(state.lastEmitterPower, 0.35), 0, 1),
+      lastMaterial: MATERIALS[state.lastMaterial] ? state.lastMaterial : "standard",
       activeMutation: null,
       mutationOffers: generateMutationOffers(state),
       migratedFrom: state.migratedFrom
@@ -1070,6 +1206,11 @@
     const rng = options.rng || Math.random;
     const power = clamp(options.power || 0, 0, 1);
     const spread = (options.automated ? 18 : 7) * spreadMultiplier(state) * (0.55 + power);
+    if (!options.automated && options.countsForContract !== false && Number.isFinite(options.x)) {
+      state.lastEmitterX = clamp(options.x, 36, 384);
+      state.lastEmitterPower = power;
+      state.lastMaterial = material.id;
+    }
     const angle = (rng() * 2 - 1) * 0.16 * spreadMultiplier(state) * (0.6 + power);
     return {
       x: clamp(options.x || BOARD.width / 2, 24, BOARD.width - 24) + (rng() * 2 - 1) * spread,
@@ -1322,8 +1463,18 @@
     const mat = MATERIALS[material] || MATERIALS.standard;
     const centerBias = material === "heavy" ? 0.24 : material === "light" ? 0.13 : 0.18;
     const slotAvg = 0.62 + centerBias * 1.15;
+    let mult = 1;
+    if (state.doctrine === "alchemist") mult *= material === "standard" ? 0.82 : 1.28;
+    if (state.galaxy === "heavy" && material === "heavy") mult *= 1.35;
+    if (state.galaxy === "heavy" && material === "light") mult *= 0.78;
+    if (state.activeMutation === "fragile_rich") mult *= 1.3;
+    if (state.activeMutation === "gravity_well") mult *= 0.88;
+    if (state.activeMutation === "heavy_air_rich") mult *= material === "light" ? 0.85 : 1.18;
+    if (state.upgrades && state.upgrades.aim === "power") mult *= 1 + clamp(power || 0, 0, 1) * 0.28;
+    mult *= 1 + masteryLevel(state, "materials", material) * 0.03;
+    mult *= 1 + Math.min(0.2, Object.keys(state.placedModules || {}).length * 0.02);
     return 5.2 * slotAvg * mat.value * (1.08 + clamp(power || 0, 0, 1) * 0.12) *
-      heatPayoutMultiplier(state, state.heat || 0) * (1 + (state.stage - 1) * 0.16);
+      heatPayoutMultiplier(state, state.heat || 0) * (1 + (state.stage - 1) * 0.16) * mult;
   }
 
 
@@ -1339,7 +1490,7 @@
   });
 
   const DUTY_MODES = Object.freeze({
-    safe: { id: "safe", name: "Bezpieczny dyżur", icon: "🛡️", desc: "Stabilne, ale słabsze monety i próbki z ostatniej konfiguracji stołu." },
+    safe: { id: "safe", name: "Bezpieczny dyżur", icon: "🛡️", desc: "Stabilne, ale słabsze monety i estymacja rozkładu z symulacji stołu." },
     experimental: { id: "experimental", name: "Eksperymentalny", icon: "🔬", desc: "Mniej monet, dużo danych badawczych i szansa na anomalię." },
     risky: { id: "risky", name: "Ryzykowny", icon: "🎲", desc: "Więcej części i rzadkich próbek, ale część serii przepada." }
   });
@@ -1633,7 +1784,7 @@
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout
   };
   global.PlinkoCore = api;
