@@ -24,8 +24,8 @@
       <div><strong id="coinsLabel">0</strong><small>monety</small></div>
       <div><strong id="partsLabel">0</strong><small>części</small></div>
       <div><strong id="ballsLabel">0/6</strong><small id="regenLabel">kulki</small></div>
-      <div><strong id="sparksLabel">0</strong><small>iskry</small></div>
-      <div><strong id="coresLabel">0</strong><small>rdzenie</small></div>
+      <div id="sparksWrap"><strong id="sparksLabel">0</strong><small>iskry</small></div>
+      <div id="coresWrap"><strong id="coresLabel">0</strong><small>rdzenie</small></div>
     </section>
 
     <section class="heat-card">
@@ -68,6 +68,17 @@
     </nav>
 
     <section id="panel" class="panel"></section>
+
+    <div id="confirmOverlay" class="confirm-overlay" hidden>
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <h2 id="confirmTitle">Potwierdź</h2>
+        <div id="confirmBody"></div>
+        <div class="confirm-actions">
+          <button id="confirmCancel" type="button" class="ghost-btn">Anuluj</button>
+          <button id="confirmOk" type="button" class="primary-btn">Potwierdzam</button>
+        </div>
+      </div>
+    </div>
 
     <footer>
       <button id="resetBtn" type="button">Reset zapisu przebudowy</button>

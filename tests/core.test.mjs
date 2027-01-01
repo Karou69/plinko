@@ -240,3 +240,62 @@ test("Rdzenie są powtarzalne, prestiż blokuje aktywny kontrakt", () => {
   C.finishContract(s, true);
   assert.equal(s.cores, 1);
 });
+
+test("stopniowe odblokowywanie warstw i cel bieżący", () => {
+  const s = C.defaultState(0);
+  const atStart = Object.fromEntries(C.layerUnlocks(s).map((l) => [l.id, l.unlocked]));
+  assert.equal(atStart.contracts, true);
+  assert.equal(atStart.table, false);
+  assert.equal(atStart.idle, false);
+  assert.equal(atStart.prestige, false);
+  assert.equal(atStart.galaxies, false);
+  assert.match(C.currentGoal(s).title, /Wybierz kontrakt/);
+  assert.match(C.currentGoal(s).next, /Budowa stołu/);
+  s.contractsDone = 1;
+  assert.equal(C.layerUnlocked(s, "table"), true);
+  assert.equal(C.layerUnlocked(s, "materials"), true);
+  s.signals = 3;
+  assert.equal(C.layerUnlocked(s, "boss"), true);
+  assert.match(C.currentGoal(s).title, /Pokonaj bossa/);
+  s.bossesDone = 1; s.stage = 2; s.highestStage = 2; s.signals = 0;
+  for (const id of ["idle", "duty", "build", "research", "challenges", "mutations"])
+    assert.equal(C.layerUnlocked(s, id), true, id);
+  assert.equal(C.layerUnlocked(s, "galaxies"), false);
+  s.stage = 3; s.highestStage = 3;
+  assert.equal(C.layerUnlocked(s, "prestige"), true);
+  assert.equal(C.layerUnlocked(s, "doctrines"), false);
+  s.stage = 5; s.highestStage = 5;
+  assert.equal(C.layerUnlocked(s, "doctrines"), true);
+  const r = C.doPrestige(s, "controller");
+  assert.equal(r.ok, true);
+  assert.equal(C.layerUnlocked(s, "galaxies"), true);
+  assert.equal(C.layerUnlocked(s, "sparksTree"), true);
+  assert.match(C.currentGoal(s).title, /Wybierz galaktykę/);
+});
+
+test("seenUnlocks: stary zapis bez pola nie zalewa toastami, prestiż zachowuje", () => {
+  const old = C.sanitizeState({ stage: 4, highestStage: 4, bossesDone: 3, contractsDone: 9, theme: "amoled" }, 1000);
+  assert.ok(old.seenUnlocks.includes("idle"));
+  assert.ok(old.seenUnlocks.includes("mutations"));
+  assert.equal(old.theme, "amoled");
+  const s = C.defaultState(0);
+  s.stage = 5; s.highestStage = 5; s.seenUnlocks = ["contracts", "table", "idle"];
+  assert.equal(C.doPrestige(s, "gambler").ok, true);
+  assert.deepEqual(s.seenUnlocks, ["contracts", "table", "idle"]);
+  const reloaded = C.parseSave(JSON.stringify(s), null, 2000);
+  assert.deepEqual(reloaded.seenUnlocks, ["contracts", "table", "idle"]);
+  assert.equal(reloaded.theme, s.theme);
+});
+
+test("repairCost zgadza się z repairModule", () => {
+  const s = C.defaultState(0);
+  s.placedModules.s1.hp = 5;
+  const cost = C.repairCost(s, "s1");
+  assert.ok(cost > 0);
+  const coins = s.coins;
+  const r = C.repairModule(s, "s1");
+  assert.equal(r.ok, true);
+  assert.equal(r.cost, cost);
+  assert.equal(s.coins, coins - cost);
+  assert.equal(C.repairCost(s, "s1"), 0);
+});

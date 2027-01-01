@@ -129,6 +129,47 @@
     toastTimer = setTimeout(() => el.classList.remove("show"), ms || 3400);
   }
 
+  // ---------- Stopniowe odblokowywanie i potwierdzenia ----------
+  const TAB_LAYERS = { contracts: "contracts", idle: "idle", table: "table", trees: "research", prestige: "prestige" };
+  const TAB_LABELS = { contracts: "Kontrakty", idle: "Idle", table: "Stół", trees: "Drzewa", prestige: "Prestiż" };
+  function layer(id) { return C.layerUnlocks(state).find((l) => l.id === id); }
+  function unlocked(id) { const l = layer(id); return !!(l && l.unlocked); }
+  let _unlockTimer = 0;
+  function checkUnlocks() {
+    if (!Array.isArray(state.seenUnlocks)) state.seenUnlocks = ["contracts"];
+    const fresh = C.layerUnlocks(state).filter((l) => l.unlocked && !state.seenUnlocks.includes(l.id));
+    if (!fresh.length) return;
+    for (const l of fresh) state.seenUnlocks.push(l.id);
+    save(true);
+    clearTimeout(_unlockTimer);
+    _unlockTimer = setTimeout(() => {
+      toast("Nowa warstwa odblokowana: " + fresh.map((l) => l.name).join(", ") + ". Cel na górze pokazuje następny krok.", 6200);
+      beep(880, 0.16, 0.045);
+    }, 650);
+  }
+  let _confirmCallback = null;
+  function askConfirm(title, bodyHtml, okText, onOk) {
+    const overlay = $("confirmOverlay");
+    if (!overlay) { if (confirm(title)) onOk(); return; }
+    $("confirmTitle").textContent = title;
+    $("confirmBody").innerHTML = bodyHtml;
+    $("confirmOk").textContent = okText || "Potwierdzam";
+    _confirmCallback = onOk;
+    overlay.hidden = false;
+    if (overlay.classList) overlay.classList.add("open");
+  }
+  function closeConfirm(run) {
+    const overlay = $("confirmOverlay");
+    if (overlay) { overlay.hidden = true; if (overlay.classList) overlay.classList.remove("open"); }
+    const cb = _confirmCallback; _confirmCallback = null;
+    if (run && cb) cb();
+  }
+  function lockedCard(layerId, extra) {
+    const l = layer(layerId);
+    return `<div class="locked-card"><h4>🔒 ${esc(l ? l.name : layerId)}</h4>
+      <p>${esc(l ? l.condition : "")}${extra ? " " + esc(extra) : ""}</p></div>`;
+  }
+
   // ---------- Dźwięk ----------
   let audioCtx = null;
   function beep(freq, dur, gain) {
@@ -471,6 +512,13 @@
       "kulka za " + Math.max(0, C.regenSeconds(state) - state.regenTimer).toFixed(0) + " s";
     $("sparksLabel").textContent = fmt(state.sparks);
     $("coresLabel").textContent = fmt(state.cores);
+    const showSparks = unlocked("sparksTree") || unlocked("doctrines");
+    const showCores = unlocked("galaxies") || unlocked("coresTree");
+    if ($("sparksWrap")) $("sparksWrap").hidden = !showSparks;
+    if ($("coresWrap")) $("coresWrap").hidden = !showCores;
+    const resEl = document.querySelector ? document.querySelector(".resources") : null;
+    if (resEl && resEl.style) resEl.style.gridTemplateColumns = `repeat(${3 + (showSparks ? 1 : 0) + (showCores ? 1 : 0)},1fr)`;
+    refreshTabs();
     $("heatLabel").textContent = Math.round(state.heat) + "%";
     $("heatFill").style.width = state.heat + "%";
     $("heatBonus").textContent = "premia ×" + C.heatPayoutMultiplier(state, state.heat).toFixed(2);
@@ -489,17 +537,34 @@
     renderContractBanner();
   }
 
+  let _tabsSig = "";
+  function refreshTabs() {
+    const states = Object.entries(TAB_LAYERS).map(([tab, layerId]) =>
+      tab + ":" + (tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(layerId))).join("|");
+    if (states === _tabsSig) return;
+    _tabsSig = states;
+    document.querySelectorAll(".tabs button").forEach((btn) => {
+      const tab = btn.dataset.tab;
+      const isUnlocked = tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(TAB_LAYERS[tab]);
+      btn.classList.toggle("locked", !isUnlocked);
+      btn.setAttribute && btn.setAttribute("aria-disabled", isUnlocked ? "false" : "true");
+      btn.innerHTML = `<span>${TAB_LABELS[tab]}${isUnlocked ? "" : '<span class="lock">🔒</span>'}</span>`;
+    });
+  }
+
   function renderMaterials() {
-    const sig = selectedMaterial + "|" + state.materials.heavy + "," + state.materials.light + "," + state.materials.copper + "|" + (state.stage >= 2);
+    const sig = selectedMaterial + "|" + state.materials.heavy + "," + state.materials.light + "," + state.materials.copper + "|" + (state.stage >= 2) + "|" + unlocked("materials");
     if (sig === _matSig) return;
     _matSig = sig;
     const row = $("materialRow");
-    row.innerHTML = Object.values(C.MATERIALS).map((mat) => {
+    const visibleMats = unlocked("materials") ? Object.values(C.MATERIALS) : [C.MATERIALS.standard];
+    if (row.style) row.style.gridTemplateColumns = `repeat(${visibleMats.length},1fr)`;
+    row.innerHTML = visibleMats.map((mat) => {
       const count = mat.id === "standard" ? "∞" : (state.materials[mat.id] || 0);
       const locked = mat.id === "copper" && state.stage < 2;
       return `<button type="button" class="material-btn ${selectedMaterial === mat.id ? "active" : ""}"
         data-action="material" data-id="${mat.id}" ${locked || (mat.id !== "standard" && count <= 0) ? "disabled" : ""}>
-        <strong>${mat.icon} ${esc(mat.name)}</strong>${locked ? "etap 2" : "zapas: " + count}
+        <strong>${mat.icon} ${esc(mat.name)}</strong>${locked ? "🔒 etap 2" : "zapas: " + count}
       </button>`;
     }).join("");
   }
@@ -513,22 +578,23 @@
 
   function renderContractBanner() {
     const c = state.activeContract;
-    const sig = c ? c.id + "|" + c.progress + "|" + c.ballsLeft + "|" + c.edges : "none|" + state.signals;
+    const goal = C.currentGoal(state);
+    const sig = (c ? c.id + "|" + c.progress + "|" + c.ballsLeft + "|" + c.edges : "none") +
+      "|" + goal.title + "|" + goal.next + "|" + state.signals + "|" + (state.mutationOffers || []).length;
     if (sig === _bannerSig) return;
     _bannerSig = sig;
     const el = $("contractBanner");
     if (c) {
       const pct = Math.min(100, (c.progress / Math.max(1, c.target)) * 100);
-      el.innerHTML = `<div class="kicker">${c.boss ? "👑 Boss-kontrakt" : "📜 Aktywny kontrakt"} · stawka ${c.stake} monet</div>
+      el.innerHTML = `<div class="kicker">${c.boss ? "Boss-kontrakt" : "Aktywny kontrakt"} · stawka ${c.stake} monet</div>
         <h2>${esc(c.title)}</h2><p>${esc(c.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
-        <div class="progress"><i style="width:${pct}%"></i></div>`;
+        <div class="progress"><i style="width:${pct}%"></i></div>
+        <p class="next-unlock">${esc(goal.next)}</p>`;
     } else {
-      const next = state.signals >= 3 ? "Boss jest dostępny w kontraktach. Stół zablokuje się na czas bossa."
-        : `Zdobądź ${3 - state.signals} sygnały z kontraktów, żeby odblokować bossa etapu ${state.stage}.`;
-      el.innerHTML = `<div class="kicker">🎯 Cel etapu ${state.stage}</div>
-        <h2>${state.signals >= 3 ? "Czas na bossa" : "Wybierz kontrakt"}</h2>
-        <p>${esc(next)} Bez kontraktu możesz farmić monety, ale bez części i sygnałów.</p>`;
+      el.innerHTML = `<div class="kicker">${esc(goal.kicker)}</div>
+        <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
+        <p class="next-unlock">${esc(goal.next)}</p>`;
     }
   }
 
@@ -539,8 +605,8 @@
         <div class="card ${c.boss ? "boss" : ""}"><h4>${esc(c.title)}</h4><p>${esc(c.desc)}</p>
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
-        <button class="danger-btn" data-action="abandon">Porzuć kontrakt (tracisz stawkę)</button></div>
-        ${masteryHtml()}`;
+        <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
+        ${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -548,9 +614,28 @@
         <div class="meta"><span class="pill">Stawka ${c.stake} 🪙</span><span class="pill">${c.totalBalls} kulek</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
-          ${state.coins < c.stake ? "Brakuje monet na stawkę" : "Przyjmij kontrakt"}</button></div>`).join("")}
+          ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : `Przyjmij: stawka ${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
+      ${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty (${6 + state.stage * 4} monet)</button>
       ${masteryHtml()}`;
+  }
+
+  function mutationsHtml() {
+    if (!unlocked("mutations")) return lockedCard("mutations");
+    const active = state.activeMutation ? C.MUTATIONS[state.activeMutation] : null;
+    const permanent = (state.permanentMutations || []).map((id) => C.MUTATIONS[id].name).join(", ");
+    let html = `<h3>Mutacje</h3><div class="card"><p>${active
+      ? `Aktywna: <strong>${active.icon} ${esc(active.name)}</strong> — ${esc(active.desc)}`
+      : "Brak aktywnej mutacji."}${permanent ? `<br>Trwałe: ${esc(permanent)}.` : ""}</p></div>`;
+    if ((state.mutationOffers || []).length) {
+      html += `<p class="sub">Wybierz 1 z 3. Wybór zastąpi aktywną mutację i zamknie pozostałe karty. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>` +
+        state.mutationOffers.map((id) => { const m = C.MUTATIONS[id]; return `<div class="card"><h4>${m.icon} ${esc(m.name)}</h4><p>${esc(m.desc)}</p>
+          <button class="primary-btn" data-action="choose-mutation" data-id="${id}">Wybierz mutację: ${esc(m.name)}</button></div>`; }).join("") +
+        `<button class="ghost-btn" data-action="reroll-mutations" ${(state.researchData || 0) < 2 ? "disabled" : ""}>Losuj inne mutacje (2 dane badawcze, masz ${state.researchData || 0})</button>`;
+    } else if (!active) {
+      html += `<div class="card"><p>Karty mutacji pojawią się po bossie albo co 3 ukończone kontrakty.</p></div>`;
+    }
+    return html;
   }
 
   function masteryHtml() {
@@ -567,36 +652,51 @@
   }
 
   function panelIdle() {
+    if (!unlocked("idle")) {
+      return `<h2>Idle / generatory</h2><p class="sub">Ta warstwa nie jest jeszcze aktywna, więc nie musisz o niej myśleć.</p>${lockedCard("idle")}${lockedCard("duty")}`;
+    }
     const rates = C.idleRates(state);
+    const highest = Math.max(state.stage, state.highestStage);
+    const gens = Object.values(C.GENERATORS);
+    const visibleGens = gens.filter((g) => highest >= g.unlockStage);
+    const nextGen = gens.find((g) => highest < g.unlockStage);
     return `<h2>Idle / generatory</h2>
       <p class="sub">Generatory zarabiają w tle i offline, ale nie robią kontraktów. Aktywne kulki, ciepło i bossowie nadal dają przewagę.</p>
       <div class="rate-line"><span>Produkcja teraz</span><strong>${rates.coinsPerSec.toFixed(2)} monet/s · ${rates.partsPerMin.toFixed(2)} części/min</strong></div>
-      <p class="sub" style="margin-top:8px">Offline: ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h. Po powrocie zobaczysz raport.</p>
-      ${Object.values(C.GENERATORS).map((g) => {
+      <p class="sub" style="margin-top:8px">Offline: ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h. Po powrocie zobaczysz raport z histogramem slotów.</p>
+      <h3>Dyżur offline</h3>
+      <p class="sub">Wybierz przed zamknięciem gry. Zmiana jest odwracalna i działa od następnej nieobecności.</p>
+      ${Object.values(C.DUTY_MODES).map((m) => `<div class="card ${state.dutyMode === m.id ? "node owned" : ""}">
+        <h4>${m.icon} ${esc(m.name)} ${state.dutyMode === m.id ? "· aktywny" : ""}</h4><p>${esc(m.desc)}</p>
+        <button class="ghost-btn" data-action="duty-mode" data-id="${m.id}" ${state.dutyMode === m.id ? "disabled" : ""}>
+          ${state.dutyMode === m.id ? "Wybrany dyżur" : "Ustaw dyżur: " + esc(m.name)}</button></div>`).join("")}
+      <h3>Generatory</h3>
+      ${visibleGens.map((g) => {
         const owned = state.generators[g.id] || 0;
         const cost = C.generatorCost(state, g.id);
-        const locked = state.highestStage < g.unlockStage;
         return `<div class="card"><h4>${g.icon} ${esc(g.name)} ${owned ? "×" + owned : ""}</h4><p>${esc(g.desc)}</p>
           <div class="meta"><span class="pill">${g.coinsPerSec} monet/s${g.partsPerMin ? " · " + g.partsPerMin + " części/min" : ""}</span>
           <span class="pill">Kamienie milowe ×2 przy 10/25/50/100</span></div>
-          <button class="primary-btn" data-action="buy-generator" data-id="${g.id}" ${locked || state.coins < cost ? "disabled" : ""}>
-            ${locked ? "Odblokowanie: etap " + g.unlockStage : "Kup za " + fmt(cost) + " monet"}</button></div>`;
+          <button class="primary-btn" data-action="buy-generator" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
+            ${state.coins < cost ? `Brakuje ${fmt(cost - state.coins)} monet` : `Kup ${esc(g.name)} za ${fmt(cost)} monet`}</button></div>`;
       }).join("")}
+      ${nextGen ? `<div class="locked-card"><h4>🔒 ${esc(nextGen.name)}</h4><p>Odblokuje się, gdy wejdziesz na etap ${nextGen.unlockStage}. Kolejne generatory pokażą się stopniowo.</p></div>` : ""}
       <h3>Automatyzacja zrzutu</h3>
-      <div class="card"><p>${state.automation.unlocked
-        ? "Auto-zrzut działa wolno, tylko standardowe kulki, wypłata -28%. Ustaw limit ciepła i rezerwę kulek."
-        : "Odblokuj w drzewie badań (Auto-zrzut) albo drzewie Rdzeni. To późna nagroda, nie zamiennik gry."}</p>
-        ${state.automation.unlocked ? `<div class="meta">
-          <span class="pill">Stan: ${state.automation.on ? "WŁĄCZONY" : "wyłączony"}</span>
-          <span class="pill">Limit ciepła ${state.automation.heatCap}%</span>
-          <span class="pill">Rezerwa ${state.automation.reserve} kulek</span></div>
-          <button class="primary-btn" data-action="toggle-auto">${state.automation.on ? "Wyłącz auto-zrzut" : "Włącz auto-zrzut"}</button>
-          <button class="ghost-btn" data-action="auto-heat">Zmień limit ciepła</button>
-          <button class="ghost-btn" data-action="auto-reserve">Zmień rezerwę</button>` : ""}
-      </div>`;
+      ${state.automation.unlocked ? `<div class="card"><p>Auto-zrzut działa wolno, tylko standardowe kulki, wypłata -28%. Nie działa podczas kontraktu.</p>
+        <div class="meta"><span class="pill">Stan: ${state.automation.on ? "WŁĄCZONY" : "wyłączony"}</span>
+        <span class="pill">Limit ciepła ${state.automation.heatCap}%</span>
+        <span class="pill">Rezerwa ${state.automation.reserve} kulek</span></div>
+        <button class="primary-btn" data-action="toggle-auto">${state.automation.on ? "Wyłącz auto-zrzut" : "Włącz auto-zrzut (wypłata -28%)"}</button>
+        <button class="ghost-btn" data-action="auto-heat">Zmień limit ciepła (teraz ${state.automation.heatCap}%)</button>
+        <button class="ghost-btn" data-action="auto-reserve">Zmień rezerwę (teraz ${state.automation.reserve})</button></div>`
+        : highest >= 3 ? lockedCard("automation", "Ścieżka: Drzewa → Badania → Żyroskop emitera → Stopy modułów → Auto-zrzut.")
+        : `<div class="locked-card"><h4>🔒 Automatyzacja</h4><p>Odblokuje się później przez badania albo Rdzenie. Na razie graj aktywnie.</p></div>`}`;
   }
 
   function panelTable() {
+    if (!unlocked("table")) {
+      return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}`;
+    }
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
       <p class="sub">Wybierz moduł, potem gniazdo na planszy albo poniżej. Przestawianie jest darmowe między kontraktami; podczas bossa stół jest zablokowany. Moduły zużywają się i trzeba je naprawiać.</p>
@@ -609,12 +709,12 @@
         ? `${C.MODULES[placed.type].icon} ${esc(C.MODULES[placed.type].name)} — ${esc(C.MODULES[placed.type].desc)}`
         : "Puste. Wybierz moduł z listy i postaw go tutaj."}</p>
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
-          <button class="ghost-btn" data-action="repair-module">Napraw za monety</button>
+          <button class="ghost-btn" data-action="repair-module" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
         : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(C.MODULES[selectedModuleType].name)}</button>`}
       </div>
       <h3>Moduły</h3>
-      ${Object.values(C.MODULES).map((m) => {
+      ${Object.values(C.MODULES).filter((m) => Math.max(state.stage, state.highestStage) + 1 >= m.unlockStage).map((m) => {
         const owned = state.ownedModules[m.id] || 0;
         const free = C.availableModuleCount(state, m.id);
         const cost = C.moduleCostParts(state, m.id);
@@ -625,26 +725,36 @@
           <button class="ghost-btn" data-action="select-module" data-id="${m.id}" ${selectedModuleType === m.id ? "disabled" : ""}>
             ${selectedModuleType === m.id ? "Wybrany do postawienia" : "Wybierz do postawienia"}</button>
           <button class="primary-btn" data-action="buy-module" data-id="${m.id}" ${locked || state.parts < cost ? "disabled" : ""}>
-            ${locked ? "Etap " + m.unlockStage : "Kup moduł"}</button></div>`;
+            ${locked ? "🔒 Odblokuje się na etapie " + m.unlockStage : `Kup ${esc(m.name)} za ${cost} części`}</button></div>`;
       }).join("")}
+      ${Math.max(state.stage, state.highestStage) < 5 ? `<div class="locked-card"><h4>🔒 Kolejne moduły</h4><p>Nowe typy modułów odblokowują się na etapach 2–5. Pokazuję tylko obecne i najbliższy, żeby nie zasypywać cię przyszłością.</p></div>` : ""}
       <h3>Kulki specjalne</h3>
       ${["heavy", "light", "copper"].map((id) => {
         const mat = C.MATERIALS[id];
         const cost = C.materialCraftCost(state, id);
         return `<div class="card"><h4>${mat.icon} ${esc(mat.name)} · zapas ${state.materials[id] || 0}</h4><p>${esc(mat.desc)}</p>
           <button class="primary-btn" data-action="craft" data-id="${id}" ${state.parts < cost || (id === "copper" && state.highestStage < 2) ? "disabled" : ""}>
-            Wytwórz 2 za ${cost} części</button></div>`;
+            ${id === "copper" && state.highestStage < 2 ? "🔒 Miedziana od etapu 2" : `Wytwórz 2× ${esc(mat.name)} za ${cost} części`}</button></div>`;
       }).join("")}`;
   }
 
   function panelTrees() {
-    const treeButtons = [
-      ["build", "🧭 Build"], ["research", "🔬 Badania"], ["sparks", "⚡ Iskry"],
-      ["cores", "💠 Rdzenie"], ["challenges", "🏆 Wyzwania"]
+    const treeDefs = [
+      ["build", "Build", "build"], ["research", "Badania", "research"], ["sparks", "Iskry", "sparksTree"],
+      ["cores", "Rdzenie", "coresTree"], ["challenges", "Wyzwania", "challenges"]
     ];
+    const tabsHtml = `<div class="tree-tabs">${treeDefs.map(([id, label, layerId]) => {
+      const isUnlocked = unlocked(layerId);
+      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label}${isUnlocked ? "" : " 🔒"}</button>`;
+    }).join("")}</div>`;
+    const activeDef = treeDefs.find(([id]) => id === activeTree) || treeDefs[1];
+    if (!unlocked(activeDef[2])) {
+      return `<h2>Drzewa rozwoju</h2>${tabsHtml}${lockedCard(activeDef[2])}
+        <p class="sub">Zablokowane drzewo nie działa w tle i nic nie kosztuje. Wróć, gdy spełnisz warunek.</p>`;
+    }
     let body = "";
     if (activeTree === "build") {
-      body = `<p class="sub">Wybory wykluczające się w biegu. Zmiana buildu kosztuje monety i 2 części.</p>` +
+      body = `<p class="sub">Wybory wykluczające się w biegu. Pierwszy wybór kosztuje monety; zmiana kosztuje monety i 2 części oraz wymaga potwierdzenia.</p>` +
         C.UPGRADE_PAIRS.map((pair) => `<h3>${esc(pair.title)}</h3><div class="choice-grid">${
           pair.options.map((o) => {
             const selected = state.upgrades[pair.id] === o.id;
@@ -652,56 +762,67 @@
             const cost = switching ? Math.ceil(o.cost * 0.45) : o.cost;
             return `<div class="choice-card ${selected ? "selected" : ""}"><h4>${o.icon} ${esc(o.name)}</h4><p>${esc(o.desc)}</p>
               <button class="primary-btn" data-action="upgrade" data-pair="${pair.id}" data-id="${o.id}"
-                ${selected || state.coins < cost ? "disabled" : ""}>${selected ? "Wybrane" : (switching ? "Zmień za " : "Wybierz za ") + cost + " monet"}</button></div>`;
+                ${selected || state.coins < cost || (switching && state.parts < 2) ? "disabled" : ""}>${selected ? "Wybrane" : switching ? `Zmień na ${esc(o.name)}: ${cost} monet + 2 części` : `Wybierz ${esc(o.name)} za ${cost} monet`}</button></div>`;
           }).join("")}</div>`).join("");
     } else {
       const tree = C.TREES[activeTree];
       const balance = state[tree.currency] || 0;
-      body = `<p class="sub">${esc(tree.name)} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}.</p>` +
-        tree.nodes.map((node) => {
+      const visibleNodes = tree.nodes.filter((node) => {
+        if (C.hasNode(state, activeTree, node.id)) return true;
+        if (node.req.every((r) => C.hasNode(state, activeTree, r))) return true;
+        return node.req.some((r) => C.hasNode(state, activeTree, r));
+      });
+      const hiddenCount = tree.nodes.length - visibleNodes.length;
+      body = `<p class="sub">${esc(tree.name)} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}. Pokazuję kupione, dostępne i najbliższe zablokowane węzły.</p>` +
+        visibleNodes.map((node) => {
           const owned = C.hasNode(state, activeTree, node.id);
           const reqMet = node.req.every((r) => C.hasNode(state, activeTree, r));
+          const missing = node.req.filter((r) => !C.hasNode(state, activeTree, r))
+            .map((r) => tree.nodes.find((n) => n.id === r).name).join(", ");
           return `<div class="card node ${owned ? "owned" : reqMet ? "" : "locked"}">
             <div class="branch">${esc(node.branch)}</div>
             <h4>${node.icon} ${esc(node.name)} ${owned ? "✓" : ""}</h4><p>${esc(node.desc)}</p>
             ${node.req.length ? `<div class="meta"><span class="pill">Wymaga: ${node.req.map((r) => esc(tree.nodes.find((n) => n.id === r).name)).join(", ")}</span></div>` : ""}
             <button class="primary-btn" data-action="tree-node" data-tree="${activeTree}" data-id="${node.id}"
               ${owned || !reqMet || balance < node.cost ? "disabled" : ""}>
-              ${owned ? "Kupione" : !reqMet ? "Zablokowane" : "Kup za " + node.cost + " " + esc(tree.currencyLabel)}</button></div>`;
-        }).join("");
+              ${owned ? "Kupione" : !reqMet ? `🔒 Najpierw kup: ${esc(missing)}` : balance < node.cost ? `Brakuje ${node.cost - balance} ${esc(tree.currencyLabel)}` : `Kup ${esc(node.name)} za ${node.cost} ${esc(tree.currencyLabel)}`}</button></div>`;
+        }).join("") +
+        (hiddenCount > 0 ? `<div class="locked-card"><h4>🔒 Dalsze węzły: ${hiddenCount}</h4><p>Odblokują się stopniowo, gdy kupisz wymagane węzły powyżej.</p></div>` : "");
     }
-    return `<h2>Drzewa rozwoju</h2>
-      <div class="tree-tabs">${treeButtons.map(([id, label]) =>
-        `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""}">${label}</button>`).join("")}</div>
-      ${body}`;
+    return `<h2>Drzewa rozwoju</h2>${tabsHtml}${body}`;
   }
 
   function panelPrestige() {
     const gain = C.prestigeGain(state);
-    return `<h2>Prestiż, doktryny i galaktyki</h2>
-      <p class="sub">Prestiż resetuje etap, monety, generatory, badania i build. Zostają moduły, mistrzostwo, drzewo Iskier/Rdzeni/wyzwań. Wybierasz doktrynę na następny bieg.</p>
-      <div class="card"><h4>Prestiż teraz: ${gain > 0 ? "+" + gain + " Iskier" : "niedostępny"}</h4>
-        <p>${gain > 0 ? "Wybierz doktrynę poniżej, żeby wykonać prestiż." : "Wymaga etapu 5 albo 20000 monet zdobytych w biegu. Teraz: etap " + state.stage + ", monety biegu " + fmt(state.runCoins) + "."}</p>
-        <div class="meta"><span class="pill">Prestiże: ${state.prestiges}</span><span class="pill">Doktryna: ${state.doctrine ? esc(C.DOCTRINES[state.doctrine].name) : "brak"}</span></div>
-      </div>
-      <div class="grid2">${Object.values(C.DOCTRINES).map((d) => `
-        <div class="choice-card ${state.doctrine === d.id ? "selected" : ""}"><h4>${d.icon} ${esc(d.name)}</h4>
-          <p>${esc(d.desc)}</p><p>Biegów: ${(state.doctrineRuns || {})[d.id] || 0}</p>
-          <button class="primary-btn" data-action="prestige" data-id="${d.id}" ${gain <= 0 ? "disabled" : ""}>Prestiż jako ${esc(d.name)}</button></div>`).join("")}
-      </div>
-      <h3>Galaktyka biegu</h3>
-      <p class="sub">Galaktykę wybierasz na początku biegu po pierwszym prestiżu. Boss etapu 5 w galaktyce daje Rdzeń.</p>
-      ${Object.values(C.GALAXIES).map((g) => `<div class="card ${state.galaxy === g.id ? "node owned" : ""}">
-        <h4>${g.icon} ${esc(g.name)} ${state.galaxiesDone.includes(g.id) ? "✓ ukończona" : ""}</h4><p>${esc(g.desc)}</p>
-        <button class="ghost-btn" data-action="galaxy" data-id="${g.id}" ${state.galaxy === g.id ? "disabled" : ""}>
-          ${state.galaxy === g.id ? "Aktywna" : "Wybierz na ten bieg"}</button></div>`).join("")}
-      <h3>Zapis</h3>
+    const resetStats = `<h3>Zapis i statystyki</h3>
       <div class="card"><p>Reset kasuje tylko zapis przebudowy. Stary zapis sprzed przebudowy zostaje.</p>
-      <button class="danger-btn" data-action="reset-save">Reset zapisu przebudowy</button></div>
-      <h3>Statystyki</h3>
+      <button class="danger-btn" data-action="reset-save">Resetuj zapis przebudowy…</button></div>
       <div class="card"><p>Zrzuty: ${state.drops} · środek: ${state.centerHits} · kontrakty: ${state.contractsDone} wygranych / ${state.contractsFailed} oblane<br>
       Bossowie: ${state.bossesDone} · przegrzania: ${state.overheats} · najwyższy etap: ${state.highestStage}<br>
       Rdzeń fizyki: ${nativeCore.ready ? "C++20 / WebAssembly" : "JS (fallback)"}</p></div>`;
+    if (!unlocked("prestige")) {
+      return `<h2>Prestiż</h2><p class="sub">To późna warstwa. Teraz skup się na kontraktach i bossach.</p>
+        ${lockedCard("prestige")}${lockedCard("galaxies")}${resetStats}`;
+    }
+    return `<h2>Prestiż, doktryny i galaktyki</h2>
+      <p class="sub">Prestiż resetuje etap, monety, generatory, badania i build. Zostają moduły, mistrzostwo, drzewo Iskier/Rdzeni/wyzwań, mutacje trwałe i motyw. Doktrynę wybierasz na następny bieg.</p>
+      <div class="card"><h4>Prestiż teraz: ${gain > 0 ? "+" + gain + " Iskier" : "jeszcze niedostępny"}</h4>
+        <p>${gain > 0 ? "Wybierz doktrynę poniżej. Przed resetem zobaczysz potwierdzenie z listą strat i zysków." : "Wymaga etapu 5 albo 20000 monet zdobytych w biegu. Teraz: etap " + state.stage + ", monety biegu " + fmt(state.runCoins) + "."}</p>
+        <div class="meta"><span class="pill">Prestiże: ${state.prestiges}</span><span class="pill">Doktryna: ${state.doctrine ? esc(C.DOCTRINES[state.doctrine].name) : "brak"}</span></div>
+      </div>
+      ${unlocked("doctrines") ? `<div class="grid2">${Object.values(C.DOCTRINES).map((d) => `
+        <div class="choice-card ${state.doctrine === d.id ? "selected" : ""}"><h4>${d.icon} ${esc(d.name)}</h4>
+          <p>${esc(d.desc)}</p><p>Biegów: ${(state.doctrineRuns || {})[d.id] || 0}</p>
+          <button class="primary-btn" data-action="prestige" data-id="${d.id}" ${gain <= 0 ? "disabled" : ""}>Prestiż jako ${esc(d.name)} (+${gain} Iskier)…</button></div>`).join("")}
+      </div>` : lockedCard("doctrines")}
+      <h3>Galaktyka biegu</h3>
+      ${unlocked("galaxies") ? `<p class="sub">Galaktykę wybierasz tylko na początku biegu, przed pierwszym zrzutem i kontraktami. Boss etapu 5 w galaktyce daje Rdzeń.</p>
+      ${Object.values(C.GALAXIES).map((g) => `<div class="card ${state.galaxy === g.id ? "node owned" : ""}">
+        <h4>${g.icon} ${esc(g.name)} ${state.galaxiesDone.includes(g.id) ? "✓ ukończona" : ""}</h4><p>${esc(g.desc)}</p>
+        <button class="ghost-btn" data-action="galaxy" data-id="${g.id}" ${state.galaxy === g.id ? "disabled" : ""}>
+          ${state.galaxy === g.id ? "Aktywna galaktyka" : `Wybierz galaktykę ${esc(g.name)} na ten bieg…`}</button></div>`).join("")}`
+      : lockedCard("galaxies")}
+      ${resetStats}`;
   }
 
   let panelOpen = false;
@@ -724,6 +845,7 @@
   }
 
   function refreshUI() {
+    checkUnlocks();
     refreshHUD();
     renderPanel();
   }
@@ -745,13 +867,28 @@
     if (action === "close-panel") setPanel(false);
     else if (action === "material") { selectedMaterial = id; refreshHUD(); }
     else if (action === "start-contract") {
-      if (handleResult(C.startContract(state, id), "Kontrakt przyjęty. Powodzenia.")) setPanel(false);
+      const c = (state.offers || []).find((x) => x.id === id);
+      if (!c) { toast("Ten kontrakt już zniknął."); return; }
+      askConfirm(c.boss ? "Przyjąć boss-kontrakt?" : "Przyjąć kontrakt?",
+        `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.desc)}</p><ul>
+        <li>Zapłacisz teraz <strong>${c.stake} monet</strong> stawki.</li>
+        <li>Masz <strong>${c.totalBalls} kulek</strong> kontraktu.</li>
+        <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong>${c.boss ? " i następny etap" : " i sygnał do bossa"}.</li>
+        <li>Porażka: <strong>tracisz stawkę</strong>${c.boss ? ", a stół i build są zablokowane do końca bossa" : ""}.</li></ul>`,
+        `Zapłać ${c.stake} i graj`, () => {
+          if (handleResult(C.startContract(state, id), "Kontrakt przyjęty. Powodzenia.")) setPanel(false);
+        });
     }
-    else if (action === "abandon") handleResult(C.abandonContract(state), "Kontrakt porzucony.");
+    else if (action === "abandon") {
+      const c = state.activeContract;
+      askConfirm("Porzucić kontrakt?", `<p>Porzucisz <strong>${esc(c ? c.title : "kontrakt")}</strong> i <strong>stracisz stawkę ${c ? c.stake : 0} monet</strong>. Tego nie da się cofnąć.</p>`,
+        "Porzuć i strać stawkę", () => handleResult(C.abandonContract(state), "Kontrakt porzucony."));
+    }
     else if (action === "reroll") {
       const cost = 6 + state.stage * 4;
       if (state.coins < cost) toast("Brakuje monet.");
-      else { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); }
+      else askConfirm("Losować inne kontrakty?", `<p>Zapłacisz <strong>${cost} monet</strong>. Obecne 3 oferty znikną i pojawią się nowe. Monet nie odzyskasz.</p>`,
+        `Zapłać ${cost} monet`, () => { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); });
     }
     else if (action === "buy-generator") handleResult(C.buyGenerator(state, id), "Generator kupiony. Idle pracuje w tle.");
     else if (action === "toggle-auto") { state.automation.on = !state.automation.on; save(true); refreshUI(); }
@@ -771,29 +908,99 @@
     else if (action === "place-module") handleResult(C.placeModule(state, selectedSocket, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił.");
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
-      const r = C.removeModule(state, selectedSocket, true);
-      handleResult(r, r.ok ? "Rozebrano na +" + r.refund + " części." : null);
+      const placed = state.placedModules[selectedSocket];
+      if (!placed) { toast("Gniazdo jest puste."); return; }
+      const ratio = state.upgrades && state.upgrades.workshop === "recycling" ? 0.75 : 0.45;
+      const refund = Math.max(1, Math.floor(C.moduleCostParts(state, placed.type) * ratio));
+      askConfirm("Rozebrać moduł?", `<p>Rozbierzesz <strong>${esc(C.MODULES[placed.type].name)}</strong> na <strong>+${refund} części</strong>. Moduł zniknie z ekwipunku; tego nie da się cofnąć.</p>`,
+        `Rozbierz za +${refund} części`, () => {
+          const r = C.removeModule(state, selectedSocket, true);
+          handleResult(r, r.ok ? "Rozebrano na +" + r.refund + " części." : null);
+        });
     }
     else if (action === "repair-module") handleResult(C.repairModule(state, selectedSocket), "Moduł naprawiony.");
     else if (action === "craft") handleResult(C.craftMaterial(state, id), "Wytworzono kulki specjalne.");
     else if (action === "tree-tab") { activeTree = id; renderPanel(); }
-    else if (action === "tree-node") handleResult(C.buyTreeNode(state, btn.dataset.tree, id), "Węzeł drzewa kupiony.");
-    else if (action === "upgrade") handleResult(C.chooseUpgrade(state, btn.dataset.pair, id), "Build zaktualizowany.");
-    else if (action === "prestige") {
-      if (!confirm("Wykonać prestiż? Etap, monety, generatory, badania i build zostaną zresetowane.")) return;
-      const r = C.doPrestige(state, id);
-      if (handleResult(r, r.ok ? `Prestiż! +${r.gain} Iskier. Doktryna: ${r.doctrine.name}.` : null)) {
-        balls = []; activeTab = "contracts"; refreshUI();
-      }
+    else if (action === "tree-node") {
+      const tree = C.TREES[btn.dataset.tree];
+      const node = tree && tree.nodes.find((n) => n.id === id);
+      if (!node) return;
+      const permanent = tree.currency !== "coins";
+      if (permanent || node.cost >= 1000) {
+        askConfirm("Kupić węzeł drzewa?", `<p><strong>${esc(node.name)}</strong>: ${esc(node.desc)}</p>
+          <p>Zapłacisz <strong>${node.cost} ${esc(tree.currencyLabel)}</strong>. ${permanent ? "Waluta trwała nie wraca; zakupu nie da się cofnąć." : "Badanie resetuje się przy prestiżu."}</p>`,
+          `Kup za ${node.cost} ${tree.currencyLabel}`,
+          () => handleResult(C.buyTreeNode(state, btn.dataset.tree, id), "Węzeł drzewa kupiony: " + node.name + "."));
+      } else handleResult(C.buyTreeNode(state, btn.dataset.tree, id), "Węzeł drzewa kupiony: " + node.name + ".");
     }
-    else if (action === "galaxy") handleResult(C.selectGalaxy(state, id), "Galaktyka wybrana na ten bieg.");
+    else if (action === "upgrade") {
+      const pair = C.UPGRADE_PAIRS.find((x) => x.id === btn.dataset.pair);
+      const option = pair && pair.options.find((o) => o.id === id);
+      if (!option) return;
+      const current = state.upgrades[btn.dataset.pair];
+      const switching = current && current !== id;
+      const cost = switching ? Math.ceil(option.cost * 0.45) : option.cost;
+      askConfirm(switching ? "Zmienić build?" : "Wybrać build?",
+        `<p><strong>${esc(option.name)}</strong>: ${esc(option.desc)}</p><ul>
+        <li>Koszt: <strong>${cost} monet${switching ? " + 2 części" : ""}</strong>.</li>
+        <li>${switching ? "Poprzedni wybór z tej pary przestanie działać." : "Druga opcja z tej pary będzie wymagała płatnej zmiany."}</li>
+        <li>Build resetuje się przy prestiżu.</li></ul>`,
+        switching ? "Zmień build" : "Wybierz build",
+        () => handleResult(C.chooseUpgrade(state, btn.dataset.pair, id), "Build zaktualizowany: " + option.name + "."));
+    }
+    else if (action === "prestige") {
+      const gain = C.prestigeGain(state);
+      const d = C.DOCTRINES[id];
+      if (!d || gain <= 0) { toast("Prestiż nie jest jeszcze dostępny."); return; }
+      askConfirm("Wykonać prestiż?",
+        `<p>Zyskasz <strong>+${gain} Iskier</strong> i doktrynę <strong>${esc(d.name)}</strong>: ${esc(d.desc)}</p>
+        <p><strong>Zresetujesz:</strong> etap, sygnały, monety biegu, generatory, badania i build.</p>
+        <p><strong>Zostaje:</strong> moduły, mistrzostwo, drzewa Iskier/Rdzeni/wyzwań, mutacje trwałe, galaktyki ukończone i motyw.</p>
+        <p>Tego nie da się cofnąć.</p>`,
+        `Prestiż: +${gain} Iskier`, () => {
+          const r = C.doPrestige(state, id);
+          if (handleResult(r, r.ok ? `Prestiż! +${r.gain} Iskier. Doktryna: ${r.doctrine.name}.` : null)) {
+            balls = []; activeTab = "prestige"; refreshUI();
+          }
+        });
+    }
+    else if (action === "galaxy") {
+      const g = C.GALAXIES[id];
+      if (!g) return;
+      askConfirm("Wybrać galaktykę na ten bieg?",
+        `<p><strong>${esc(g.name)}</strong>: ${esc(g.desc)}</p>
+        <p>Wybór działa na cały bieg i po pierwszym zrzucie albo kontrakcie nie zmienisz go do następnego prestiżu. Boss etapu 5 w galaktyce daje Rdzeń.</p>`,
+        "Wybierz galaktykę", () => handleResult(C.selectGalaxy(state, id), "Galaktyka wybrana: " + g.name + "."));
+    }
+    else if (action === "choose-mutation") {
+      const m = C.MUTATIONS[id];
+      if (!m) return;
+      askConfirm("Wybrać mutację?",
+        `<p><strong>${esc(m.name)}</strong>: ${esc(m.desc)}</p>
+        <p>Mutacja działa od razu i zastąpi obecną. Pozostałe karty znikną. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>`,
+        "Wybierz mutację", () => handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe."));
+    }
+    else if (action === "reroll-mutations") {
+      askConfirm("Losować inne mutacje?", `<p>Zapłacisz <strong>2 dane badawcze</strong> (masz ${state.researchData || 0}). Obecne karty znikną.</p>`,
+        "Zapłać 2 dane", () => handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje."));
+    }
+    else if (action === "duty-mode") {
+      const m = C.DUTY_MODES[id];
+      if (!m) return;
+      if (id === "risky") {
+        askConfirm("Ustawić ryzykowny dyżur?", `<p><strong>${esc(m.name)}</strong>: ${esc(m.desc)}</p><p>Działa od następnej nieobecności. Możesz zmienić tryb przed zamknięciem gry.</p>`,
+          "Ustaw ryzykowny dyżur", () => handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + "."));
+      } else handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + ".");
+    }
     else if (action === "reset-save") $("resetBtn").click();
   });
 
   document.querySelectorAll(".tabs button").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (panelOpen && activeTab === btn.dataset.tab) { setPanel(false); return; }
-      activeTab = btn.dataset.tab; renderPanel(); setPanel(true);
+      activeTab = btn.dataset.tab;
+      if (activeTab === "trees" && !(unlocked("build") || unlocked("research"))) activeTree = "research";
+      renderPanel(); setPanel(true);
     });
   });
   $("contractBanner").addEventListener("click", () => {
@@ -867,14 +1074,22 @@
     try { localStorage.setItem("plinko_rebuild_muted", muted ? "1" : "0"); } catch (_) {}
     refreshHUD();
   });
+  if ($("confirmOk")) $("confirmOk").addEventListener("click", () => closeConfirm(true));
+  if ($("confirmCancel")) $("confirmCancel").addEventListener("click", () => closeConfirm(false));
+  if ($("confirmOverlay")) $("confirmOverlay").addEventListener("click", (event) => {
+    if (event.target === $("confirmOverlay")) closeConfirm(false);
+  });
   $("resetBtn").addEventListener("click", () => {
-    if (!confirm("Zresetować zapis przebudowy? Stary zapis sprzed przebudowy nie zostanie skasowany.")) return;
+    askConfirm("Zresetować zapis przebudowy?",
+      "<p>Stracisz cały postęp przebudowy: etapy, waluty, drzewa, moduły i odblokowania. Motyw zostanie. Stary zapis sprzed przebudowy nie zostanie skasowany. Tego nie da się cofnąć.</p>",
+      "Resetuj zapis", () => {
     try { localStorage.removeItem(C.SAVE_KEY); } catch (_) {}
     const keepTheme = state.theme;
     state = C.defaultState(Date.now());
     state.theme = keepTheme;
     balls = []; rebuildBoard(); save(true); refreshUI();
     toast("Nowa gra. Pierwszy kontrakt czeka.");
+      });
   });
 
   document.addEventListener("visibilitychange", () => {
@@ -969,6 +1184,15 @@
     get nativeReady() { return nativeCore.ready; },
     drop: () => { power = 0.35; return dropBall(false); },
     toggleTheme: () => { $("themeBtn").click && $("themeBtn").click(); return state.theme; },
-    setAim: (x) => { aimX = x; }
+    setAim: (x) => { aimX = x; },
+    unlocks: () => C.layerUnlocks(state),
+    goal: () => C.currentGoal(state),
+    openPanel: (tab) => { activeTab = tab; renderPanel(); setPanel(true); return $("panel").innerHTML; },
+    panelHtml: () => $("panel").innerHTML,
+    bannerHtml: () => $("contractBanner").innerHTML,
+    confirmOpen: () => !$("confirmOverlay").hidden,
+    confirmHtml: () => $("confirmBody").innerHTML,
+    confirm: (ok) => closeConfirm(!!ok),
+    refresh: () => refreshUI()
   };
 })();

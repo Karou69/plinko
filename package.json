@@ -1,6 +1,6 @@
 {
   "name": "plinko-imperium",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Plinko Imperium: Reaktor - rozbudowana gra incremental/idle z kontraktami, budową stołu i natywnym rdzeniem C++20/WASM",
   "scripts": {
@@ -10,6 +10,7 @@
     "simulate": "node scripts/simulate.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "headless": "node scripts/headless-check.mjs",
-    "simulate:full": "node scripts/simulate-full.mjs"
+    "simulate:full": "node scripts/simulate-full.mjs",
+    "simulate:ui": "node scripts/simulate-ui.mjs"
   }
 }

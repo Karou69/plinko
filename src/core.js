@@ -191,6 +191,7 @@
       mutationOffers: [],
       permanentMutations: [],
       contractsSinceMutation: 0,
+      seenUnlocks: ["contracts"],
       migratedFrom: null,
       lastSavedAt: now || Date.now(),
       createdAt: now || Date.now()
@@ -304,6 +305,11 @@
     s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => MUTATIONS[id]) : [];
     s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => MUTATIONS[id]) : [];
     s.contractsSinceMutation = clamp(int(s.contractsSinceMutation, 0), 0, 99);
+    // Stary zapis v8 bez seenUnlocks: obecne odblokowania uznaj za widziane,
+    // żeby aktualizacja nie zasypała gracza toastami o dawnych warstwach.
+    s.seenUnlocks = Array.isArray(raw.seenUnlocks)
+      ? [...new Set(raw.seenUnlocks.filter((id) => LAYER_IDS.includes(id)))]
+      : layerUnlocks(s).filter((l) => l.unlocked).map((l) => l.id);
     s.lastSavedAt = int(s.lastSavedAt, now || Date.now());
     if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
     return s;
@@ -878,15 +884,24 @@
     return { ok: true, refund, type: placed.type };
   }
 
+  function repairCost(state, socketId) {
+    const placed = state.placedModules[socketId];
+    if (!placed) return 0;
+    const maxHp = moduleMaxHp(state, placed.type);
+    if (placed.hp >= maxHp) return 0;
+    let cost = Math.max(2, Math.ceil((maxHp - placed.hp) * 1.4));
+    if (state.doctrine === "engineer") cost = Math.ceil(cost * 0.6);
+    if (state.upgrades && state.upgrades.workshop === "recycling") cost = Math.ceil(cost * 0.7);
+    return cost;
+  }
+
   function repairModule(state, socketId) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const placed = state.placedModules[socketId];
     if (!placed) return { ok: false, reason: "Gniazdo jest puste." };
     const maxHp = moduleMaxHp(state, placed.type);
     if (placed.hp >= maxHp) return { ok: false, reason: "Moduł jest sprawny." };
-    let cost = Math.max(2, Math.ceil((maxHp - placed.hp) * 1.4));
-    if (state.doctrine === "engineer") cost = Math.ceil(cost * 0.6);
-    if (state.upgrades && state.upgrades.workshop === "recycling") cost = Math.ceil(cost * 0.7);
+    const cost = repairCost(state, socketId);
     if (state.coins < cost) return { ok: false, reason: "Brakuje monet na naprawę." };
     state.coins -= cost;
     placed.hp = maxHp;
@@ -942,6 +957,7 @@
       dutyMode: state.dutyMode || "safe",
       theme: state.theme === "amoled" ? "amoled" : "dark",
       permanentMutations: state.permanentMutations || [],
+      seenUnlocks: state.seenUnlocks || ["contracts"],
       activeMutation: null,
       mutationOffers: generateMutationOffers(state),
       migratedFrom: state.migratedFrom
@@ -1455,6 +1471,86 @@
   }
 
 
+  // ---------- Stopniowe odblokowywanie warstw ----------
+  // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
+  const LAYER_IDS = ["contracts","table","materials","boss","idle","duty","build","research",
+    "challenges","mutations","prestige","doctrines","sparksTree","galaxies","coresTree",
+    "automation","mastery"];
+  function layerUnlocks(state) {
+    const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
+    const highest = Math.max(state.stage || 1, state.highestStage || 1);
+    const masteryXp = [...Object.values((state.mastery || {}).modules || {}),
+      ...Object.values((state.mastery || {}).materials || {})].reduce((a, b) => a + b, 0);
+    const defs = [
+      ["contracts", "Kontrakty", true, "Dostępne od startu."],
+      ["table", "Budowa stołu", done >= 1 || highest >= 2, "Odblokuje się, gdy ukończysz pierwszy kontrakt."],
+      ["materials", "Kulki specjalne", done >= 1 || highest >= 2, "Odblokuje się, gdy ukończysz pierwszy kontrakt. Miedziana dodatkowo wymaga etapu 2."],
+      ["boss", "Boss etapu", (state.signals || 0) >= 3 || (state.bossesDone || 0) >= 1, "Odblokuje się, gdy zdobędziesz 3 sygnały z kontraktów."],
+      ["idle", "Generatory idle", highest >= 2, "Odblokuje się, gdy pokonasz bossa etapu 1 i wejdziesz na etap 2."],
+      ["duty", "Dyżur offline", highest >= 2, "Odblokuje się razem z generatorami na etapie 2."],
+      ["build", "Build", highest >= 2, "Odblokuje się na etapie 2, po pierwszym bossie."],
+      ["research", "Badania", highest >= 2, "Odblokuje się na etapie 2, po pierwszym bossie."],
+      ["challenges", "Drzewo wyzwań", (state.bossesDone || 0) >= 1 || (state.challengeTokens || 0) > 0 || ((state.trees || {}).challenges || []).length > 0, "Odblokuje się, gdy pokonasz pierwszego bossa i zdobędziesz żeton."],
+      ["mutations", "Mutacje", (state.bossesDone || 0) >= 1 || (state.mutationOffers || []).length > 0 || !!state.activeMutation || (state.permanentMutations || []).length > 0, "Odblokuje się po pierwszym bossie. Potem karty pojawiają się po bossie albo co 3 kontrakty."],
+      ["prestige", "Prestiż", highest >= 3 || (state.prestiges || 0) >= 1 || prestigeGain(state) > 0, "Podgląd odblokuje się na etapie 3. Sam prestiż wymaga etapu 5 albo 20000 monet zdobytych w biegu."],
+      ["doctrines", "Doktryny", prestigeGain(state) > 0 || (state.prestiges || 0) >= 1, "Odblokuje się, gdy prestiż będzie dostępny: etap 5 albo 20000 monet w biegu."],
+      ["sparksTree", "Drzewo Iskier", (state.prestiges || 0) >= 1 || (state.sparks || 0) > 0 || ((state.trees || {}).sparks || []).length > 0, "Odblokuje się po pierwszym prestiżu, gdy zdobędziesz Iskry."],
+      ["galaxies", "Galaktyki", (state.prestiges || 0) >= 1, "Odblokuje się po pierwszym prestiżu. Galaktykę wybierasz na początku biegu."],
+      ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
+      ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
+      ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
+    ];
+    return defs.map(([id, name, unlocked, condition]) => ({ id, name, unlocked: !!unlocked, condition }));
+  }
+  function layerUnlocked(state, id) {
+    const layer = layerUnlocks(state).find((l) => l.id === id);
+    return !!(layer && layer.unlocked);
+  }
+  function nextLockedLayer(state) {
+    return layerUnlocks(state).find((l) => !l.unlocked && l.id !== "automation") || null;
+  }
+  function currentGoal(state) {
+    const next = nextLockedLayer(state);
+    const nextText = next ? `Następne odblokowanie: ${next.name}. ${next.condition}` : "Wszystkie główne warstwy są odblokowane.";
+    if (state.activeContract) {
+      const c = state.activeContract;
+      return { kicker: c.boss ? "Cel: boss" : "Cel bieżący", title: c.title,
+        desc: `${c.desc} Stawka ${c.stake} monet jest już zapłacona; porażka ją zabiera.`, next: nextText };
+    }
+    if ((state.prestiges || 0) >= 1 && state.galaxy === "none" && (state.runDrops || 0) === 0 && (state.signals || 0) === 0) {
+      return { kicker: "Początek biegu", title: "Wybierz galaktykę albo graj bez niej",
+        desc: "Galaktyka zmienia fizykę całego biegu. Boss etapu 5 w galaktyce daje Rdzeń; po pierwszym zrzucie wyboru nie zmienisz.", next: nextText };
+    }
+    if ((state.signals || 0) >= 3) {
+      return { kicker: `Cel etapu ${state.stage}`, title: "Pokonaj bossa",
+        desc: "Boss jest w kontraktach. Na czas bossa stół i build są zablokowane, a porażka zabiera stawkę.", next: nextText };
+    }
+    const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
+    if (done === 0 && (state.drops || 0) === 0 && (state.prestiges || 0) === 0) {
+      return { kicker: "Pierwszy krok", title: "Wybierz kontrakt",
+        desc: "Kliknij ten pasek, porównaj stawkę, limit kulek i nagrodę, potem potwierdź przyjęcie. Bez kontraktu monety farmisz bez części i sygnałów.", next: nextText };
+    }
+    if ((state.mutationOffers || []).length) {
+      return { kicker: "Cel bieżący", title: "Wybierz mutację 1 z 3",
+        desc: "Mutacja zmieni fizykę od razu. Na stałe odblokuje się dopiero po wygraniu kontraktu z aktywną mutacją.", next: nextText };
+    }
+    if (prestigeGain(state) > 0 && (state.stage || 1) >= 6) {
+      return { kicker: "Cel bieżący", title: `Zrób prestiż: +${prestigeGain(state)} Iskier`,
+        desc: "W panelu Prestiż wybierz doktrynę. Potwierdzenie pokaże dokładnie, co resetujesz i co zostaje.", next: nextText };
+    }
+    if (state.galaxy !== "none" && (state.stage || 1) < 5) {
+      return { kicker: `Galaktyka: ${(GALAXIES[state.galaxy] || {}).name || state.galaxy}`, title: "Dojdź do bossa etapu 5",
+        desc: `Zdobądź sygnały ${state.signals || 0}/3 na etapie ${state.stage}. Wygrana z bossem etapu 5 daje Rdzeń.`, next: nextText };
+    }
+    if ((state.stage || 1) >= 5 && prestigeGain(state) <= 0) {
+      return { kicker: "Cel bieżący", title: "Odblokuj prestiż",
+        desc: `Masz etap ${state.stage} i ${state.runCoins || 0} monet biegu. Prestiż wymaga etapu 5 albo 20000 monet w biegu.`, next: nextText };
+    }
+    return { kicker: `Cel etapu ${state.stage}`, title: `Zdobądź sygnały ${state.signals || 0}/3`,
+      desc: "Wygrywaj kontrakty, żeby odblokować bossa. Każda wygrana daje sygnał, części i monety; porażka zabiera stawkę.", next: nextText };
+  }
+
+
   const api = {
     SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
@@ -1465,8 +1561,8 @@
     generateOffers, refreshOffers, startContract, abandonContract, finishContract,
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
-    removeModule, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, createPegs, createBoard, createBall,
+    removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout
   };
   global.PlinkoCore = api;

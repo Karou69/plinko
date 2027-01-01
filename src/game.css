@@ -122,3 +122,21 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
 }
 @media (max-height:950px){.aim-row{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.resources>div[hidden]{display:none}
+.contract-banner .next-unlock{color:var(--faint);font-size:11px;margin-top:3px}
+.tabs button.locked{opacity:.42}
+.tabs button .lock{font-size:10px;margin-left:3px}
+.locked-card{border:1px dashed var(--line2);border-radius:14px;padding:14px;margin:12px 0}
+.locked-card h4{margin:0 0 5px;font-size:15px}
+.locked-card p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.confirm-overlay{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;padding:max(10px,env(safe-area-inset-bottom)) 10px}
+.confirm-overlay[hidden]{display:none}
+.confirm-box{width:min(520px,100%);max-height:86dvh;overflow-y:auto;background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:18px}
+html[data-theme="amoled"] .confirm-box{background:#000}
+.confirm-box h2{margin:0 0 10px;font-size:18px}
+.confirm-box p,.confirm-box li{color:var(--muted);font-size:13px;line-height:1.5}
+.confirm-box ul{margin:8px 0;padding-left:18px}
+.confirm-box strong{color:var(--text)}
+.confirm-actions{display:grid;grid-template-columns:1fr 1.3fr;gap:8px;margin-top:14px}
+.confirm-actions button{margin-top:0;min-height:48px}
