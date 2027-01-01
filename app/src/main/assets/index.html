@@ -147,6 +147,31 @@ html[data-theme="amoled"] .confirm-box{background:#000}
 .confirm-box strong{color:var(--text)}
 .confirm-actions{display:grid;grid-template-columns:1fr 1.3fr;gap:8px;margin-top:14px}
 .confirm-actions button{margin-top:0;min-height:48px}
+
+/* v6: cele dotykowe ok. 48 dp, czytelność w ruchu, informacja nie tylko kolorem */
+.theme-btn{min-height:48px;padding:0 14px;font-size:13px}
+.icon-btn{width:48px;height:48px;font-size:18px}
+.contract-banner p{font-size:13px;line-height:1.45}
+.contract-banner .goal-progress{color:var(--text);font-size:13px;margin-top:6px}
+.goal-btn{min-height:48px;width:100%;margin-top:8px;border:1px solid var(--accent);border-radius:12px;color:var(--accent);font-weight:700;background:var(--btn)}
+html[data-theme="amoled"] .goal-btn{background:#000}
+.material-btn{min-height:52px;font-size:12px}
+.material-btn strong{font-size:13px}
+.secondary-btn,.drop-btn{min-height:56px;font-size:15px}
+.tabs button{min-height:56px;font-size:13px;line-height:1.15}
+.tabs button .lock-text{display:block;font-size:9px;font-weight:600;letter-spacing:.02em}
+.panel-close{width:48px;height:48px;font-size:17px}
+.panel .sub,.card p{font-size:14px;line-height:1.5}
+.primary-btn,.ghost-btn,.danger-btn{min-height:48px;font-size:14px}
+.tree-tabs button{min-height:48px;font-size:14px}
+.socket-btn{min-height:64px;font-size:13px}
+.resources small{font-size:11px;color:var(--muted)}
+.heat-head{font-size:13px}
+@media (max-height:760px){
+  .theme-btn{min-height:48px}.icon-btn{width:48px;height:48px}
+  .material-btn{min-height:48px}.secondary-btn,.drop-btn{min-height:52px}.tabs button{min-height:52px}
+  .contract-banner p{-webkit-line-clamp:2}
+}
 </style>
 </head>
 <body>
@@ -821,11 +846,16 @@ html[data-theme="amoled"] .confirm-box{background:#000}
         state.permanentMutations.push(state.activeMutation);
         message += " Mutacja przetestowana i odblokowana na stałe: " + MUTATIONS[state.activeMutation].name + ".";
       }
-      if (c.boss || state.contractsSinceMutation >= 3) {
-        state.contractsSinceMutation = 0;
-        state.mutationOffers = generateMutationOffers(state);
-        message += " Przygotowano 3 karty mutacji do wyboru.";
-      }
+    }
+    const finishedContracts = (state.contractsDone || 0) + (state.contractsFailed || 0);
+    const firstMutationDue = finishedContracts >= 2 && !state.activeMutation &&
+      !(state.mutationOffers || []).length && !(state.permanentMutations || []).length;
+    if (firstMutationDue || (success && (c.boss || state.contractsSinceMutation >= 3))) {
+      state.contractsSinceMutation = 0;
+      state.mutationOffers = generateMutationOffers(state);
+      message += finishedContracts <= 2 && !c.boss
+        ? " Pierwsza mutacja: wybierz 1 z 3 kart przed bossem."
+        : " Przygotowano 3 karty mutacji do wyboru.";
     }
     refreshOffers(state);
     checkAchievements(state);
@@ -943,16 +973,16 @@ html[data-theme="amoled"] .confirm-box{background:#000}
   }
 
   function offlineCapSeconds(state) {
-    let cap = 8 * 3600;
-    if (hasNode(state, "sparks", "long_offline")) cap = 16 * 3600;
-    if (hasNode(state, "cores", "deep_offline")) cap = 24 * 3600;
+    let cap = 6 * 3600;
+    if (hasNode(state, "sparks", "long_offline")) cap = 9 * 3600;
+    if (hasNode(state, "cores", "deep_offline")) cap = 12 * 3600;
     return cap;
   }
   function offlineEfficiency(state) {
-    let eff = 0.35;
-    if (hasNode(state, "research", "offline_lab")) eff = 0.55;
-    if (hasNode(state, "sparks", "offline_crew")) eff = 0.75;
-    if (hasNode(state, "cores", "deep_offline")) eff = 1;
+    let eff = 0.18;
+    if (hasNode(state, "research", "offline_lab")) eff = 0.28;
+    if (hasNode(state, "sparks", "offline_crew")) eff = 0.4;
+    if (hasNode(state, "cores", "deep_offline")) eff = 0.55;
     return eff;
   }
   function applyOffline(state, now) {
@@ -970,14 +1000,14 @@ html[data-theme="amoled"] .confirm-box{background:#000}
       const rates = idleRates(state);
       let eff = offlineEfficiency(state);
       // Malejąca wydajność: pierwsze 2 h pełna, potem coraz słabsza, bez kary.
-      const decay = elapsed <= 7200 ? 1 : Math.max(0.45, 1 - (elapsed - 7200) / 36000);
+      const decay = elapsed <= 3600 ? 1 : Math.max(0.3, 1 - (elapsed - 3600) / 18000);
       eff *= decay;
-      let coinMult = 1, partMult = 1, dataRate = 0.4;
-      if (mode.id === "experimental") { coinMult = 0.55; partMult = 0.8; dataRate = 1.6; }
-      if (mode.id === "risky") { coinMult = 0.75; partMult = 2.1; dataRate = 0.9; eff *= 0.78; }
+      let coinMult = 0.85, partMult = 0.8, dataRate = 0.8;
+      if (mode.id === "experimental") { coinMult = 0.4; partMult = 0.65; dataRate = 3.2; }
+      if (mode.id === "risky") { coinMult = 0.55; partMult = 1.5; dataRate = 1.8; eff *= 0.7; }
       coins = Math.floor(rates.coinsPerSec * elapsed * eff * coinMult);
       parts = Math.floor((rates.partsPerMin / 60) * elapsed * eff * partMult);
-      researchData = Math.floor((elapsed / 3600) * dataRate * eff) + (elapsed > 1800 ? 1 : 0);
+      researchData = Math.floor((elapsed / 3600) * dataRate * Math.sqrt(Math.max(eff, 0.01))) + (elapsed > 1800 ? 1 : 0);
       state.coins += coins;
       state.runCoins += coins;
       state.lifetimeCoins += coins;
@@ -1139,6 +1169,7 @@ html[data-theme="amoled"] .confirm-box{background:#000}
 
   function chooseUpgrade(state, pairId, optionId) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
+    if (!layerUnlocked(state, "build")) return { ok: false, reason: "Build odblokuje się po kilku kontraktach na etapie 2." };
     const pair = UPGRADE_PAIRS.find((p) => p.id === pairId);
     if (!pair) return { ok: false, reason: "Nieznana grupa ulepszeń." };
     const option = pair.options.find((o) => o.id === optionId);
@@ -1526,7 +1557,7 @@ html[data-theme="amoled"] .confirm-box{background:#000}
   });
 
   const DUTY_MODES = Object.freeze({
-    safe: { id: "safe", name: "Bezpieczny dyżur", icon: "🛡️", desc: "Stabilne monety i próbki z ostatniej konfiguracji stołu." },
+    safe: { id: "safe", name: "Bezpieczny dyżur", icon: "🛡️", desc: "Stabilne, ale słabsze monety i próbki z ostatniej konfiguracji stołu." },
     experimental: { id: "experimental", name: "Eksperymentalny", icon: "🔬", desc: "Mniej monet, dużo danych badawczych i szansa na anomalię." },
     risky: { id: "risky", name: "Ryzykowny", icon: "🎲", desc: "Więcej części i rzadkich próbek, ale część serii przepada." }
   });
@@ -1547,7 +1578,7 @@ html[data-theme="amoled"] .confirm-box{background:#000}
         { id: "fast_feeder", branch: "Ekonomia", name: "Szybki podajnik", icon: "⏳", cost: 180, req: [], desc: "Regeneracja kulek o 20% szybciej." },
         { id: "ball_silo", branch: "Ekonomia", name: "Silos kulek", icon: "📦", cost: 380, req: ["fast_feeder"], desc: "+2 do magazynu kulek." },
         { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 1200, req: ["ball_silo"], desc: "Generatory +60% produkcji." },
-        { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 2600, req: ["idle_synergy"], desc: "Offline rośnie z 35% do 55% wydajności." },
+        { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 2600, req: ["idle_synergy"], desc: "Offline rośnie z 18% do 28% wydajności. Aktywne serie nadal płacą najlepiej." },
         { id: "gyro", branch: "Fizyka", name: "Żyroskop emitera", icon: "🧭", cost: 320, req: [], desc: "Rozrzut -25%." },
         { id: "alloys", branch: "Fizyka", name: "Stopy modułów", icon: "🧱", cost: 520, req: ["gyro"], desc: "Moduły +40% wytrzymałości." },
         { id: "auto_dropper", branch: "Fizyka", name: "Auto-zrzut", icon: "🤖", cost: 2100, req: ["alloys"], desc: "Odblokowuje wolny auto-zrzut z limitem ciepła. Wypłata -28%." },
@@ -1563,8 +1594,8 @@ html[data-theme="amoled"] .confirm-box{background:#000}
         { id: "eternal_feeder", branch: "Start", name: "Wieczny podajnik", icon: "♾️", cost: 5, req: ["big_magazine"], desc: "Regeneracja o 15% szybciej na stałe." },
         { id: "gold_contracts", branch: "Kontrakty", name: "Złote kontrakty", icon: "📜", cost: 4, req: [], desc: "Nagrody monet z kontraktów +20%." },
         { id: "spark_magnet", branch: "Kontrakty", name: "Magnes iskier", icon: "🧲", cost: 8, req: ["gold_contracts"], desc: "Prestiż daje +30% Iskier." },
-        { id: "offline_crew", branch: "Idle", name: "Nocna zmiana", icon: "🌙", cost: 6, req: [], desc: "Offline 75% wydajności." },
-        { id: "long_offline", branch: "Idle", name: "Długa nieobecność", icon: "🗓️", cost: 9, req: ["offline_crew"], desc: "Limit offline rośnie do 16 h." },
+        { id: "offline_crew", branch: "Idle", name: "Nocna zmiana", icon: "🌙", cost: 6, req: [], desc: "Offline 40% wydajności." },
+        { id: "long_offline", branch: "Idle", name: "Długa nieobecność", icon: "🗓️", cost: 9, req: ["offline_crew"], desc: "Limit offline rośnie do 9 h." },
         { id: "doctrine_mastery", branch: "Doktryny", name: "Mistrzostwo doktryn", icon: "🧭", cost: 10, req: ["spark_magnet"], desc: "Doktryny szybciej rosną w siłę z kolejnymi biegami." }
       ]
     },
@@ -1573,7 +1604,7 @@ html[data-theme="amoled"] .confirm-box{background:#000}
       nodes: [
         { id: "auto_core", branch: "Automatyzacja", name: "Rdzeń automatyzacji", icon: "🤖", cost: 1, req: [], desc: "Odblokowuje automatyzację bez badań." },
         { id: "smart_auto", branch: "Automatyzacja", name: "Mądra polityka", icon: "🧠", cost: 2, req: ["auto_core"], desc: "Auto-zrzut celuje w strefę i respektuje rezerwę kulek." },
-        { id: "deep_offline", branch: "Idle", name: "Głęboki offline", icon: "🌌", cost: 2, req: [], desc: "Offline 100% wydajności, limit 24 h." },
+        { id: "deep_offline", branch: "Idle", name: "Głęboki offline", icon: "🌌", cost: 2, req: [], desc: "Offline 55% wydajności, limit 12 h. Bossów i sygnałów nadal nie robi." },
         { id: "twin_core", branch: "Fizyka", name: "Bliźniaczy rdzeń", icon: "♊", cost: 3, req: ["smart_auto"], desc: "Co czwarta kulka ma bliźniaka poza galaktyką Bliźniaczą." },
         { id: "gravity_lens", branch: "Fizyka", name: "Soczewka grawitacji", icon: "🕳️", cost: 3, req: [], desc: "Środek przyciąga słabo kulki w dolnej strefie." }
       ]
@@ -1623,6 +1654,7 @@ html[data-theme="amoled"] .confirm-box{background:#000}
   }
   function setDutyMode(state, mode) {
     if (!DUTY_MODES[mode]) return { ok: false, reason: "Nieznany tryb dyżuru." };
+    if (!layerUnlocked(state, "duty")) return { ok: false, reason: "Dyżur offline odblokuje się po generatorach, w trakcie etapu 2." };
     state.dutyMode = mode;
     return { ok: true, mode: DUTY_MODES[mode] };
   }
@@ -1669,6 +1701,7 @@ html[data-theme="amoled"] .confirm-box{background:#000}
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const def = GENERATORS[id];
     if (!def) return { ok: false, reason: "Nieznany generator." };
+    if (!layerUnlocked(state, "idle")) return { ok: false, reason: "Generatory odblokują się po pierwszym kontrakcie na etapie 2." };
     if (state.stage < def.unlockStage) return { ok: false, reason: `Generator odblokowuje się na etapie ${def.unlockStage}.` };
     const cost = generatorCost(state, id);
     if (state.coins < cost) return { ok: false, reason: "Brakuje monet." };
@@ -1682,6 +1715,9 @@ html[data-theme="amoled"] .confirm-box{background:#000}
     if (!tree) return { ok: false, reason: "Nieznane drzewo." };
     const node = tree.nodes.find((n) => n.id === nodeId);
     if (!node) return { ok: false, reason: "Nieznany węzeł." };
+    const layerForTree = { research: "research", sparks: "sparksTree", cores: "coresTree", challenges: "challenges" }[treeId];
+    if (layerForTree && !layerUnlocked(state, layerForTree) && !(state.trees && (state.trees[treeId] || []).length))
+      return { ok: false, reason: "To drzewo nie jest jeszcze odblokowane." };
     if (!state.trees) state.trees = { research: [], sparks: [], cores: [], challenges: [] };
     if (!Array.isArray(state.trees[treeId])) state.trees[treeId] = [];
     if (hasNode(state, treeId, nodeId)) return { ok: false, reason: "Ten węzeł jest już kupiony." };
@@ -1702,11 +1738,12 @@ html[data-theme="amoled"] .confirm-box{background:#000}
 
   // ---------- Stopniowe odblokowywanie warstw ----------
   // Jedno źródło prawdy dla UI, celu bieżącego i komunikatów o odblokowaniu.
-  const LAYER_IDS = ["contracts","table","materials","boss","idle","duty","build","research",
-    "challenges","mutations","prestige","doctrines","sparksTree","galaxies","coresTree",
+  const LAYER_IDS = ["contracts","table","materials","mutations","boss","idle","duty",
+    "challenges","build","research","prestige","doctrines","sparksTree","galaxies","coresTree",
     "automation","mastery"];
   function layerUnlocks(state) {
     const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
+    const wins = state.contractsDone || 0;
     const highest = Math.max(state.stage || 1, state.highestStage || 1);
     const masteryXp = [...Object.values((state.mastery || {}).modules || {}),
       ...Object.values((state.mastery || {}).materials || {})].reduce((a, b) => a + b, 0);
@@ -1714,13 +1751,13 @@ html[data-theme="amoled"] .confirm-box{background:#000}
       ["contracts", "Kontrakty", true, "Dostępne od startu."],
       ["table", "Budowa stołu", done >= 1 || highest >= 2, "Odblokuje się, gdy ukończysz pierwszy kontrakt."],
       ["materials", "Kulki specjalne", done >= 1 || highest >= 2, "Odblokuje się, gdy ukończysz pierwszy kontrakt. Miedziana dodatkowo wymaga etapu 2."],
-      ["boss", "Boss etapu", (state.signals || 0) >= 3 || (state.bossesDone || 0) >= 1, "Odblokuje się, gdy zdobędziesz 3 sygnały z kontraktów."],
-      ["idle", "Generatory idle", highest >= 2, "Odblokuje się, gdy pokonasz bossa etapu 1 i wejdziesz na etap 2."],
-      ["duty", "Dyżur offline", highest >= 2, "Odblokuje się razem z generatorami na etapie 2."],
-      ["build", "Build", highest >= 2, "Odblokuje się na etapie 2, po pierwszym bossie."],
-      ["research", "Badania", highest >= 2, "Odblokuje się na etapie 2, po pierwszym bossie."],
-      ["challenges", "Drzewo wyzwań", (state.bossesDone || 0) >= 1 || (state.challengeTokens || 0) > 0 || ((state.trees || {}).challenges || []).length > 0, "Odblokuje się, gdy pokonasz pierwszego bossa i zdobędziesz żeton."],
-      ["mutations", "Mutacje", (state.bossesDone || 0) >= 1 || (state.mutationOffers || []).length > 0 || !!state.activeMutation || (state.permanentMutations || []).length > 0, "Odblokuje się po pierwszym bossie. Potem karty pojawiają się po bossie albo co 3 kontrakty."],
+      ["mutations", "Mutacje", done >= 2 || (state.mutationOffers || []).length > 0 || !!state.activeMutation || (state.permanentMutations || []).length > 0, "Odblokuje się po drugim kontrakcie, przed bossem: wybierzesz 1 z 3 kart."],
+      ["boss", "Boss etapu", (state.signals || 0) >= 3 || (state.bossesDone || 0) >= 1, "Odblokuje się, gdy zdobędziesz 3 sygnały z wygranych kontraktów."],
+      ["idle", "Generatory idle", (state.prestiges || 0) >= 1 || (highest >= 2 && wins >= 4), "Odblokuje się po bossie etapu 1 i pierwszym kontrakcie na etapie 2."],
+      ["duty", "Dyżur offline", (state.prestiges || 0) >= 1 || (highest >= 2 && wins >= 5), "Odblokuje się po generatorach i kolejnym kontrakcie na etapie 2."],
+      ["challenges", "Drzewo wyzwań", (state.prestiges || 0) >= 1 || ((state.bossesDone || 0) >= 1 && wins >= 5) || (state.challengeTokens || 0) > 1 || ((state.trees || {}).challenges || []).length > 0, "Odblokuje się po bossie i kilku kontraktach na etapie 2, gdy żeton wyzwań będzie miał sens."],
+      ["build", "Build", (state.prestiges || 0) >= 1 || (highest >= 2 && wins >= 6), "Odblokuje się później na etapie 2, po kilku kontraktach i poznaniu stołu."],
+      ["research", "Badania", (state.prestiges || 0) >= 1 || highest >= 3 || (highest >= 2 && wins >= 8), "Odblokuje się pod koniec etapu 2 albo na etapie 3, po buildzie."],
       ["prestige", "Prestiż", highest >= 3 || (state.prestiges || 0) >= 1 || prestigeGain(state) > 0, "Podgląd odblokuje się na etapie 3. Sam prestiż wymaga etapu 5 albo 20000 monet zdobytych w biegu."],
       ["doctrines", "Doktryny", prestigeGain(state) > 0 || (state.prestiges || 0) >= 1, "Odblokuje się, gdy prestiż będzie dostępny: etap 5 albo 20000 monet w biegu."],
       ["sparksTree", "Drzewo Iskier", (state.prestiges || 0) >= 1 || (state.sparks || 0) > 0 || ((state.trees || {}).sparks || []).length > 0, "Odblokuje się po pierwszym prestiżu, gdy zdobędziesz Iskry."],
@@ -1741,44 +1778,67 @@ html[data-theme="amoled"] .confirm-box{background:#000}
   function currentGoal(state) {
     const next = nextLockedLayer(state);
     const nextText = next ? `Następne odblokowanie: ${next.name}. ${next.condition}` : "Wszystkie główne warstwy są odblokowane.";
+    const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
+    const goal = (kicker, title, desc, current, target, unit, tab, actionLabel) => ({
+      kicker, title, desc, next: nextText,
+      progress: { current, target, unit, percent: target > 0 ? clamp(Math.round(current / target * 100), 0, 100) : 100 },
+      action: { tab, label: actionLabel }
+    });
     if (state.activeContract) {
       const c = state.activeContract;
-      return { kicker: c.boss ? "Cel: boss" : "Cel bieżący", title: c.title,
-        desc: `${c.desc} Stawka ${c.stake} monet jest już zapłacona; porażka ją zabiera.`, next: nextText };
+      const firstGuide = done === 0 && !c.boss
+        ? " Krok 2/3: przeciągnij po planszy, żeby celować. krok 3/3: przytrzymaj przycisk zrzutu i puść, żeby ustawić moc."
+        : "";
+      return goal(c.boss ? "Cel: boss" : done === 0 ? "Pierwszy kontrakt · krok 2/3" : "Cel bieżący", c.title,
+        `${c.desc} Stawka ${c.stake} monet jest już zapłacona; porażka ją zabiera.${firstGuide}`,
+        Math.floor(c.progress || 0), c.target || 1, c.type === "earn" || c.type === "heat" || c.type === "material" ? "monet" : "punktów",
+        "contracts", "Zobacz aktywny kontrakt");
     }
     if ((state.prestiges || 0) >= 1 && state.galaxy === "none" && (state.runDrops || 0) === 0 && (state.signals || 0) === 0) {
-      return { kicker: "Początek biegu", title: "Wybierz galaktykę albo graj bez niej",
-        desc: "Galaktyka zmienia fizykę całego biegu. Boss etapu 5 w galaktyce daje Rdzeń; po pierwszym zrzucie wyboru nie zmienisz.", next: nextText };
-    }
-    if ((state.signals || 0) >= 3) {
-      return { kicker: `Cel etapu ${state.stage}`, title: "Pokonaj bossa",
-        desc: "Boss jest w kontraktach. Na czas bossa stół i build są zablokowane, a porażka zabiera stawkę.", next: nextText };
-    }
-    const done = (state.contractsDone || 0) + (state.contractsFailed || 0);
-    if (done === 0 && (state.drops || 0) === 0 && (state.prestiges || 0) === 0) {
-      return { kicker: "Pierwszy krok", title: "Wybierz kontrakt",
-        desc: "Kliknij ten pasek, porównaj stawkę, limit kulek i nagrodę, potem potwierdź przyjęcie. Bez kontraktu monety farmisz bez części i sygnałów.", next: nextText };
+      return goal("Początek biegu", "Wybierz galaktykę albo graj bez niej",
+        "Galaktyka zmienia fizykę całego biegu. Boss etapu 5 w galaktyce daje Rdzeń; po pierwszym zrzucie wyboru nie zmienisz.",
+        0, 1, "wybór", "prestige", "Otwórz Prestiż i galaktyki");
     }
     if ((state.mutationOffers || []).length) {
-      return { kicker: "Cel bieżący", title: "Wybierz mutację 1 z 3",
-        desc: "Mutacja zmieni fizykę od razu. Na stałe odblokuje się dopiero po wygraniu kontraktu z aktywną mutacją.", next: nextText };
+      return goal(done <= 2 && (state.bossesDone || 0) === 0 ? "Pierwsza mutacja" : "Cel bieżący",
+        "Wybierz mutację 1 z 3",
+        "Mutacja zmieni fizykę od razu, bez dodatkowego potwierdzenia. Na stałe odblokuje się dopiero po wygraniu kontraktu z aktywną mutacją.",
+        0, 1, "wybór", "contracts", "Wybierz mutację");
+    }
+    if ((state.signals || 0) >= 3) {
+      return goal(`Cel etapu ${state.stage}`, "Pokonaj bossa",
+        "Boss jest w kontraktach. Na czas bossa stół i build są zablokowane, a porażka zabiera stawkę. Boss wymaga potwierdzenia, bo blokuje stół.",
+        state.signals || 0, 3, "sygnałów", "contracts", "Otwórz boss-kontrakt");
+    }
+    if (done === 0 && (state.drops || 0) === 0 && (state.prestiges || 0) === 0) {
+      return goal("Pierwszy kontrakt · krok 1/3", "Wybierz kontrakt",
+        "Otwórz kontrakty i porównaj stawkę, limit kulek, nagrodę oraz warunek porażki. Zwykły kontrakt przyjmiesz jednym kliknięciem, bez dodatkowego potwierdzenia.",
+        0, 1, "kontrakt", "contracts", "Krok 1: wybierz kontrakt");
+    }
+    if (done === 1 && (state.bossesDone || 0) === 0) {
+      return goal("Cel bieżący", "Ukończ drugi kontrakt",
+        "Po drugim kontrakcie dostaniesz pierwszą mutację 1 z 3, jeszcze przed bossem. Stół i kulki specjalne są już odblokowane.",
+        done, 2, "kontraktów", "contracts", "Otwórz kontrakty");
     }
     if (prestigeGain(state) > 0 && (state.stage || 1) >= 6) {
-      return { kicker: "Cel bieżący", title: `Zrób prestiż: +${prestigeGain(state)} Iskier`,
-        desc: "W panelu Prestiż wybierz doktrynę. Potwierdzenie pokaże dokładnie, co resetujesz i co zostaje.", next: nextText };
+      return goal("Cel bieżący", `Zrób prestiż: +${prestigeGain(state)} Iskier`,
+        "W panelu Prestiż wybierz doktrynę. Potwierdzenie pokaże dokładnie, co resetujesz i co zostaje.",
+        prestigeGain(state), prestigeGain(state), "Iskier", "prestige", "Otwórz Prestiż");
     }
     if (state.galaxy !== "none" && (state.stage || 1) < 5) {
-      return { kicker: `Galaktyka: ${(GALAXIES[state.galaxy] || {}).name || state.galaxy}`, title: "Dojdź do bossa etapu 5",
-        desc: `Zdobądź sygnały ${state.signals || 0}/3 na etapie ${state.stage}. Wygrana z bossem etapu 5 daje Rdzeń.`, next: nextText };
+      return goal(`Galaktyka: ${(GALAXIES[state.galaxy] || {}).name || state.galaxy}`, "Dojdź do bossa etapu 5",
+        `Etap ${state.stage}/5, sygnały ${state.signals || 0}/3. Wygrana z bossem etapu 5 daje Rdzeń.`,
+        state.stage || 1, 5, "etapu", "contracts", "Otwórz kontrakty");
     }
     if ((state.stage || 1) >= 5 && prestigeGain(state) <= 0) {
-      return { kicker: "Cel bieżący", title: "Odblokuj prestiż",
-        desc: `Masz etap ${state.stage} i ${state.runCoins || 0} monet biegu. Prestiż wymaga etapu 5 albo 20000 monet w biegu.`, next: nextText };
+      return goal("Cel bieżący", "Odblokuj prestiż",
+        `Masz etap ${state.stage} i ${state.runCoins || 0}/20000 monet biegu. Prestiż wymaga etapu 5 albo 20000 monet w biegu.`,
+        Math.min(state.runCoins || 0, 20000), 20000, "monet biegu", "prestige", "Zobacz warunek prestiżu");
     }
-    return { kicker: `Cel etapu ${state.stage}`, title: `Zdobądź sygnały ${state.signals || 0}/3`,
-      desc: "Wygrywaj kontrakty, żeby odblokować bossa. Każda wygrana daje sygnał, części i monety; porażka zabiera stawkę.", next: nextText };
+    return goal(`Cel etapu ${state.stage}`, `Zdobądź sygnały ${state.signals || 0}/3`,
+      "Wygrywaj kontrakty, żeby odblokować bossa. Każda wygrana daje sygnał, części i monety; porażka zabiera stawkę.",
+      state.signals || 0, 3, "sygnałów", "contracts", "Otwórz kontrakty");
   }
-
 
   const api = {
     SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
@@ -1952,6 +2012,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     }, 650);
   }
   let _confirmCallback = null;
+  if ($("confirmOverlay")) $("confirmOverlay").hidden = true;
   function askConfirm(title, bodyHtml, okText, onOk) {
     const overlay = $("confirmOverlay");
     if (!overlay) { if (confirm(title)) onOk(); return; }
@@ -2323,7 +2384,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     const resEl = document.querySelector ? document.querySelector(".resources") : null;
     if (resEl && resEl.style) resEl.style.gridTemplateColumns = `repeat(${3 + (showSparks ? 1 : 0) + (showCores ? 1 : 0)},1fr)`;
     refreshTabs();
-    $("heatLabel").textContent = Math.round(state.heat) + "%";
+    $("heatLabel").textContent = Math.round(state.heat) + "% · " +
+      (state.overheatLock > 0 ? "blokada" : state.heat >= 75 ? "niebezpiecznie" : state.heat >= 45 ? "ryzyko" : "bezpiecznie");
     $("heatFill").style.width = state.heat + "%";
     $("heatBonus").textContent = "premia ×" + C.heatPayoutMultiplier(state, state.heat).toFixed(2);
     $("heatHint").textContent = state.overheatLock > 0
@@ -2352,7 +2414,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
       const isUnlocked = tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(TAB_LAYERS[tab]);
       btn.classList.toggle("locked", !isUnlocked);
       btn.setAttribute && btn.setAttribute("aria-disabled", isUnlocked ? "false" : "true");
-      btn.innerHTML = `<span>${TAB_LABELS[tab]}${isUnlocked ? "" : '<span class="lock">🔒</span>'}</span>`;
+      btn.setAttribute && btn.setAttribute("aria-label", TAB_LABELS[tab] + (isUnlocked ? "" : " — zablokowane, kliknij po warunek"));
+      btn.innerHTML = `<span>${TAB_LABELS[tab]}${isUnlocked ? "" : '<span class="lock">🔒</span><small class="lock-text">zablokowane</small>'}</span>`;
     });
   }
 
@@ -2368,7 +2431,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
       const locked = mat.id === "copper" && state.stage < 2;
       return `<button type="button" class="material-btn ${selectedMaterial === mat.id ? "active" : ""}"
         data-action="material" data-id="${mat.id}" ${locked || (mat.id !== "standard" && count <= 0) ? "disabled" : ""}>
-        <strong>${mat.icon} ${esc(mat.name)}</strong>${locked ? "🔒 etap 2" : "zapas: " + count}
+        <strong>${selectedMaterial === mat.id ? "✓ " : ""}${mat.icon} ${esc(mat.name)}</strong>${locked ? "🔒 etap 2" : "zapas: " + count}
       </button>`;
     }).join("");
   }
@@ -2384,24 +2447,27 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     const c = state.activeContract;
     const goal = C.currentGoal(state);
     const sig = (c ? c.id + "|" + c.progress + "|" + c.ballsLeft + "|" + c.edges : "none") +
-      "|" + goal.title + "|" + goal.next + "|" + state.signals + "|" + (state.mutationOffers || []).length;
+      "|" + goal.title + "|" + goal.next + "|" + goal.progress.current + "/" + goal.progress.target +
+      "|" + state.signals + "|" + (state.mutationOffers || []).length;
     if (sig === _bannerSig) return;
     _bannerSig = sig;
     const el = $("contractBanner");
+    const progressHtml = `<p class="goal-progress"><strong>Postęp celu: ${goal.progress.current}/${goal.progress.target} ${esc(goal.progress.unit)} (${goal.progress.percent}%)</strong></p>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${goal.progress.target}" aria-valuenow="${goal.progress.current}" aria-label="Postęp celu"><i style="width:${goal.progress.percent}%"></i></div>
+      <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
     if (c) {
-      const pct = Math.min(100, (c.progress / Math.max(1, c.target)) * 100);
-      el.innerHTML = `<div class="kicker">${c.boss ? "Boss-kontrakt" : "Aktywny kontrakt"} · stawka ${c.stake} monet</div>
-        <h2>${esc(c.title)}</h2><p>${esc(c.desc)}</p>
+      el.innerHTML = `<div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
+        <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
-        <div class="progress"><i style="width:${pct}%"></i></div>
+        ${progressHtml}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     } else {
       el.innerHTML = `<div class="kicker">${esc(goal.kicker)}</div>
         <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
+        ${progressHtml}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     }
   }
-
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -2415,12 +2481,13 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
         <h4>${c.boss ? "👑 " : ""}${esc(c.title)}${c.anomaly ? " · anomalia" : ""}</h4><p>${esc(c.desc)}</p>
-        <div class="meta"><span class="pill">Stawka ${c.stake} 🪙</span><span class="pill">${c.totalBalls} kulek</span>
-        <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
+        <div class="meta"><span class="pill">Koszt teraz: stawka ${c.stake} monet</span><span class="pill">${c.totalBalls} kulek</span>
+        <span class="pill">Wygrana: ${c.rewardCoins} monet + ${c.rewardParts} części</span>
+        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
-          ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : `Przyjmij: stawka ${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
+          ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
       ${mutationsHtml()}
-      <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty (${6 + state.stage * 4} monet)</button>
+      <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
 
@@ -2432,12 +2499,12 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
       ? `Aktywna: <strong>${active.icon} ${esc(active.name)}</strong> — ${esc(active.desc)}`
       : "Brak aktywnej mutacji."}${permanent ? `<br>Trwałe: ${esc(permanent)}.` : ""}</p></div>`;
     if ((state.mutationOffers || []).length) {
-      html += `<p class="sub">Wybierz 1 z 3. Wybór zastąpi aktywną mutację i zamknie pozostałe karty. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>` +
+      html += `<p class="sub">Wybierz 1 z 3 jednym kliknięciem, bez potwierdzenia. Wybór zastąpi aktywną mutację i zamknie pozostałe karty. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>` +
         state.mutationOffers.map((id) => { const m = C.MUTATIONS[id]; return `<div class="card"><h4>${m.icon} ${esc(m.name)}</h4><p>${esc(m.desc)}</p>
-          <button class="primary-btn" data-action="choose-mutation" data-id="${id}">Wybierz mutację: ${esc(m.name)}</button></div>`; }).join("") +
-        `<button class="ghost-btn" data-action="reroll-mutations" ${(state.researchData || 0) < 2 ? "disabled" : ""}>Losuj inne mutacje (2 dane badawcze, masz ${state.researchData || 0})</button>`;
+          <button class="primary-btn" data-action="choose-mutation" data-id="${id}">Wybierz od razu: ${esc(m.name)}</button></div>`; }).join("") +
+        `<button class="ghost-btn" data-action="reroll-mutations" ${(state.researchData || 0) < 2 ? "disabled" : ""}>Losuj inne mutacje od razu: -2 dane badawcze, obecne karty znikną (masz ${state.researchData || 0})</button>`;
     } else if (!active) {
-      html += `<div class="card"><p>Karty mutacji pojawią się po bossie albo co 3 ukończone kontrakty.</p></div>`;
+      html += `<div class="card"><p>Pierwsze karty pojawią się po drugim kontrakcie, przed bossem. Potem po bossie albo co 3 ukończone kontrakty.</p></div>`;
     }
     return html;
   }
@@ -2465,7 +2532,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     const visibleGens = gens.filter((g) => highest >= g.unlockStage);
     const nextGen = gens.find((g) => highest < g.unlockStage);
     return `<h2>Idle / generatory</h2>
-      <p class="sub">Generatory zarabiają w tle i offline, ale nie robią kontraktów. Aktywne kulki, ciepło i bossowie nadal dają przewagę.</p>
+      <p class="sub">Generatory zarabiają w tle i offline, ale słabo i nie robią kontraktów ani sygnałów. Aktywne serie, ciepło i bossowie dają główną przewagę.</p>
       <div class="rate-line"><span>Produkcja teraz</span><strong>${rates.coinsPerSec.toFixed(2)} monet/s · ${rates.partsPerMin.toFixed(2)} części/min</strong></div>
       <p class="sub" style="margin-top:8px">Offline: ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h. Po powrocie zobaczysz raport z histogramem slotów.</p>
       <h3>Dyżur offline</h3>
@@ -2669,19 +2736,26 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     const action = btn.dataset.action;
     const id = btn.dataset.id;
     if (action === "close-panel") setPanel(false);
+    else if (action === "goal-open") {
+      activeTab = btn.dataset.tab || "contracts";
+      if (activeTab === "trees" && !(unlocked("build") || unlocked("research"))) activeTree = "research";
+      renderPanel(); setPanel(true);
+    }
     else if (action === "material") { selectedMaterial = id; refreshHUD(); }
     else if (action === "start-contract") {
       const c = (state.offers || []).find((x) => x.id === id);
       if (!c) { toast("Ten kontrakt już zniknął."); return; }
-      askConfirm(c.boss ? "Przyjąć boss-kontrakt?" : "Przyjąć kontrakt?",
+      const accept = () => {
+        if (handleResult(C.startContract(state, id), c.boss ? "Boss-kontrakt przyjęty. Stół i build zablokowane do końca." : "Kontrakt przyjęty. Celuj przeciąganiem, moc ustaw przytrzymaniem zrzutu.")) setPanel(false);
+      };
+      if (!c.boss) accept();
+      else askConfirm("Przyjąć boss-kontrakt?",
         `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.desc)}</p><ul>
         <li>Zapłacisz teraz <strong>${c.stake} monet</strong> stawki.</li>
         <li>Masz <strong>${c.totalBalls} kulek</strong> kontraktu.</li>
-        <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong>${c.boss ? " i następny etap" : " i sygnał do bossa"}.</li>
-        <li>Porażka: <strong>tracisz stawkę</strong>${c.boss ? ", a stół i build są zablokowane do końca bossa" : ""}.</li></ul>`,
-        `Zapłać ${c.stake} i graj`, () => {
-          if (handleResult(C.startContract(state, id), "Kontrakt przyjęty. Powodzenia.")) setPanel(false);
-        });
+        <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong> i następny etap.</li>
+        <li>Porażka: <strong>tracisz stawkę</strong>, a stół i build są zablokowane do końca bossa.</li></ul>`,
+        `Zapłać ${c.stake} i graj z bossem`, accept);
     }
     else if (action === "abandon") {
       const c = state.activeContract;
@@ -2691,8 +2765,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     else if (action === "reroll") {
       const cost = 6 + state.stage * 4;
       if (state.coins < cost) toast("Brakuje monet.");
-      else askConfirm("Losować inne kontrakty?", `<p>Zapłacisz <strong>${cost} monet</strong>. Obecne 3 oferty znikną i pojawią się nowe. Monet nie odzyskasz.</p>`,
-        `Zapłać ${cost} monet`, () => { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); });
+      else { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); toast("Nowe kontrakty wylosowane za " + cost + " monet."); }
     }
     else if (action === "buy-generator") handleResult(C.buyGenerator(state, id), "Generator kupiony. Idle pracuje w tle.");
     else if (action === "toggle-auto") { state.automation.on = !state.automation.on; save(true); refreshUI(); }
@@ -2779,22 +2852,15 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
       if (!m) return;
-      askConfirm("Wybrać mutację?",
-        `<p><strong>${esc(m.name)}</strong>: ${esc(m.desc)}</p>
-        <p>Mutacja działa od razu i zastąpi obecną. Pozostałe karty znikną. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>`,
-        "Wybierz mutację", () => handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe."));
+      handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe.");
     }
     else if (action === "reroll-mutations") {
-      askConfirm("Losować inne mutacje?", `<p>Zapłacisz <strong>2 dane badawcze</strong> (masz ${state.researchData || 0}). Obecne karty znikną.</p>`,
-        "Zapłać 2 dane", () => handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje."));
+      handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje za 2 dane badawcze.");
     }
     else if (action === "duty-mode") {
       const m = C.DUTY_MODES[id];
       if (!m) return;
-      if (id === "risky") {
-        askConfirm("Ustawić ryzykowny dyżur?", `<p><strong>${esc(m.name)}</strong>: ${esc(m.desc)}</p><p>Działa od następnej nieobecności. Możesz zmienić tryb przed zamknięciem gry.</p>`,
-          "Ustaw ryzykowny dyżur", () => handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + "."));
-      } else handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + ".");
+      handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + ". Działa od następnej nieobecności i możesz go zmienić przed zamknięciem gry.");
     }
     else if (action === "reset-save") $("resetBtn").click();
   });
@@ -2807,8 +2873,11 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABEgNgAAF/YAJ/fwBgBH19fX0BfwMJCAA
       renderPanel(); setPanel(true);
     });
   });
-  $("contractBanner").addEventListener("click", () => {
-    activeTab = "contracts"; renderPanel(); setPanel(true);
+  $("contractBanner").addEventListener("click", (event) => {
+    if (event.target && event.target.closest && event.target.closest("[data-action='goal-open']")) return;
+    const goal = C.currentGoal(state);
+    activeTab = goal.action.tab || "contracts";
+    renderPanel(); setPanel(true);
   });
 
   // ---------- Wejście ----------

@@ -109,7 +109,7 @@ test("budowa stołu: postawienie, zdjęcie i rozbiórka modułu", () => {
 
 test("drzewa: wymagania wstępne i waluty", () => {
   const s = C.defaultState(0);
-  s.coins = 10000;
+  s.coins = 10000; s.stage = 3; s.highestStage = 3; s.contractsDone = 8; s.prestiges = 1;
   assert.equal(C.buyTreeNode(s, "research", "ball_silo").ok, false);
   assert.equal(C.buyTreeNode(s, "research", "fast_feeder").ok, true);
   assert.equal(C.buyTreeNode(s, "research", "ball_silo").ok, true);
@@ -121,7 +121,7 @@ test("drzewa: wymagania wstępne i waluty", () => {
 
 test("idle i offline z raportem oraz limitem", () => {
   const s = C.defaultState(0);
-  s.stage = 3; s.highestStage = 3; s.coins = 10000;
+  s.stage = 3; s.highestStage = 3; s.coins = 10000; s.contractsDone = 8;
   assert.equal(C.buyGenerator(s, "feeder").ok, true);
   const rates = C.idleRates(s);
   assert.ok(rates.coinsPerSec > 0);
@@ -129,17 +129,17 @@ test("idle i offline z raportem oraz limitem", () => {
   const report = C.applyOffline(s, 3600 * 1000);
   assert.equal(report.seconds, 3600);
   assert.ok(report.coins > 0);
-  assert.equal(report.efficiency, 0.35);
+  assert.equal(report.efficiency, 0.18);
   s.lastSavedAt = 0;
   const capped = C.applyOffline(s, 100 * 3600 * 1000);
   assert.equal(capped.capped, true);
-  assert.equal(capped.seconds, 8 * 3600);
+  assert.equal(capped.seconds, 6 * 3600);
 });
 
 test("prestiż wymaga progu i zachowuje drzewa trwałe", () => {
   const s = C.defaultState(0);
   assert.equal(C.prestigeGain(s), 0);
-  s.stage = 5; s.highestStage = 5; s.runCoins = 13000; s.sparks = 3;
+  s.stage = 5; s.highestStage = 5; s.runCoins = 13000; s.sparks = 3; s.contractsDone = 8;
   C.buyTreeNode(s, "sparks", "big_magazine");
   s.coins = 5000;
   C.buyTreeNode(s, "research", "fast_feeder");
@@ -182,10 +182,24 @@ test("mutacje: oferta 1 z 3, wybór i odblokowanie po kontrakcie", () => {
   assert.ok(state.permanentMutations.includes(picked));
 });
 
+test("pierwsza mutacja po drugim kontrakcie, przed bossem", () => {
+  const s = C.defaultState(0);
+  s.coins = 500;
+  C.startContract(s, s.offers[0].id);
+  C.finishContract(s, true);
+  assert.equal(s.mutationOffers.length, 0);
+  C.startContract(s, s.offers[0].id);
+  const result = C.finishContract(s, true);
+  assert.equal(s.bossesDone, 0);
+  assert.equal(s.mutationOffers.length, 3);
+  assert.match(result.message, /Pierwsza mutacja/);
+  assert.match(C.currentGoal(s).title, /Wybierz mutację/);
+});
+
 test("dyżur offline: tryby dają różne nagrody i histogram", () => {
   function run(mode) {
     const state = C.defaultState(1700000000000);
-    state.stage = 4;
+    state.stage = 4; state.highestStage = 4; state.contractsDone = 8;
     state.generators = { feeder: 20, sorter: 10 };
     C.setDutyMode(state, mode);
     state.lastSavedAt = 1700000000000;
@@ -251,15 +265,33 @@ test("stopniowe odblokowywanie warstw i cel bieżący", () => {
   assert.equal(atStart.galaxies, false);
   assert.match(C.currentGoal(s).title, /Wybierz kontrakt/);
   assert.match(C.currentGoal(s).next, /Budowa stołu/);
+  assert.equal(C.currentGoal(s).progress.current, 0);
+  assert.equal(C.currentGoal(s).action.tab, "contracts");
   s.contractsDone = 1;
   assert.equal(C.layerUnlocked(s, "table"), true);
   assert.equal(C.layerUnlocked(s, "materials"), true);
+  assert.equal(C.layerUnlocked(s, "mutations"), false);
+  s.contractsDone = 2;
+  assert.equal(C.layerUnlocked(s, "mutations"), true);
   s.signals = 3;
   assert.equal(C.layerUnlocked(s, "boss"), true);
   assert.match(C.currentGoal(s).title, /Pokonaj bossa/);
-  s.bossesDone = 1; s.stage = 2; s.highestStage = 2; s.signals = 0;
-  for (const id of ["idle", "duty", "build", "research", "challenges", "mutations"])
-    assert.equal(C.layerUnlocked(s, id), true, id);
+  assert.equal(C.currentGoal(s).progress.current, 3);
+  s.bossesDone = 1; s.stage = 2; s.highestStage = 2; s.signals = 0; s.contractsDone = 3;
+  for (const id of ["idle", "duty", "build", "research"])
+    assert.equal(C.layerUnlocked(s, id), false, id + " nie od razu na etapie 2");
+  s.contractsDone = 4;
+  assert.equal(C.layerUnlocked(s, "idle"), true);
+  assert.equal(C.layerUnlocked(s, "duty"), false);
+  s.contractsDone = 5;
+  assert.equal(C.layerUnlocked(s, "duty"), true);
+  assert.equal(C.layerUnlocked(s, "challenges"), true);
+  assert.equal(C.layerUnlocked(s, "build"), false);
+  s.contractsDone = 6;
+  assert.equal(C.layerUnlocked(s, "build"), true);
+  assert.equal(C.layerUnlocked(s, "research"), false);
+  s.contractsDone = 8;
+  assert.equal(C.layerUnlocked(s, "research"), true);
   assert.equal(C.layerUnlocked(s, "galaxies"), false);
   s.stage = 3; s.highestStage = 3;
   assert.equal(C.layerUnlocked(s, "prestige"), true);

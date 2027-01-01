@@ -89,13 +89,14 @@ const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const startUnlocks = T.unlocks().filter((l) => l.unlocked).map((l) => l.id);
 check("start: odblokowane tylko kontrakty", JSON.stringify(startUnlocks) === JSON.stringify(["contracts"]));
 check("start: cel = wybierz kontrakt", /Wybierz kontrakt/.test(T.bannerHtml()));
+check("start: cel ma postęp liczbowy i przycisk ekranu", /Postęp celu: 0\/1/.test(T.bannerHtml()) && /data-action="goal-open"/.test(T.bannerHtml()) && /Krok 1/.test(T.bannerHtml()));
 check("start: następne odblokowanie = stół z warunkiem", /Budowa stołu/.test(T.bannerHtml()) && /pierwsz/.test(T.bannerHtml()));
 check("start: iskry i rdzenie ukryte", elements.get("sparksWrap").hidden && elements.get("coresWrap").hidden);
 check("start: tylko standardowa kulka", (elements.get("materialRow").innerHTML.match(/material-btn/g) || []).length === 1);
 check("start: zakładki idle/stół/drzewa/prestiż z kłódką",
   tabs.filter((t) => t.classList.contains("locked")).length === 4);
 const idleLocked = T.openPanel("idle");
-check("idle zablokowane tłumaczy warunek", /Odblokuje się/.test(idleLocked) && /etap 2/.test(idleLocked));
+check("idle zablokowane tłumaczy warunek", /Odblokuje się/.test(idleLocked) && /etapie 2/.test(idleLocked));
 check("drzewa zablokowane tłumaczą warunek", /Odblokuje się/.test(T.openPanel("trees")));
 check("prestiż zablokowany tłumaczy warunek", /etapie 3/.test(T.openPanel("prestige")));
 const startBanner = strip(T.bannerHtml());
@@ -104,17 +105,13 @@ const startBanner = strip(T.bannerHtml());
 T.openPanel("contracts");
 const offer = T.state.offers[0];
 const coinsBefore = T.state.coins;
+const contractPreview = strip(T.openPanel("contracts"));
+check("kontrakt: podgląd pokazuje koszt, wygraną i porażkę bez modala",
+  contractPreview.includes("Koszt teraz: stawka " + offer.stake) && /Wygrana:/.test(contractPreview) && /Porażka: tracisz stawkę/.test(contractPreview));
 click("start-contract", offer.id);
-check("kontrakt: potwierdzenie otwarte", T.confirmOpen());
-check("kontrakt: potwierdzenie pokazuje stawkę i porażkę",
-  T.confirmHtml().includes(String(offer.stake)) && /tracisz stawkę/.test(T.confirmHtml()));
-const contractConfirm = strip(T.confirmHtml());
-T.confirm(false);
-check("kontrakt: anulowanie nie zabiera monet", T.state.coins === coinsBefore && !T.state.activeContract);
-click("start-contract", offer.id);
-T.confirm(true);
-check("kontrakt: po potwierdzeniu aktywny i stawka zapłacona",
-  !!T.state.activeContract && T.state.coins === coinsBefore - offer.stake);
+check("zwykły kontrakt: przyjęty od razu bez potwierdzenia", !T.confirmOpen() && !!T.state.activeContract);
+check("kontrakt: stawka zapłacona", T.state.coins === coinsBefore - offer.stake);
+check("pierwszy kontrakt: prowadzenie krok 2/3 i 3/3", /krok 2\/3/.test(T.bannerHtml()) && /krok 3\/3/.test(T.bannerHtml()));
 
 // --- Po pierwszym kontrakcie: stół i kulki specjalne ---
 C.finishContract(T.state, true);
@@ -125,30 +122,33 @@ check("po kontrakcie: kulki specjalne odblokowane", T.unlocks().find((l) => l.id
 check("po kontrakcie: komunikat o nowej warstwie", /Nowa warstwa/.test(elements.get("toast").textContent));
 check("seenUnlocks zapisane", T.state.seenUnlocks.includes("table") && T.state.seenUnlocks.includes("materials"));
 const unlockToast = elements.get("toast").textContent;
+check("po 1 kontrakcie mutacje jeszcze zablokowane", !T.unlocks().find((l) => l.id === "mutations").unlocked);
+C.startContract(T.state, T.state.offers[0].id);
+C.finishContract(T.state, true);
+T.refresh();
+check("po 2 kontrakcie pierwsza mutacja przed bossem", T.state.bossesDone === 0 && T.state.mutationOffers.length === 3);
+check("cel po 2 kontrakcie = mutacja z przyciskiem", /Wybierz mutację/.test(T.bannerHtml()) && /goal-open/.test(T.bannerHtml()));
 
 // --- Boss / etap 2: idle, dyżur, build, badania, wyzwania, mutacje ---
 T.state.bossesDone = 1; T.state.stage = 2; T.state.highestStage = 2; T.state.signals = 0;
-T.state.mutationOffers = C.generateMutationOffers(T.state);
 T.refresh();
+for (const id of ["idle", "duty", "build", "research"])
+  check("etap 2 start: jeszcze zablokowane " + id, !T.unlocks().find((l) => l.id === id).unlocked);
+T.state.contractsDone = 4; T.refresh();
+check("etap 2: generatory po kolejnym kontrakcie", T.unlocks().find((l) => l.id === "idle").unlocked && !T.unlocks().find((l) => l.id === "duty").unlocked);
+T.state.contractsDone = 8; T.refresh();
 for (const id of ["idle", "duty", "build", "research", "challenges", "mutations"])
-  check("etap 2: odblokowane " + id, T.unlocks().find((l) => l.id === id).unlocked);
+  check("etap 2 później: odblokowane " + id, T.unlocks().find((l) => l.id === id).unlocked);
 const idlePanel = T.openPanel("idle");
 check("idle: dyżur offline ma przyciski trybów", /Dyżur offline/.test(idlePanel) && /Ryzykowny/.test(idlePanel));
 check("idle: tylko obecne i następny generator", /Podajnik/.test(idlePanel) && /Rafineria/.test(idlePanel) && !/Reaktor pomocniczy/.test(idlePanel));
 click("duty-mode", "risky");
-check("dyżur ryzykowny wymaga potwierdzenia", T.confirmOpen() && T.state.dutyMode === "safe");
-T.confirm(true);
-check("dyżur ryzykowny ustawiony po potwierdzeniu", T.state.dutyMode === "risky");
+check("dyżur: ustawiony od razu bez potwierdzenia, odwracalny", !T.confirmOpen() && T.state.dutyMode === "risky");
 const contractsPanel = T.openPanel("contracts");
-check("mutacje: karty 1 z 3 widoczne", /Mutacje/.test(contractsPanel) && /Wybierz mutację/.test(contractsPanel));
+check("mutacje: karty 1 z 3 widoczne", /Mutacje/.test(contractsPanel) && /Wybierz od razu/.test(contractsPanel));
 const mutId = T.state.mutationOffers[0];
 click("choose-mutation", mutId);
-check("mutacja: potwierdzenie przed wyborem", T.confirmOpen() && !T.state.activeMutation);
-T.confirm(false);
-check("mutacja: anulowanie nic nie zmienia", !T.state.activeMutation && T.state.mutationOffers.length === 3);
-click("choose-mutation", mutId);
-T.confirm(true);
-check("mutacja: aktywna po potwierdzeniu", T.state.activeMutation === mutId);
+check("mutacja: aktywna od razu bez potwierdzenia", !T.confirmOpen() && T.state.activeMutation === mutId);
 
 // --- Prestiż i galaktyka: potwierdzenia, motyw i zapis ---
 T.state.theme = "amoled";
@@ -185,7 +185,7 @@ check("przeładowanie: odblokowania i motyw zachowane",
 
 console.log(JSON.stringify({
   viewport: "412x915", checks: checks.length, passed: checks.filter((c) => c.ok).length,
-  startUnlocks, startBanner, contractConfirm, unlockToast, prestigeConfirm,
+  startUnlocks, startBanner, contractPreview, unlockToast, prestigeConfirm,
   finalUnlocks: T.unlocks().filter((l) => l.unlocked).map((l) => l.id),
   goal: T.goal()
 }, null, 2));

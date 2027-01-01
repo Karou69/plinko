@@ -140,3 +140,28 @@ html[data-theme="amoled"] .confirm-box{background:#000}
 .confirm-box strong{color:var(--text)}
 .confirm-actions{display:grid;grid-template-columns:1fr 1.3fr;gap:8px;margin-top:14px}
 .confirm-actions button{margin-top:0;min-height:48px}
+
+/* v6: cele dotykowe ok. 48 dp, czytelność w ruchu, informacja nie tylko kolorem */
+.theme-btn{min-height:48px;padding:0 14px;font-size:13px}
+.icon-btn{width:48px;height:48px;font-size:18px}
+.contract-banner p{font-size:13px;line-height:1.45}
+.contract-banner .goal-progress{color:var(--text);font-size:13px;margin-top:6px}
+.goal-btn{min-height:48px;width:100%;margin-top:8px;border:1px solid var(--accent);border-radius:12px;color:var(--accent);font-weight:700;background:var(--btn)}
+html[data-theme="amoled"] .goal-btn{background:#000}
+.material-btn{min-height:52px;font-size:12px}
+.material-btn strong{font-size:13px}
+.secondary-btn,.drop-btn{min-height:56px;font-size:15px}
+.tabs button{min-height:56px;font-size:13px;line-height:1.15}
+.tabs button .lock-text{display:block;font-size:9px;font-weight:600;letter-spacing:.02em}
+.panel-close{width:48px;height:48px;font-size:17px}
+.panel .sub,.card p{font-size:14px;line-height:1.5}
+.primary-btn,.ghost-btn,.danger-btn{min-height:48px;font-size:14px}
+.tree-tabs button{min-height:48px;font-size:14px}
+.socket-btn{min-height:64px;font-size:13px}
+.resources small{font-size:11px;color:var(--muted)}
+.heat-head{font-size:13px}
+@media (max-height:760px){
+  .theme-btn{min-height:48px}.icon-btn{width:48px;height:48px}
+  .material-btn{min-height:48px}.secondary-btn,.drop-btn{min-height:52px}.tabs button{min-height:52px}
+  .contract-banner p{-webkit-line-clamp:2}
+}

@@ -13,7 +13,7 @@ C.refreshOffers(s);
 const rng = C.mulberry32(seed * 977 + 13);
 const runtime = { bubbles: {}, rng };
 let board = C.createBoard(s);
-let activeSec = 0, offlineSec = 0, drops = 0, autoDrops = 0;
+let activeSec = 0, offlineSec = 0, drops = 0, autoDrops = 0, offlineCoins = 0, offlineParts = 0;
 const milestones = {};
 const seen = { modules: new Set(), generators: new Set(), doctrines: new Set(), galaxies: new Set(), duty: new Set() };
 const fmtT = (sec) => sec < 3600 ? (sec / 60).toFixed(1) + " min" : (sec / 3600).toFixed(2) + " h";
@@ -118,7 +118,7 @@ function offline(hours, mode) {
   C.setDutyMode(s, mode); seen.duty.add(mode);
   s.lastSavedAt = 0;
   const report = C.applyOffline(s, hours * 3600 * 1000);
-  offlineSec += report.seconds;
+  offlineSec += report.seconds; offlineCoins += report.coins; offlineParts += report.parts;
   mark("dyżur offline: " + mode);
   return report;
 }
@@ -131,6 +131,11 @@ while (activeSec < maxActive) {
   spend(); finite();
   // Kamienie milowe warstw
   if (s.contractsDone >= 1) mark("pierwszy kontrakt");
+  if ((s.mutationOffers || []).length || s.activeMutation) mark("pierwsza mutacja 1 z 3");
+  if (C.layerUnlocked(s, "idle")) mark("generatory idle");
+  if (C.layerUnlocked(s, "duty")) mark("dyżur offline");
+  if (C.layerUnlocked(s, "build")) mark("build");
+  if (C.layerUnlocked(s, "research")) mark("badania");
   if (s.bossesDone >= 1) mark("boss etapu 1");
   if (s.stage >= 2) mark("etap 2");
   if (s.stage >= 5) mark("etap 5");
@@ -161,17 +166,15 @@ while (activeSec < maxActive) {
   if (permanentDone && !s.activeContract) {
     // Endgame run: dokup badania/build/generatory, farmiąc idle i dyżury.
     mark("faza endgame (farmienie jednego biegu)");
-    const before = s.coins;
-    offline(8, "safe"); spend();
-    if (s.coins <= before && C.idleRates(s).coinsPerSec <= 0) { /* brak idle: graj aktywnie poniżej */ }
-    else if (seen.generators.size < 6 || s.trees.research.length < 10) continue;
+    // Endgame ma być aktywny: dyżur tylko jako dodatek, potem kontrakty/zrzuty poniżej.
+    if (offlineSec < 12 * 3600) { offline(1, "safe"); spend(); }
   }
 
   // Decyzja o prestiżu: po bossie etapu 5 (etap 6) albo gdy run się dłuży na etapie 5.
   const wantPrestige = !permanentDone && !s.activeContract && C.prestigeGain(s) > 0 &&
     (s.stage >= 6 || (s.stage >= 5 && s.signals === 0 && s.bossesDone >= 4 && run > 0 && s.galaxy === "none"));
   if (wantPrestige || (!permanentDone && !s.activeContract && s.stage >= 6)) {
-    offline(8, ["safe", "experimental", "risky"][run % 3]);
+    offline(1, ["safe", "experimental", "risky"][run % 3]);
     spend();
     const doctrine = doctrines[run % 4];
     const before = { sparks: s.sparks, theme: s.theme };
@@ -218,6 +221,9 @@ console.log("=== Pełna progresja bota (seed " + seed + ") ===");
 for (const [name, m] of Object.entries(milestones)) console.log(name.padEnd(42), m.t, "(aktywny " + m.active + ", offline " + m.offline + ")");
 console.log(JSON.stringify({
   czasGry: fmtT(now()), aktywny: fmtT(activeSec), offline: fmtT(offlineSec),
+  udzialAktywnejGryCzas: Math.round(activeSec / Math.max(1, now()) * 1000) / 10 + "%",
+  monetyOffline: offlineCoins, czesciOffline: offlineParts,
+  udzialOfflineWMonetachLifetime: Math.round(offlineCoins / Math.max(1, s.lifetimeCoins) * 1000) / 10 + "%",
   zrzuty: drops, autoZrzuty: autoDrops, prestize: s.prestiges, etap: s.stage, najwyzszyEtap: s.highestStage,
   kontrakty: s.contractsDone, oblane: s.contractsFailed, bossowie: s.bossesDone, przegrzania: s.overheats,
   monety: s.coins, czesci: s.parts, iskry: s.sparks, rdzenie: s.cores, zetony: s.challengeTokens,

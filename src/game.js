@@ -148,6 +148,7 @@
     }, 650);
   }
   let _confirmCallback = null;
+  if ($("confirmOverlay")) $("confirmOverlay").hidden = true;
   function askConfirm(title, bodyHtml, okText, onOk) {
     const overlay = $("confirmOverlay");
     if (!overlay) { if (confirm(title)) onOk(); return; }
@@ -519,7 +520,8 @@
     const resEl = document.querySelector ? document.querySelector(".resources") : null;
     if (resEl && resEl.style) resEl.style.gridTemplateColumns = `repeat(${3 + (showSparks ? 1 : 0) + (showCores ? 1 : 0)},1fr)`;
     refreshTabs();
-    $("heatLabel").textContent = Math.round(state.heat) + "%";
+    $("heatLabel").textContent = Math.round(state.heat) + "% · " +
+      (state.overheatLock > 0 ? "blokada" : state.heat >= 75 ? "niebezpiecznie" : state.heat >= 45 ? "ryzyko" : "bezpiecznie");
     $("heatFill").style.width = state.heat + "%";
     $("heatBonus").textContent = "premia ×" + C.heatPayoutMultiplier(state, state.heat).toFixed(2);
     $("heatHint").textContent = state.overheatLock > 0
@@ -548,7 +550,8 @@
       const isUnlocked = tab === "trees" ? (unlocked("build") || unlocked("research")) : unlocked(TAB_LAYERS[tab]);
       btn.classList.toggle("locked", !isUnlocked);
       btn.setAttribute && btn.setAttribute("aria-disabled", isUnlocked ? "false" : "true");
-      btn.innerHTML = `<span>${TAB_LABELS[tab]}${isUnlocked ? "" : '<span class="lock">🔒</span>'}</span>`;
+      btn.setAttribute && btn.setAttribute("aria-label", TAB_LABELS[tab] + (isUnlocked ? "" : " — zablokowane, kliknij po warunek"));
+      btn.innerHTML = `<span>${TAB_LABELS[tab]}${isUnlocked ? "" : '<span class="lock">🔒</span><small class="lock-text">zablokowane</small>'}</span>`;
     });
   }
 
@@ -564,7 +567,7 @@
       const locked = mat.id === "copper" && state.stage < 2;
       return `<button type="button" class="material-btn ${selectedMaterial === mat.id ? "active" : ""}"
         data-action="material" data-id="${mat.id}" ${locked || (mat.id !== "standard" && count <= 0) ? "disabled" : ""}>
-        <strong>${mat.icon} ${esc(mat.name)}</strong>${locked ? "🔒 etap 2" : "zapas: " + count}
+        <strong>${selectedMaterial === mat.id ? "✓ " : ""}${mat.icon} ${esc(mat.name)}</strong>${locked ? "🔒 etap 2" : "zapas: " + count}
       </button>`;
     }).join("");
   }
@@ -580,24 +583,27 @@
     const c = state.activeContract;
     const goal = C.currentGoal(state);
     const sig = (c ? c.id + "|" + c.progress + "|" + c.ballsLeft + "|" + c.edges : "none") +
-      "|" + goal.title + "|" + goal.next + "|" + state.signals + "|" + (state.mutationOffers || []).length;
+      "|" + goal.title + "|" + goal.next + "|" + goal.progress.current + "/" + goal.progress.target +
+      "|" + state.signals + "|" + (state.mutationOffers || []).length;
     if (sig === _bannerSig) return;
     _bannerSig = sig;
     const el = $("contractBanner");
+    const progressHtml = `<p class="goal-progress"><strong>Postęp celu: ${goal.progress.current}/${goal.progress.target} ${esc(goal.progress.unit)} (${goal.progress.percent}%)</strong></p>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${goal.progress.target}" aria-valuenow="${goal.progress.current}" aria-label="Postęp celu"><i style="width:${goal.progress.percent}%"></i></div>
+      <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
     if (c) {
-      const pct = Math.min(100, (c.progress / Math.max(1, c.target)) * 100);
-      el.innerHTML = `<div class="kicker">${c.boss ? "Boss-kontrakt" : "Aktywny kontrakt"} · stawka ${c.stake} monet</div>
-        <h2>${esc(c.title)}</h2><p>${esc(c.desc)}</p>
+      el.innerHTML = `<div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
+        <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
-        <div class="progress"><i style="width:${pct}%"></i></div>
+        ${progressHtml}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     } else {
       el.innerHTML = `<div class="kicker">${esc(goal.kicker)}</div>
         <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
+        ${progressHtml}
         <p class="next-unlock">${esc(goal.next)}</p>`;
     }
   }
-
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -611,12 +617,13 @@
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
         <h4>${c.boss ? "👑 " : ""}${esc(c.title)}${c.anomaly ? " · anomalia" : ""}</h4><p>${esc(c.desc)}</p>
-        <div class="meta"><span class="pill">Stawka ${c.stake} 🪙</span><span class="pill">${c.totalBalls} kulek</span>
-        <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
+        <div class="meta"><span class="pill">Koszt teraz: stawka ${c.stake} monet</span><span class="pill">${c.totalBalls} kulek</span>
+        <span class="pill">Wygrana: ${c.rewardCoins} monet + ${c.rewardParts} części</span>
+        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${c.id}" ${state.coins < c.stake ? "disabled" : ""}>
-          ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : `Przyjmij: stawka ${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
+          ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls} kulek`}</button></div>`).join("")}
       ${mutationsHtml()}
-      <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty (${6 + state.stage * 4} monet)</button>
+      <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
 
@@ -628,12 +635,12 @@
       ? `Aktywna: <strong>${active.icon} ${esc(active.name)}</strong> — ${esc(active.desc)}`
       : "Brak aktywnej mutacji."}${permanent ? `<br>Trwałe: ${esc(permanent)}.` : ""}</p></div>`;
     if ((state.mutationOffers || []).length) {
-      html += `<p class="sub">Wybierz 1 z 3. Wybór zastąpi aktywną mutację i zamknie pozostałe karty. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>` +
+      html += `<p class="sub">Wybierz 1 z 3 jednym kliknięciem, bez potwierdzenia. Wybór zastąpi aktywną mutację i zamknie pozostałe karty. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>` +
         state.mutationOffers.map((id) => { const m = C.MUTATIONS[id]; return `<div class="card"><h4>${m.icon} ${esc(m.name)}</h4><p>${esc(m.desc)}</p>
-          <button class="primary-btn" data-action="choose-mutation" data-id="${id}">Wybierz mutację: ${esc(m.name)}</button></div>`; }).join("") +
-        `<button class="ghost-btn" data-action="reroll-mutations" ${(state.researchData || 0) < 2 ? "disabled" : ""}>Losuj inne mutacje (2 dane badawcze, masz ${state.researchData || 0})</button>`;
+          <button class="primary-btn" data-action="choose-mutation" data-id="${id}">Wybierz od razu: ${esc(m.name)}</button></div>`; }).join("") +
+        `<button class="ghost-btn" data-action="reroll-mutations" ${(state.researchData || 0) < 2 ? "disabled" : ""}>Losuj inne mutacje od razu: -2 dane badawcze, obecne karty znikną (masz ${state.researchData || 0})</button>`;
     } else if (!active) {
-      html += `<div class="card"><p>Karty mutacji pojawią się po bossie albo co 3 ukończone kontrakty.</p></div>`;
+      html += `<div class="card"><p>Pierwsze karty pojawią się po drugim kontrakcie, przed bossem. Potem po bossie albo co 3 ukończone kontrakty.</p></div>`;
     }
     return html;
   }
@@ -661,7 +668,7 @@
     const visibleGens = gens.filter((g) => highest >= g.unlockStage);
     const nextGen = gens.find((g) => highest < g.unlockStage);
     return `<h2>Idle / generatory</h2>
-      <p class="sub">Generatory zarabiają w tle i offline, ale nie robią kontraktów. Aktywne kulki, ciepło i bossowie nadal dają przewagę.</p>
+      <p class="sub">Generatory zarabiają w tle i offline, ale słabo i nie robią kontraktów ani sygnałów. Aktywne serie, ciepło i bossowie dają główną przewagę.</p>
       <div class="rate-line"><span>Produkcja teraz</span><strong>${rates.coinsPerSec.toFixed(2)} monet/s · ${rates.partsPerMin.toFixed(2)} części/min</strong></div>
       <p class="sub" style="margin-top:8px">Offline: ${Math.round(C.offlineEfficiency(state) * 100)}% wydajności, limit ${Math.round(C.offlineCapSeconds(state) / 3600)} h. Po powrocie zobaczysz raport z histogramem slotów.</p>
       <h3>Dyżur offline</h3>
@@ -865,19 +872,26 @@
     const action = btn.dataset.action;
     const id = btn.dataset.id;
     if (action === "close-panel") setPanel(false);
+    else if (action === "goal-open") {
+      activeTab = btn.dataset.tab || "contracts";
+      if (activeTab === "trees" && !(unlocked("build") || unlocked("research"))) activeTree = "research";
+      renderPanel(); setPanel(true);
+    }
     else if (action === "material") { selectedMaterial = id; refreshHUD(); }
     else if (action === "start-contract") {
       const c = (state.offers || []).find((x) => x.id === id);
       if (!c) { toast("Ten kontrakt już zniknął."); return; }
-      askConfirm(c.boss ? "Przyjąć boss-kontrakt?" : "Przyjąć kontrakt?",
+      const accept = () => {
+        if (handleResult(C.startContract(state, id), c.boss ? "Boss-kontrakt przyjęty. Stół i build zablokowane do końca." : "Kontrakt przyjęty. Celuj przeciąganiem, moc ustaw przytrzymaniem zrzutu.")) setPanel(false);
+      };
+      if (!c.boss) accept();
+      else askConfirm("Przyjąć boss-kontrakt?",
         `<p><strong>${esc(c.title)}</strong></p><p>${esc(c.desc)}</p><ul>
         <li>Zapłacisz teraz <strong>${c.stake} monet</strong> stawki.</li>
         <li>Masz <strong>${c.totalBalls} kulek</strong> kontraktu.</li>
-        <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong>${c.boss ? " i następny etap" : " i sygnał do bossa"}.</li>
-        <li>Porażka: <strong>tracisz stawkę</strong>${c.boss ? ", a stół i build są zablokowane do końca bossa" : ""}.</li></ul>`,
-        `Zapłać ${c.stake} i graj`, () => {
-          if (handleResult(C.startContract(state, id), "Kontrakt przyjęty. Powodzenia.")) setPanel(false);
-        });
+        <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong> i następny etap.</li>
+        <li>Porażka: <strong>tracisz stawkę</strong>, a stół i build są zablokowane do końca bossa.</li></ul>`,
+        `Zapłać ${c.stake} i graj z bossem`, accept);
     }
     else if (action === "abandon") {
       const c = state.activeContract;
@@ -887,8 +901,7 @@
     else if (action === "reroll") {
       const cost = 6 + state.stage * 4;
       if (state.coins < cost) toast("Brakuje monet.");
-      else askConfirm("Losować inne kontrakty?", `<p>Zapłacisz <strong>${cost} monet</strong>. Obecne 3 oferty znikną i pojawią się nowe. Monet nie odzyskasz.</p>`,
-        `Zapłać ${cost} monet`, () => { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); });
+      else { state.coins -= cost; C.refreshOffers(state); save(true); refreshUI(); toast("Nowe kontrakty wylosowane za " + cost + " monet."); }
     }
     else if (action === "buy-generator") handleResult(C.buyGenerator(state, id), "Generator kupiony. Idle pracuje w tle.");
     else if (action === "toggle-auto") { state.automation.on = !state.automation.on; save(true); refreshUI(); }
@@ -975,22 +988,15 @@
     else if (action === "choose-mutation") {
       const m = C.MUTATIONS[id];
       if (!m) return;
-      askConfirm("Wybrać mutację?",
-        `<p><strong>${esc(m.name)}</strong>: ${esc(m.desc)}</p>
-        <p>Mutacja działa od razu i zastąpi obecną. Pozostałe karty znikną. Na stałe odblokujesz ją dopiero po wygraniu kontraktu z aktywną mutacją.</p>`,
-        "Wybierz mutację", () => handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe."));
+      handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe.");
     }
     else if (action === "reroll-mutations") {
-      askConfirm("Losować inne mutacje?", `<p>Zapłacisz <strong>2 dane badawcze</strong> (masz ${state.researchData || 0}). Obecne karty znikną.</p>`,
-        "Zapłać 2 dane", () => handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje."));
+      handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje za 2 dane badawcze.");
     }
     else if (action === "duty-mode") {
       const m = C.DUTY_MODES[id];
       if (!m) return;
-      if (id === "risky") {
-        askConfirm("Ustawić ryzykowny dyżur?", `<p><strong>${esc(m.name)}</strong>: ${esc(m.desc)}</p><p>Działa od następnej nieobecności. Możesz zmienić tryb przed zamknięciem gry.</p>`,
-          "Ustaw ryzykowny dyżur", () => handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + "."));
-      } else handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + ".");
+      handleResult(C.setDutyMode(state, id), "Dyżur ustawiony: " + m.name + ". Działa od następnej nieobecności i możesz go zmienić przed zamknięciem gry.");
     }
     else if (action === "reset-save") $("resetBtn").click();
   });
@@ -1003,8 +1009,11 @@
       renderPanel(); setPanel(true);
     });
   });
-  $("contractBanner").addEventListener("click", () => {
-    activeTab = "contracts"; renderPanel(); setPanel(true);
+  $("contractBanner").addEventListener("click", (event) => {
+    if (event.target && event.target.closest && event.target.closest("[data-action='goal-open']")) return;
+    const goal = C.currentGoal(state);
+    activeTab = goal.action.tab || "contracts";
+    renderPanel(); setPanel(true);
   });
 
   // ---------- Wejście ----------
