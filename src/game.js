@@ -877,7 +877,11 @@
       ["dreams", "Sny i hipotezy", layers.dreams.enabled,
         "Wyłączenie: Świadomość snu konwertuje się 5:1 na części, reszta oraz raport, propozycje i test trafiają do archiwum; wglądy zostają trwałe."],
       ["policyCompiler", "Kompilator polityk", layers.policyCompiler.enabled,
-        "Wyłączenie: reguły z ładunkami trafiają do archiwum bez konwersji walut; ręczna gra działa od razu."]
+        "Wyłączenie: reguły z ładunkami trafiają do archiwum bez konwersji walut; ręczna gra działa od razu."],
+      ["constitution", "Konstytucja", layers.constitution.enabled,
+        "Wyłączenie: Legitymacja konwertuje się 5:1 na części, reszta i artykuły trafiają do archiwum; świat bez konstytucji."],
+      ["time", "Czas lite", layers.time.enabled,
+        "Wyłączenie: tryb czasu i pozostałe kulki trafiają do archiwum bez konwersji walut; seria zwykła."]
     ].filter(([id]) => (id !== "recursion" || unlocked("recursion") || layers.recursion.depth > 0 || layers.recursion.archived) &&
       (id !== "topology" || unlocked("topology") || layers.topology.binder > 0 || layers.topology.archived) &&
       (id !== "scale" || unlocked("scale") || layers.scale.cycles > 0 || layers.scale.archived) &&
@@ -887,7 +891,9 @@
       (id !== "factions" || unlocked("factions") || layers.factions.archived) &&
       (id !== "factory" || unlocked("factory") || layers.factory.archived) &&
       (id !== "dreams" || unlocked("dreams") || layers.dreams.archived) &&
-      (id !== "policyCompiler" || unlocked("policyCompiler") || layers.policyCompiler.archived));
+      (id !== "policyCompiler" || unlocked("policyCompiler") || layers.policyCompiler.archived) &&
+      (id !== "constitution" || unlocked("constitution") || layers.constitution.archived) &&
+      (id !== "time" || unlocked("time") || layers.time.archived));
     return `<h3>Warstwy prototypu</h3><div class="card"><p>Możesz wyłączyć warstwę bez kasowania zapisu. Baza, kontrakty i wcześniejsze warstwy zostają grywalne.</p>
       ${rows.map(([id, name, enabled, desc]) => `<p><strong>${esc(name)}: ${enabled ? "WŁĄCZONA" : "wyłączona"}</strong><br>${esc(desc)}</p>
         <button type="button" class="${enabled ? "danger-btn" : "primary-btn"}" data-action="layer-toggle" data-id="${id}">
@@ -1133,16 +1139,16 @@
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${goal.progress.target}" aria-valuenow="${goal.progress.current}" aria-label="Postęp celu"><i style="width:${goal.progress.percent}%"></i></div>
       <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
     if (c) {
-      el.innerHTML = `<div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
+      el.innerHTML = `<div class="banner-inner"><div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
         <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
-        <p class="next-unlock">${esc(goal.next)}</p>`;
+        <p class="next-unlock">${esc(goal.next)}</p></div>`;
     } else {
-      el.innerHTML = `<div class="kicker">${esc(goal.kicker)}</div>
+      el.innerHTML = `<div class="banner-inner"><div class="kicker">${esc(goal.kicker)}</div>
         <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
-        <p class="next-unlock">${esc(goal.next)}</p>`;
+        <p class="next-unlock">${esc(goal.next)}</p></div>`;
     }
   }
   function clausesHtml() {
@@ -1273,6 +1279,28 @@
       <details class="layer-details"><summary>Katalog reguł: warunek, akcja, koszt, prognoza</summary>${rows}</details>
     </div>`;
   }
+
+  function constitutionHtml() {
+    const cfg=C.constitutionConfig(state),tcfg=C.timeConfig(state);
+    if(!cfg.unlocked)return `<h3>Konstytucja i czas lite</h3>${lockedCard("constitution","Najpierw sen albo Kompilator: artykuł to zobowiązanie na serię, czas zmienia jej ryzyko.")}`;
+    if(!cfg.enabled)return `<h3>Konstytucja i czas lite</h3><div class="card"><p>Warstwa jest wyłączona. Artykuły i Legitymacja czekają w archiwum.</p></div>${layerToggleHtml()}`;
+    const layers=C.ensureLayers(state);
+    const active=cfg.rules.length?cfg.rules.map(r=>`<p><strong>${r.def.glyph} ${esc(r.def.name)}</strong> · ${r.progress}/35 ręcznych kulek · trafienia ${r.hits}/${r.def.target} · naruszenia ${r.breaches}/${r.def.maxBreaches} · prognoza ${Math.round(r.forecast)}%<br>Warunek: ${esc(r.def.condition)}. Naruszenie: ${esc(r.def.breach)}.
+      <button type="button" class="policy-btn" data-action="constitution-apply" data-id="amend:${r.id}">Nowelizuj: uchyl artykuł</button></p>`).join("")
+      :`<button type="button" class="ghost-btn" data-action="constitution-apply" data-id="refuse">Brak artykułu: gra bez konstytucji</button>`;
+    const rows=cfg.catalog.map(d=>{const pv=C.previewConstitutionRule(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · obowiązuje":""}</strong> · prognoza ${d.forecast}%<br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="constitution-apply" data-id="add:${d.id}" ${d.active||cfg.rules.length>=2||!(pv.ok&&pv.canAfford)?"disabled":""}>Uchwal: ${esc(d.name)}</button></p>`;}).join("");
+    const timeRows=tcfg.catalog.map(d=>{const pv=C.previewTimeChange(state,d.id);return `<p><strong>${d.glyph} ${esc(d.name)}${d.active?" · aktywny":""}</strong><br>${esc(pv.detail)}
+      <button type="button" class="policy-btn" data-action="time-apply" data-id="${d.id}" ${d.active||!(pv.ok&&pv.canAfford)?"disabled":""}>Czas: ${esc(d.name)}</button></p>`;}).join("");
+    return `<h3>Konstytucja i czas lite</h3><div class="card">
+      <p><strong>Artykuły ${cfg.rules.length}/2 · Legitymacja ${cfg.legitimacy}</strong> · części ${state.parts} · Precedensy ${layers.contractClauses.precedent} · spełnione ${cfg.fulfilled} · złamane ${cfg.broken} · powroty ${cfg.recoveries}</p>
+      <p>${esc(cfg.lastOutcome)}</p>${active}
+      <p><strong>Czas: ${tcfg.def.glyph} ${esc(tcfg.def.name)}</strong>${tcfg.ballsLeft?` · zostało ${tcfg.ballsLeft} ręcznych kulek`:""}${tcfg.rewindLeft?" · cofnięcie gotowe":""} · Świadomość snu ${layers.dreams.lucidity}</p>
+      <p>${esc(tcfg.lastOutcome)}</p>
+      <details class="layer-details"><summary>Artykuły: warunek, naruszenie, koszt, prognoza</summary>${rows}</details>
+      <details class="layer-details"><summary>Tryby czasu: efekt i koszt</summary>${timeRows}</details>
+    </div>`;
+  }
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
@@ -1281,7 +1309,7 @@
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
         <button class="danger-btn" data-action="abandon">Porzuć kontrakt: tracisz stawkę ${c.stake} monet</button></div>
-        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
+        ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${fieldsHtml()}${mutationsHtml()}${masteryHtml()}`;
     }
     return `<h2>Kontrakty</h2><p class="sub">Wybierz 1 z 3. Anomalie są trudniejsze, ale płacą lepiej. Trzy sygnały odblokowują bossa.</p>
       ${state.offers.map((c) => `<div class="card ${c.boss ? "boss" : ""}">
@@ -1291,7 +1319,7 @@
         <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
-      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${fieldsHtml()}${mutationsHtml()}
+      ${clausesHtml()}${factionsHtml()}${factoryHtml()}${dreamsHtml()}${compilerHtml()}${constitutionHtml()}${fieldsHtml()}${mutationsHtml()}
       <button class="ghost-btn" data-action="reroll" ${state.coins < 6 + state.stage * 4 ? "disabled" : ""}>Losuj inne kontrakty od razu: -${6 + state.stage * 4} monet, obecne oferty znikną</button>
       ${masteryHtml()}`;
   }
@@ -1749,7 +1777,7 @@
     }
     else if (action === "layer-toggle") {
       const layers = C.ensureLayers(state);
-      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk" };
+      const names = { fields: "Pola lokalne", chain: "Łańcuch Rezonansu", recursion: "Rekurencja lite", topology: "Topologia stołu", scale: "Skala prestiżu i polityki", liveTable: "Żywy stół lite", evolution: "Ewolucja lite", contractClauses: "Klauzule kontraktów", factions: "Frakcje i reaktory", factory: "Fabryka stołów lite", dreams: "Sny i hipotezy", policyCompiler: "Kompilator polityk", constitution: "Konstytucja", time: "Czas lite" };
       const enabled = layers[id] && layers[id].enabled;
       const details = {
         fields: "<p>Odłamki Prawa: <strong>" + layers.fields.shards + "</strong> → <strong>" +
@@ -1780,7 +1808,10 @@
         dreams: "<p>Świadomość snu: <strong>" + layers.dreams.lucidity + "</strong> → <strong>" +
           Math.floor(layers.dreams.lucidity / 5) + " części</strong> (5:1), reszta " + (layers.dreams.lucidity % 5) +
           " oraz raport, propozycje i test trafią do archiwum. Wglądy zostają trwałe.</p>",
-        policyCompiler: "<p>Reguły z ładunkami trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji. Ręczna gra działa od razu.</p>"
+        policyCompiler: "<p>Reguły z ładunkami trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji. Ręczna gra działa od razu.</p>",
+        constitution: "<p>Legitymacja: <strong>" + layers.constitution.legitimacy + "</strong> → <strong>" +
+          Math.floor(layers.constitution.legitimacy / 5) + " części</strong> (5:1), reszta i artykuły trafią do archiwum.</p>",
+        time: "<p>Tryb czasu i pozostałe kulki trafią do archiwum bez konwersji walut i wrócą po włączeniu bez duplikacji.</p>"
       };
       if (!enabled) {
         const r = C.setLayerEnabled(state, id, true);
@@ -1890,6 +1921,12 @@
     else if (action === "policy-apply") {
       const r=C.applyPolicyRule(state,id); handleResult(r,r.ok?r.detail:null);
     }
+    else if (action === "constitution-apply") {
+      const r=C.applyConstitutionRule(state,id); handleResult(r,r.ok?r.detail:null);
+    }
+    else if (action === "time-apply") {
+      const r=C.applyTimeChange(state,id); handleResult(r,r.ok?r.detail:null);
+    }
     else if (action === "evolution-choice") {
       const r=C.applyEvolutionChoice(state,id); handleResult(r,r.ok?r.detail:null);
     }
@@ -1924,12 +1961,9 @@
   if (typeof window !== "undefined" && window.addEventListener) {
     window.addEventListener("popstate", () => { if (panelOpen) setPanel(false); });
   }
-  $("contractBanner").addEventListener("click", (event) => {
-    if (event.target && event.target.closest && event.target.closest("[data-action]")) return;
-    const goal = C.currentGoal(state);
-    activeTab = goal.action.tab || "contracts";
-    renderPanel(); setPanel(true);
-  });
+  // Klik w banner tylko rozwija tekst (ui-final overlay); panel otwiera
+  // wylacznie przycisk celu. Glitch Oli: klik wlaczal tez panel.
+
 
   // ---------- Wejście ----------
   function canvasPos(event) {
@@ -2130,6 +2164,8 @@
     factory: () => C.factoryConfig(state),
     dreams: () => C.dreamsConfig(state),
     policyCompiler: () => C.policyCompilerConfig(state),
+    constitution: () => C.constitutionConfig(state),
+    time: () => C.timeConfig(state),
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,

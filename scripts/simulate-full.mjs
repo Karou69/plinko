@@ -193,6 +193,31 @@ function spend() {
       }
     }
   }
+  // P11: konstytucja + czas — artykuł z najlepszą prognozą, czas pod ryzyko.
+  if (C.constitutionUnlocked(s)) {
+    mark("konstytucja odblokowana");
+    const cn = s.layers.constitution;
+    if (cn.rules.length === 0 && cn.adopted < 4 && s.parts >= 8 && s.layers.contractClauses.precedent >= 3) {
+      let best = null;
+      for (const id of C.CONSTITUTION_RULE_IDS) {
+        const pv = C.previewConstitutionRule(s, id);
+        if (pv.ok && pv.canAfford && (!best || pv.forecast > best.forecast)) best = { id, forecast: pv.forecast };
+      }
+      if (best && C.applyConstitutionRule(s, "add:" + best.id).ok) {
+        decisions++; mark("konstytucja: artykuł " + best.id);
+      }
+    } else if (cn.decisions === 0 && C.applyConstitutionRule(s, "refuse").ok) {
+      decisions++; mark("konstytucja: odmowa jako strategia");
+    }
+  }
+  if (C.timeUnlocked(s)) {
+    mark("czas lite odblokowany");
+    const tm = s.layers.time;
+    if (tm.mode === "normal" && tm.changes < 4 && s.parts >= 8) {
+      const mode = s.heat > 70 ? "slow" : s.layers.dreams.lucidity >= 2 ? "rewind" : "fast";
+      if (C.applyTimeChange(s, mode).ok) { decisions++; mark("czas: tryb " + mode); }
+    }
+  }
   if (s.layers.recursion.depth >= 3 && s.heat > 78) C.spendDepth(s, "stabilize");
   else if (s.layers.recursion.depth >= 7 && !s.layers.recursion.echo) C.spendDepth(s, "echo");
   let changed = true, guard = 0;
@@ -389,6 +414,9 @@ while (activeSec < maxActive) {
   if (s.layers.dreams.confirmed >= 2 && s.layers.dreams.decisions >= 4 &&
       s.layers.policyCompiler.activated >= 2 && s.layers.policyCompiler.triggers >= 1)
     mark("checklista snów/Kompilatora P10 ukończona");
+  if (s.layers.constitution.adopted >= 2 && s.layers.constitution.decisions >= 3 &&
+      s.layers.time.changes >= 2)
+    mark("checklista konstytucji/czasu P11 ukończona");
 
   const endgame =
     s.galaxiesDone.length >= 4 &&
@@ -413,6 +441,8 @@ while (activeSec < maxActive) {
     s.layers.factory.decisions >= 6 &&
     s.layers.dreams.confirmed >= 2 && s.layers.dreams.decisions >= 4 &&
     s.layers.policyCompiler.activated >= 2 && s.layers.policyCompiler.triggers >= 1 &&
+    s.layers.constitution.adopted >= 2 && s.layers.constitution.decisions >= 3 &&
+    s.layers.time.changes >= 2 &&
     s.automation.unlocked;
   if (endgame) { mark("ENDGAME (checklista)"); break; }
 
@@ -528,6 +558,33 @@ console.log(JSON.stringify({
     refused: s.layers.policyCompiler.refused, decisions: s.layers.policyCompiler.decisions,
     interventions: s.layers.policyCompiler.interventions, failures: s.layers.policyCompiler.failures,
     recoveries: s.layers.policyCompiler.recoveries },
+  konstytucja: { rules: s.layers.constitution.rules.map((r) => r.id),
+    legitimacy: s.layers.constitution.legitimacy, adopted: s.layers.constitution.adopted,
+    fulfilled: s.layers.constitution.fulfilled, broken: s.layers.constitution.broken,
+    refused: s.layers.constitution.refused, amended: s.layers.constitution.amended,
+    decisions: s.layers.constitution.decisions, interventions: s.layers.constitution.interventions,
+    failures: s.layers.constitution.failures, recoveries: s.layers.constitution.recoveries },
+  czas: { mode: s.layers.time.mode, ballsLeft: s.layers.time.ballsLeft,
+    changes: s.layers.time.changes, refused: s.layers.time.refused,
+    rewinds: s.layers.time.rewinds, partsFromFast: s.layers.time.partsFromFast,
+    decisions: s.layers.time.decisions, interventions: s.layers.time.interventions,
+    failures: s.layers.time.failures, recoveries: s.layers.time.recoveries },
+  audytP11: (() => { const chk = milestonesRaw["checklista konstytucji/czasu P11 ukończona"];
+    const prevActive = 6.78 * 3600;
+    const ext = Math.max(1, activeSec - prevActive);
+    const manual = Math.max(1, drops - autoDrops);
+    return { aktywneDecyzje: decisions, interwencje: interventions,
+      negocjacjeKlauzulOsobno: negotiatedContracts.size,
+      aktywneKulki: manual, autoKulki: autoDrops,
+      udzialRecznychKulek: Math.round(manual / Math.max(1, drops) * 1000) / 10 + "%",
+      decyzjeZAutomatyzacjiMin50: "decyzje liczone tylko z akcji bota-gracza; automatyka nie podejmuje decyzji warstw",
+      bramkiEpizodow: s.layers.scale.gateStops,
+      checklistaP11AktywnyCzas: chk ? fmtT(chk.activeSec) : null,
+      aktywnyCzasH: Math.round(activeSec / 360) / 10,
+      przyrostVsP10H: Math.round((activeSec - prevActive) / 360) / 10,
+      decyzjeNaGodzineAktywna: Math.round(decisions / Math.max(0.01, activeSec / 3600)),
+      udzialChecklistyWWydluzeniuVsP10: chk ? Math.round(Math.max(0, chk.activeSec - prevActive) / ext * 1000) / 10 + "%" : null };
+  })(),
   audytP10: (() => { const chk = milestonesRaw["checklista snów/Kompilatora P10 ukończona"];
     const prevActive = 6.46 * 3600;
     const ext = Math.max(1, activeSec - prevActive);

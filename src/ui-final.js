@@ -55,7 +55,8 @@ export function initUiFinal(doc = document) {
   if (doc.body) doc.body.classList.add("ui-amoled");
   const banner = doc.getElementById("contractBanner");
   collapseBanner(banner);
-  if (banner && banner.addEventListener) banner.addEventListener("click", () => {
+  if (banner && banner.addEventListener) banner.addEventListener("click", (event) => {
+    if (event.target && event.target.closest && event.target.closest("button")) return;
     const collapsed = banner.classList.toggle("ui-banner-collapsed");
     if (banner.setAttribute) banner.setAttribute("aria-expanded", collapsed ? "false" : "true");
   });
@@ -71,20 +72,8 @@ export function initUiFinal(doc = document) {
     }).observe(panel, { childList: true });
   }
 
-  const tabs = doc.querySelector(".tabs");
-  if (tabs && tabs.appendChild && !doc.querySelector(".ui-subtabs")) {
-    const sub = doc.createElement("div");
-    sub.className = "ui-subtabs";
-    sub.innerHTML = '<button type="button" data-ui-tab="contracts">Kontrakty</button><button type="button" data-ui-tab="table">Stół</button>';
-    sub.addEventListener("click", (event) => {
-      const btn = event.target.closest("[data-ui-tab]");
-      if (!btn) return;
-      const real = tabs.querySelector(`[data-tab="${btn.dataset.uiTab}"]`);
-      if (real) real.click();
-    });
-    tabs.appendChild(sub);
-  }
-
+  // Glitch-hunt Oli P10: zadnych podzakladek doklejanych do .tabs —
+  // duplikowaly Kontrakty/Stol pod nawigacja. Jedna nawigacja na dole.
   const toast = doc.getElementById("toast");
   if (toast) {
     let ownWrite = false, last = "";

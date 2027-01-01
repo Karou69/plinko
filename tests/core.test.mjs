@@ -2128,3 +2128,121 @@ test("P10: pierwszy kontrakt mieści się w magazynie kulek", () => {
   const s = C.defaultState(0);
   assert.ok(s.offers.every(o => o.ballsLeft <= C.maxBalls(s)));
 });
+
+// ---- P11: konstytucja + czas lite ----
+function constitutionState() {
+  const s = dreamState();
+  s.layers.dreams.confirmed = 1; s.layers.dreams.lucidity = 6;
+  s.parts = 80; s.layers.contractClauses.precedent = 30;
+  return s;
+}
+test("P11: migracja P10, odblokowanie i pola kryteriów Puszka", () => {
+  const s = C.defaultState(0);
+  assert.equal(C.constitutionUnlocked(s), false);
+  assert.equal(C.timeUnlocked(s), false);
+  const d = constitutionState();
+  assert.equal(C.constitutionUnlocked(d), true);
+  assert.equal(C.timeUnlocked(d), true);
+  for (const f of ["enabled","unlockedEver","rules","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.constitution, "constitution." + f);
+  for (const f of ["enabled","unlockedEver","mode","decisions","interventions","failures","recoveries","lastOutcome","archived"])
+    assert.ok(f in d.layers.time, "time." + f);
+  const legacy = JSON.parse(JSON.stringify(d));
+  delete legacy.layers.constitution; delete legacy.layers.time;
+  const m = C.parseSave(JSON.stringify(legacy), null, 1000);
+  assert.ok(m.layers.constitution && m.layers.time);
+  assert.equal(C.constitutionConfig(m).catalog.length, 5);
+  assert.equal(C.timeConfig(m).catalog.length, 4);
+});
+test("P11: artykuł jawny koszt/prognoza, spełnienie aktywną serią, odmowa bez farmy", () => {
+  const s = constitutionState();
+  const pv = C.previewConstitutionRule(s, "cool_head");
+  assert.equal(pv.ok, true); assert.match(pv.detail, /WARUNEK/); assert.match(pv.detail, /naruszenie/);
+  const parts = s.parts;
+  assert.equal(C.applyConstitutionRule(s, "add:cool_head").ok, true);
+  assert.equal(s.parts, parts - pv.cost.parts);
+  assert.equal(C.applyConstitutionRule(s, "add:cool_head").ok, false, "duplikat blokowany");
+  for (let i = 0; i < 35; i++) { s.heat = 30; dreamBall(s, 2 + (i % 3)); }
+  assert.equal(s.layers.constitution.rules.length, 0);
+  assert.equal(s.layers.constitution.fulfilled, 1);
+  assert.ok(s.layers.constitution.legitimacy >= 2);
+  const r = constitutionState();
+  assert.equal(C.applyConstitutionRule(r, "refuse").ok, true);
+  assert.equal(C.applyConstitutionRule(r, "refuse").ok, false, "spam odmów blokowany");
+});
+test("P11: złamanie artykułu bez kasowania buildu, nowelizacja i powrót", () => {
+  const s = constitutionState();
+  C.applyConstitutionRule(s, "add:cool_head");
+  const coins = s.coins;
+  for (let i = 0; i < 4; i++) C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+    heatAtSettle: 95, automated: false, countsForContract: true, topologyEdges: [] });
+  assert.equal(s.layers.constitution.broken, 1);
+  assert.ok(s.coins >= coins, "złamanie bez kary dla buildu");
+  C.applyConstitutionRule(s, "add:no_monoculture");
+  assert.equal(C.applyConstitutionRule(s, "amend:no_monoculture").ok, true);
+  assert.ok(s.layers.constitution.recoveries >= 1, "nowelizacja po porażce to powrót");
+});
+test("P11: czas zmienia ryzyko serii, automatyka/offline nie zużywają, cofnięcie kasuje naruszenie", () => {
+  const s = constitutionState();
+  const pv = C.previewTimeChange(s, "slow");
+  assert.equal(pv.ok, true); assert.match(pv.detail, /35 ręcznych/);
+  assert.equal(C.applyTimeChange(s, "slow").ok, true);
+  s.heat = 80;
+  for (let i = 0; i < 10; i++) dreamBall(s, 3, true);
+  assert.equal(s.layers.time.ballsLeft, 35, "automatyka nie zużywa czasu");
+  dreamBall(s, 3);
+  assert.equal(s.layers.time.ballsLeft, 34);
+  assert.ok(s.heat < 80, "spowolnienie chłodzi serię");
+  const r = constitutionState();
+  C.applyConstitutionRule(r, "add:cool_head");
+  assert.equal(C.applyTimeChange(r, "rewind").ok, true);
+  C.settleBall(r, { coins: 5, slotIndex: 3, events: [], material: "standard",
+    heatAtSettle: 95, automated: false, countsForContract: true, topologyEdges: [] });
+  assert.equal(r.layers.constitution.rules[0].breaches, 0, "cofnięcie skasowało naruszenie");
+  assert.equal(r.layers.time.rewinds, 1);
+  const f = constitutionState();
+  C.applyTimeChange(f, "fast");
+  const parts = f.parts;
+  for (let i = 0; i < 7; i++) dreamBall(f, 3);
+  assert.ok(f.parts > parts, "przyspieszenie płaci części z tempa");
+});
+test("P11: flaga archiwizuje konstytucję/czas bez duplikacji, uszkodzony zapis bez NaN", () => {
+  const s = constitutionState();
+  s.layers.constitution.legitimacy = 11;
+  C.applyConstitutionRule(s, "add:edge_rights");
+  C.applyTimeChange(s, "slow");
+  const parts = s.parts;
+  assert.equal(C.setLayerEnabled(s, "constitution", false).ok, true);
+  assert.equal(s.parts, parts + 2, "Legitymacja 11 -> 2 części, reszta 1");
+  assert.equal(C.setLayerEnabled(s, "time", false).ok, true);
+  assert.equal(C.setLayerEnabled(s, "constitution", true).ok, true);
+  assert.equal(C.setLayerEnabled(s, "time", true).ok, true);
+  assert.equal(s.layers.constitution.legitimacy, 1);
+  assert.equal(s.layers.constitution.rules.length, 1);
+  assert.equal(s.layers.time.mode, "slow");
+  const bad = JSON.parse(JSON.stringify(s));
+  bad.layers.constitution.rules = [{ id: "nope" }, { id: "cool_head", progress: 999, hits: "x" }];
+  bad.layers.time.mode = "nope"; bad.layers.time.ballsLeft = 999;
+  const m = C.parseSave(JSON.stringify(bad), null, 1000);
+  assert.ok(m.layers.constitution.rules.every(r => r.progress <= 35 && Number.isFinite(r.hits)));
+  assert.equal(m.layers.time.mode, "normal");
+});
+test("P11/GPT: fabryka rozlicza snapshot partii, nie zmieniony stół", () => {
+  const s = factoryState();
+  s.coins = 100000; s.parts = 100; s.sparks = 1000;
+  s.layers.contractClauses.precedent = 30; s.layers.evolution.biomass = 30;
+  const pv = C.previewFactory(s, { size: 10, profile: "balanced" });
+  assert.equal(C.applyFactoryChoice(s, "batch:10:balanced").ok, true);
+  const snapCoins = s.layers.factory.batch.snapshot.forecast.shipCoins;
+  assert.equal(snapCoins, pv.forecast.shipCoins);
+  for (let i = 0; i < 20 && s.layers.factory.batch.phase === "testing"; i++) dreamBall(s, 3);
+  assert.equal(s.layers.factory.batch.phase, "decision");
+  const quality = s.layers.factory.batch.quality;
+  const defect = s.layers.factory.batch.defect;
+  s.stage = 9; s.heat = 99; s.galaxy = "ember"; // zmiana stołu po teście
+  const coins = s.coins;
+  const r = C.applyFactoryChoice(s, "ship");
+  assert.equal(r.ok, true);
+  const expected = Math.round(snapCoins * (quality / Math.max(1, pv.forecast.qualityMean)) * (defect ? 0.45 : 1));
+  assert.equal(s.coins - coins, expected, "wysyłka ze snapshotu prognozy testu");
+});

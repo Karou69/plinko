@@ -1,19 +1,23 @@
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
 :root { --ui-bg: #000; }
 body.ui-amoled { background: #000; }
-.ui-banner-collapsed { max-height: 3.2rem; overflow: hidden; }
-.ui-subtabs { display: flex; gap: .5rem; flex-wrap: wrap; }
-.ui-subtabs button { min-height: 48px; min-width: 48px; flex: 1 1 40%; }
+.contract-banner { position: relative; height: 4.6rem; flex: 0 0 4.6rem; z-index: 25; }
+.contract-banner .banner-inner { max-height: 4.6rem; overflow: hidden; background: var(--bg); }
+.contract-banner:not(.ui-banner-collapsed) .banner-inner {
+  position: absolute; top: 0; left: 0; right: 0; max-height: 55dvh; overflow-y: auto;
+  border: 1px solid var(--line2); border-radius: 14px; padding: 10px 12px;
+  box-shadow: 0 18px 44px rgba(0,0,0,.55); }
+.contract-banner:not(.ui-banner-collapsed) .banner-inner p {
+  display: block; -webkit-line-clamp: unset; overflow: visible; }
 button[data-cooldown] { opacity: .6; }
 .ui-sheet { max-height: 85vh; overflow-y: auto; }
 @media (max-width: 390px) {
-  .ui-banner-collapsed { max-height: 2.8rem; }
-  .ui-subtabs button { min-height: 48px; font-size: 12px; }
+  .contract-banner { height: 4.2rem; flex-basis: 4.2rem; } .contract-banner .banner-inner { max-height: 4.2rem; }
   .panel { padding: 12px; }
   .policy-grid { display: grid; grid-template-columns: 1fr; gap: .5rem; }
   .policy-btn { min-height: 48px; width: 100%; }
 }
 @media (max-height: 700px) {
-  .ui-banner-collapsed { max-height: 2.4rem; }
+  .contract-banner { height: 3.9rem; flex-basis: 3.9rem; } .contract-banner .banner-inner { max-height: 3.9rem; }
   .panel { top: max(4dvh, env(safe-area-inset-top)); }
 }

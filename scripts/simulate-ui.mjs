@@ -515,6 +515,41 @@ check("ponowne włączenie snów przywraca test i resztę Świadomości bez dupl
 check("viewport 360x640: przyciski P10 co najmniej 48px w CSS",
   /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
 
+
+// --- P11: konstytucja + czas lite ---
+T.state.layers.dreams.confirmed = 1;
+T.state.layers.dreams.lucidity = 6;
+T.state.parts = 80; T.state.layers.contractClauses.precedent = 30;
+T.refresh();
+check("konstytucja i czas odblokowane po śnie",
+  T.unlocks().find((l) => l.id === "constitution").unlocked &&
+  T.unlocks().find((l) => l.id === "time").unlocked);
+let constPanel = T.openPanel("contracts");
+check("panel konstytucji/czasu: warunek, naruszenie, koszt, prognoza, zwijane katalogi, brak undefined",
+  /Konstytucja i czas lite/.test(constPanel) && /WARUNEK/.test(constPanel) &&
+  /naruszenie/.test(constPanel) && /Prognoza spełnienia/.test(constPanel) &&
+  /Tryby czasu/.test(constPanel) && /layer-details/.test(constPanel) &&
+  !/undefined|NaN|Infinity/.test(constPanel));
+click("constitution-apply", "add:cool_head");
+check("artykuł uchwalony z panelu", T.constitution().rules.length === 1);
+click("time-apply", "slow");
+check("tryb czasu ustawiony z panelu", T.time().mode === "slow" && T.time().ballsLeft === 35);
+click("constitution-apply", "amend:cool_head");
+check("nowelizacja uchyla artykuł z panelu", T.constitution().rules.length === 0);
+T.state.layers.constitution.legitimacy = 11;
+T.openPanel("contracts");
+click("layer-toggle", "constitution");
+check("flaga konstytucji pokazuje konwersję Legitymacji 5:1 i archiwum",
+  T.confirmOpen() && /5:1/.test(T.confirmHtml()) && /archiwum/.test(T.confirmHtml()));
+T.confirm(true);
+check("wyłączenie konstytucji archiwizuje artykuły", !T.constitution().enabled);
+T.openPanel("contracts");
+click("layer-toggle", "constitution");
+check("ponowne włączenie konstytucji przywraca resztę Legitymacji bez duplikacji",
+  T.constitution().enabled && T.constitution().legitimacy === 1);
+check("viewport 360x640: przyciski P11 co najmniej 48px w CSS",
+  /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
+
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
 check("zapis: seenUnlocks, motyw i galaktyka zapisane",

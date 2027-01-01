@@ -1,49 +1,18 @@
-// Kryteria P11 konstytucja i czas lite (baza 4fb9a72, przed API P11).
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const C = require("../src/core.js");
-
-const REQUIRED_API = [
-  "constitutionUnlocked", "constitutionConfig",
-  "previewConstitutionRule", "applyConstitutionRule",
-  "timeUnlocked", "timeConfig", "previewTimeChange", "applyTimeChange"
-];
-const REQUIRED_LAYERS = {
-  constitution: ["enabled", "unlockedEver", "rules", "decisions",
-    "interventions", "failures", "recoveries", "lastOutcome", "archived"],
-  time: ["enabled", "unlockedEver", "mode", "decisions",
-    "interventions", "failures", "recoveries", "lastOutcome", "archived"]
-};
-
-const missingApi = REQUIRED_API.filter((name) => typeof C[name] !== "function");
-const state = C.defaultState(0);
-const missingFields = [];
-for (const [layerName, fields] of Object.entries(REQUIRED_LAYERS)) {
-  const layer = state.layers && state.layers[layerName];
-  for (const field of fields) {
-    if (!layer || !(field in layer)) missingFields.push(`${layerName}.${field}`);
-  }
-}
-
-console.log("Kryteria P11 konstytucja i czas lite:");
-console.log("- zasada jawna: warunek, skutek, koszt zmiany, prognoza");
-console.log("- zobowiazanie odwracalne, odmowa wygrywa czesc seedow");
-console.log("- czas zmienia decyzje, nie tylko tempo animacji");
-console.log("- brak kary za nieobecnosc, offline nie farmi");
-console.log("- powrot po porazce bez kasowania buildu");
-console.log("- ablacja zmienia decyzje albo wynik, ale nie kaleczy gry");
-console.log("- strategie w 130% optimum, alarm dominacji ponad 60%");
-console.log("- aktywna droga ponad 4,19 h, bramki epizodow nie ponad 273");
-
-if (missingApi.length || missingFields.length) {
-  console.log("\nAPI P11 jeszcze niekompletne, persony czekaja na:");
-  if (missingApi.length) console.log(`- funkcje: ${missingApi.join(", ")}`);
-  if (missingFields.length) console.log(`- pola: ${missingFields.join(", ")}`);
-} else {
-  console.log("\nAPI P11 obecne.");
-  console.log(JSON.stringify({
-    constitutionUnlocked: C.constitutionUnlocked(state),
-    timeUnlocked: C.timeUnlocked(state)
-  }, null, 2));
-}
+// Kryteria P11 przeciw prawdziwemu API, exit 1 przy FAIL.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const C=createRequire(import.meta.url)("../src/core.js");
+const s=C.defaultState(0);s.contractsDone=55;s.prestiges=9;s.sparks=2500;
+s.parts=80;s.layers.contractClauses.precedent=30;s.layers.dreams.confirmed=1;s.layers.dreams.lucidity=6;
+assert.equal(C.constitutionUnlocked(s),true);
+assert.equal(C.timeUnlocked(s),true);
+const pv=C.previewConstitutionRule(s,"cool_head");
+assert.ok(pv.ok&&/WARUNEK/.test(pv.detail)&&/naruszenie/.test(pv.detail)&&pv.forecast>0);
+assert.equal(C.applyConstitutionRule(s,"add:cool_head").ok,true);
+assert.equal(C.applyTimeChange(s,"slow").ok,true);
+for(let i=0;i<35;i++){s.heat=30;C.settleBall(s,{coins:5,slotIndex:2+(i%3),events:[],material:"standard",heatAtSettle:30,automated:false,countsForContract:true,topologyEdges:[]});}
+assert.equal(s.layers.constitution.fulfilled,1,"artykuł spełniony aktywną serią");
+const r=C.defaultState(0);r.prestiges=9;r.parts=80;r.layers.contractClauses.precedent=30;
+assert.equal(C.applyConstitutionRule(r,"refuse").ok,true);
+assert.equal(C.applyConstitutionRule(r,"refuse").ok,false,"spam odmów blokowany");
+console.log("KRYTERIA P11 OK (prawdziwe API): artykuł, czas, odmowa, spam");

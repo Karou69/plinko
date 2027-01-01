@@ -378,6 +378,39 @@
       desc:"Reguła łączy Kompilator z fabryką; bez partii na taśmie nie robi nic."}
   });
   const POLICY_RULE_IDS = Object.freeze(Object.keys(POLICY_RULES));
+  // P11 konstytucja: artykul to zobowiazanie na serie 35 recznych kulek.
+  // Warunek, naruszenie, koszt i nagroda jawne; zlamanie nie kasuje buildu.
+  const CONSTITUTION_RULES = Object.freeze({
+    cool_head:{id:"cool_head",name:"Artykuł chłodu",glyph:"✚",target:18,maxBreaches:3,
+      condition:"kulka rozlicza się przy cieple poniżej 60%",breach:"ciepło co najmniej 85%",
+      desc:"Świat nagradza chłodną serię; gorące kulki są naruszeniem, nie karą za offline."},
+    open_routes:{id:"open_routes",name:"Artykuł tras",glyph:"⌁",target:10,maxBreaches:3,
+      condition:"kulka przechodzi co najmniej 2 krawędzie",breach:"środek bez trasy",
+      desc:"Konstytucja przepływu: blueprint ma prowadzić kulki, nie dekorować stół."},
+    no_monoculture:{id:"no_monoculture",name:"Artykuł różnorodności",glyph:"✦",target:6,maxBreaches:3,
+      condition:"różne sloty w serii (cel 6 z 7)",breach:"ten sam slot 4 razy z rzędu",
+      desc:"Zakaz monokultury: seria ma odwiedzać stół, nie jeden slot."},
+    edge_rights:{id:"edge_rights",name:"Artykuł krawędzi",glyph:"◐",target:8,maxBreaches:3,
+      condition:"kulka ląduje w skrajnym slocie",breach:"środek przy cieple co najmniej 75%",
+      desc:"Krawędzie mają prawa obywatelskie; środek w gorącej serii je łamie."},
+    chain_oath:{id:"chain_oath",name:"Artykuł łańcucha",glyph:"⛓",target:12,maxBreaches:3,
+      condition:"kulka spełnia warunek Łańcucha Rezonansu",breach:"złamanie łańcucha",
+      desc:"Przysięga serii: rezonans jest zasadą świata, porażka miękka."}
+  });
+  const CONSTITUTION_RULE_IDS = Object.freeze(Object.keys(CONSTITUTION_RULES));
+  // P11 czas lite: tryb na 35 recznych kulek zmienia ryzyko nastepnej
+  // kulki i interakcje z konstytucja, nie tylko animacje.
+  const TIME_MODES = Object.freeze({
+    normal:{id:"normal",name:"Czas zwykły",glyph:"○",desc:"Bez kosztu i bez efektu. Punkt odniesienia.",
+      effect:"brak efektu"},
+    slow:{id:"slow",name:"Spowolnienie",glyph:"◔",desc:"Każda ręczna kulka chłodzi reaktor o 2% i chroni artykuł chłodu.",
+      effect:"-2% ciepła / ręczną kulkę"},
+    fast:{id:"fast",name:"Przyspieszenie",glyph:"»",desc:"Gorętsza seria: +2% ciepła, ale co 7 ręcznych kulek +1 część z tempa.",
+      effect:"+2% ciepła, +1 część co 7 kulek"},
+    rewind:{id:"rewind",name:"Cofnięcie",glyph:"↩",desc:"Raz w serii kasuje naruszenie konstytucji i przywraca 2 punkty łańcucha.",
+      effect:"1 cofnięcie naruszenia / serię"}
+  });
+  const TIME_MODE_IDS = Object.freeze(Object.keys(TIME_MODES));
   const SCALE_THRESHOLDS = Object.freeze([8,16,28]);
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
@@ -456,6 +489,14 @@
         failures:0,recoveries:0,
         lastOutcome:"Kompilator otworzy się po pierwszym potwierdzonym śnie, 3 wysyłkach fabryki, po 8 prestiżach albo przy 1500 Iskrach. Reguły piszesz ty, automatyka ich nie wymyśla.",
         archived:null,activated:0,removed:0,refused:0,triggers:0,expired:0,
+        manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
+      constitution:{enabled:true,unlockedEver:false,rules:[],legitimacy:0,decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Konstytucja otworzy się po potwierdzonym śnie, regule Kompilatora, po 9 prestiżach albo przy 2000 Iskrach. Artykuł to zobowiązanie na serię, odmowa bez kary.",
+        archived:null,adopted:0,fulfilled:0,broken:0,refused:0,amended:0,
+        manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastSlotStreak:0,lastSlot:null},
+      time:{enabled:true,unlockedEver:false,mode:"normal",ballsLeft:0,rewindLeft:0,decisions:0,interventions:0,
+        failures:0,recoveries:0,lastOutcome:"Czas otworzy się z konstytucją: spowolnienie, przyspieszenie albo cofnięcie zmieniają ryzyko serii, nie tylko animację.",
+        archived:null,changes:0,refused:0,rewinds:0,partsFromFast:0,
         manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false}
     };
   }
@@ -498,7 +539,7 @@
     // żeby cofnięcie wersji gry nie kasowało postępu przyszłych warstw.
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
-        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && isObj(value)) {
+        if (id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && isObj(value)) {
           try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
         }
       }
@@ -765,7 +806,13 @@
       defect:!!b.defect,defectCause:typeof b.defectCause==="string"?b.defectCause.slice(0,220):null,
       reworked:!!b.reworked,
       cost:isObj(b.cost)?{parts:clamp(int(b.cost.parts,0),0,999),precedent:clamp(int(b.cost.precedent,0),0,99),
-        biomass:clamp(int(b.cost.biomass,0),0,99),coins:clamp(int(b.cost.coins,0),0,1000000000),sparks:clamp(int(b.cost.sparks,0),0,1000000)}:{parts:0,precedent:0,biomass:0,coins:0,sparks:0}}:null;
+        biomass:clamp(int(b.cost.biomass,0),0,99),coins:clamp(int(b.cost.coins,0),0,1000000000),sparks:clamp(int(b.cost.sparks,0),0,1000000)}:{parts:0,precedent:0,biomass:0,coins:0,sparks:0},
+      snapshot:isObj(b.snapshot)&&isObj(b.snapshot.forecast)?{blueprintId:typeof b.snapshot.blueprintId==="string"?b.snapshot.blueprintId.slice(0,160):null,
+        forecast:{qualityMean:clamp(num(b.snapshot.forecast.qualityMean,50),0,100),
+          shipCoins:clamp(int(b.snapshot.forecast.shipCoins,0),0,1000000000),
+          shipParts:clamp(int(b.snapshot.forecast.shipParts,0),0,999),
+          brandGain:clamp(int(b.snapshot.forecast.brandGain,1),0,9),
+          tables:clamp(int(b.snapshot.forecast.tables,0),0,10000)}}:null}:null;
     out.factory={...base.factory,...fc};
     out.factory.enabled=fc.enabled!==false;out.factory.unlockedEver=!!fc.unlockedEver;
     out.factory.blueprintId=typeof fc.blueprintId==="string"?fc.blueprintId.slice(0,160):null;
@@ -829,14 +876,48 @@
     out.policyCompiler.awaitingRecovery=!!pc.awaitingRecovery;
     out.policyCompiler.archived=isObj(pc.archived)?{rules:cleanRules(pc.archived.rules)}:null;
     out.policyCompiler.lastOutcome=typeof pc.lastOutcome==="string"?pc.lastOutcome.slice(0,340):base.policyCompiler.lastOutcome;
+    const cn=isObj(raw&&raw.constitution)?raw.constitution:{};
+    const cleanArticle=r=>isObj(r)&&own(CONSTITUTION_RULES,r.id)?{id:r.id,
+      progress:clamp(int(r.progress,0),0,35),hits:clamp(int(r.hits,0),0,35),
+      breaches:clamp(int(r.breaches,0),0,9),slots:Array.isArray(r.slots)?[...new Set(r.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
+      forecast:clamp(num(r.forecast,50),0,100)}:null;
+    const cleanArticles=list=>{const seen=new Set(),o=[];if(Array.isArray(list))for(const r of list){
+      const c=cleanArticle(r);if(c&&!seen.has(c.id)){seen.add(c.id);o.push(c);if(o.length>=2)break;}}return o;};
+    out.constitution={...base.constitution,...cn};
+    out.constitution.enabled=cn.enabled!==false;out.constitution.unlockedEver=!!cn.unlockedEver;
+    out.constitution.rules=out.constitution.enabled?cleanArticles(cn.rules):[];
+    out.constitution.legitimacy=clamp(int(cn.legitimacy,0),0,99);
+    for(const k of ["decisions","interventions","failures","recoveries","adopted","fulfilled","broken","refused","amended","manualBalls"])
+      out.constitution[k]=clamp(int(cn[k],0),0,1000000000);
+    out.constitution.manualBallsAtRefuse=clamp(int(cn.manualBallsAtRefuse,-999),-999,1000000000);
+    out.constitution.awaitingRecovery=!!cn.awaitingRecovery;
+    out.constitution.lastSlot=cn.lastSlot==null?null:clamp(int(cn.lastSlot,3),0,6);
+    out.constitution.lastSlotStreak=clamp(int(cn.lastSlotStreak,0),0,99);
+    out.constitution.archived=isObj(cn.archived)?{rules:cleanArticles(cn.archived.rules),
+      archivedLegitimacy:clamp(int(cn.archived.archivedLegitimacy,0),0,4)}:null;
+    out.constitution.lastOutcome=typeof cn.lastOutcome==="string"?cn.lastOutcome.slice(0,340):base.constitution.lastOutcome;
+    const tm=isObj(raw&&raw.time)?raw.time:{};
+    out.time={...base.time,...tm};
+    out.time.enabled=tm.enabled!==false;out.time.unlockedEver=!!tm.unlockedEver;
+    out.time.mode=out.time.enabled&&own(TIME_MODES,tm.mode)?tm.mode:"normal";
+    out.time.ballsLeft=out.time.mode==="normal"?0:clamp(int(tm.ballsLeft,0),0,35);
+    if(out.time.ballsLeft<=0)out.time.mode="normal";
+    out.time.rewindLeft=clamp(int(tm.rewindLeft,0),0,1);
+    for(const k of ["decisions","interventions","failures","recoveries","changes","refused","rewinds","partsFromFast","manualBalls"])
+      out.time[k]=clamp(int(tm[k],0),0,1000000000);
+    out.time.manualBallsAtRefuse=clamp(int(tm.manualBallsAtRefuse,-999),-999,1000000000);
+    out.time.awaitingRecovery=!!tm.awaitingRecovery;
+    out.time.archived=isObj(tm.archived)?{mode:own(TIME_MODES,tm.archived.mode)?tm.archived.mode:"normal",
+      ballsLeft:clamp(int(tm.archived.ballsLeft,0),0,35),rewindLeft:clamp(int(tm.archived.rewindLeft,0),0,1)}:null;
+    out.time.lastOutcome=typeof tm.lastOutcome==="string"?tm.lastOutcome.slice(0,340):base.time.lastOutcome;
     return out;
   }
   function ensureLayers(state) {
-    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler) {
+    if (!state.layers || !state.layers.fields || !state.layers.chain || !state.layers.recursion || !state.layers.topology || !state.layers.scale || !state.layers.liveTable || !state.layers.evolution || !state.layers.contractClauses || !state.layers.factions || !state.layers.factory || !state.layers.dreams || !state.layers.policyCompiler || !state.layers.constitution || !state.layers.time) {
       state.layers = sanitizeLayers(state.layers);
     }
     if (!Array.isArray(state.eventLog)) state.eventLog = [];
-    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163 };
+    if (!isObj(state.rngStreams)) state.rngStreams = { contracts: state.contractSeed || 1, fields: 17, chain: 29, recursion: 41, topology: 53, scale: 67, liveTable: 79, evolution: 97, contractClauses: 109, factions: 127, factory: 139, dreams: 151, policyCompiler: 163, constitution: 179, time: 191 };
     if (!Number.isFinite(Number(state.rngStreams.recursion))) state.rngStreams.recursion = 41;
     if (!Number.isFinite(Number(state.rngStreams.topology))) state.rngStreams.topology = 53;
     if (!Number.isFinite(Number(state.rngStreams.scale))) state.rngStreams.scale = 67;
@@ -847,6 +928,8 @@
     if (!Number.isFinite(Number(state.rngStreams.factory))) state.rngStreams.factory = 139;
     if (!Number.isFinite(Number(state.rngStreams.dreams))) state.rngStreams.dreams = 151;
     if (!Number.isFinite(Number(state.rngStreams.policyCompiler))) state.rngStreams.policyCompiler = 163;
+    if (!Number.isFinite(Number(state.rngStreams.constitution))) state.rngStreams.constitution = 179;
+    if (!Number.isFinite(Number(state.rngStreams.time))) state.rngStreams.time = 191;
     return state.layers;
   }
   function emitEvent(state, type, cause, detail) {
@@ -2076,14 +2159,17 @@
     const mods=bp.modules.map(m=>m.socketId+":"+m.type).sort().join(",");
     return ["bp1",bp.field?bp.field.law+"/"+bp.field.zone+"/"+bp.field.direction:"nofield",
       (bp.topology.edges||[]).join("+")||"notopo",bp.topology.membrane||"-",
-      "deep"+bp.deepSlot,mods||"nomod",traits||"notrait",layers.factions.faction].join("|").slice(0,160);
+      "deep"+bp.deepSlot,mods||"nomod",traits||"notrait",layers.factions.faction,
+      state.galaxy||"nogalaxy",state.doctrine||"nodoctrine",state.activeMutation||"nomutation"].join("|").slice(0,160);
   }
   let _factoryForecastCache={key:null,value:null};
   function factoryForecast(state,profileId,size){
     const prof=FACTORY_PROFILES[profileId]||FACTORY_PROFILES.balanced;
     const bpId=factoryBlueprintId(state),layers=ensureLayers(state);
     const key=[bpId,prof.id,size,state.stage||1,Math.round(state.heat||0),
-      Math.round(layers.liveTable.satiety),layers.factions.faction].join("#");
+      Math.round(layers.liveTable.satiety),layers.factions.faction,state.galaxy||"none",
+      state.doctrine||"none",state.activeMutation||"none",state.lastEmitterX||210,
+      state.lastEmitterPower||0,state.materials?JSON.stringify(state.materials):""].join("#");
     if(_factoryForecastCache.key===key)return _factoryForecastCache.value;
     const dist=sampleDistribution(state,{samples:40,seed:2718,aimX:state.lastEmitterX||210,
       material:prof.material==="copper"&&!(state.materials&&state.materials.copper>0)?"standard":prof.material});
@@ -2210,7 +2296,8 @@
       fc.batch={size,profile:prof.id,blueprintId:preview.blueprintId,phase:"testing",
         progress:0,need:prof.need,perf:0,perfBalls:0,routeBalls:0,coolBalls:0,hotBalls:0,
         centerBalls:0,edgeBalls:0,slots:[],quality:null,defect:false,defectCause:null,
-        reworked:false,cost:{...preview.cost}};
+        reworked:false,cost:{...preview.cost},snapshot:{blueprintId:preview.blueprintId,
+          forecast:{...preview.forecast}}};
       fc.decisions++;fc.unlockedEver=true;
       fc.lastOutcome=`Partia na taśmie: ${preview.detail}`;
       emitEvent(state,"factory.batch_started","player",fc.lastOutcome);
@@ -2219,7 +2306,8 @@
     if(raw==="ship"||raw==="scrap"||raw==="rework"){
       const b=fc.batch;
       if(!b||b.phase!=="decision")return{ok:false,reason:"Brak partii po teście widmowym: najpierw aktywna seria testowa."};
-      const prof=FACTORY_PROFILES[b.profile],forecast=factoryForecast(state,b.profile,b.size);
+      const prof=FACTORY_PROFILES[b.profile],
+        forecast=(b.snapshot&&b.snapshot.forecast)?b.snapshot.forecast:factoryForecast(state,b.profile,b.size);
       if(raw==="rework"){
         if(b.reworked)return{ok:false,reason:"Partia była już przerabiana: teraz wysyłka albo złom."};
         const cost={parts:Math.max(1,Math.ceil(b.cost.parts*0.4)),biomass:1};
@@ -2669,6 +2757,230 @@
     return triggered?{ok:true,...triggered,detail:pc.lastOutcome}:null;
   }
 
+  // P11: konstytucja + czas lite. Artykul to zobowiazanie na 35 recznych
+  // kulek z jawnym warunkiem, naruszeniem i prognoza; czas zmienia ryzyko
+  // serii. Offline nie lamie artykulow i nie farmi czasu.
+  function constitutionUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.constitution.unlockedEver||layers.dreams.confirmed>=1||
+      layers.policyCompiler.activated>=1||(state.prestiges||0)>=9||(state.sparks||0)>=2000;
+  }
+  function timeUnlocked(state){
+    const layers=ensureLayers(state);
+    return layers.time.unlockedEver||constitutionUnlocked(state);
+  }
+  function constitutionForecast(state,ruleId){
+    const layers=ensureLayers(state),heat=state.heat||0;
+    let chance={cool_head:heat<45?72:heat>80?18:48,
+      open_routes:layers.topology.edges.length>=3?42:layers.topology.edges.length?24:2,
+      no_monoculture:58,edge_rights:26,chain_oath:44}[ruleId]||40;
+    if(layers.factions.faction==="guardians"&&ruleId==="cool_head")chance+=8;
+    if(layers.factions.faction==="weavers"&&ruleId==="open_routes")chance+=8;
+    if(layers.time.mode==="slow"&&ruleId==="cool_head")chance+=10;
+    if(layers.time.mode==="fast"&&ruleId==="cool_head")chance-=10;
+    return clamp(Math.round(chance),2,92);
+  }
+  function constitutionCost(state,ruleId){
+    const cn=ensureLayers(state).constitution;
+    return{parts:cn.rules.length?7:4,precedent:cn.rules.length?3:2,
+      legitimacy:cn.amended>0&&cn.rules.length?1:0};
+  }
+  function constitutionConfig(state){
+    const cn=ensureLayers(state).constitution;
+    if(cn.enabled&&constitutionUnlocked(state))cn.unlockedEver=true;
+    return{enabled:cn.enabled,unlocked:constitutionUnlocked(state),
+      rules:cn.rules.map(r=>({...r,slots:[...r.slots],def:CONSTITUTION_RULES[r.id]})),
+      legitimacy:cn.legitimacy,maxRules:2,decisions:cn.decisions,interventions:cn.interventions,
+      failures:cn.failures,recoveries:cn.recoveries,adopted:cn.adopted,fulfilled:cn.fulfilled,
+      broken:cn.broken,refused:cn.refused,amended:cn.amended,awaitingRecovery:cn.awaitingRecovery,
+      lastOutcome:cn.lastOutcome,
+      catalog:CONSTITUTION_RULE_IDS.map(id=>({...CONSTITUTION_RULES[id],
+        active:cn.rules.some(r=>r.id===id),forecast:constitutionForecast(state,id),
+        cost:constitutionCost(state,id)}))};
+  }
+  function previewConstitutionRule(state,rule){
+    const layers=ensureLayers(state),cn=layers.constitution;
+    if(!cn.enabled)return{ok:false,reason:"Warstwa konstytucji jest wyłączona w prototypie."};
+    if(!constitutionUnlocked(state))return{ok:false,reason:"Konstytucja otworzy się po potwierdzonym śnie, regule Kompilatora, po 9 prestiżach albo przy 2000 Iskrach."};
+    const id=typeof rule==="string"?rule.replace(/^add:/,""):rule&&(rule.id||rule.rule);
+    const def=own(CONSTITUTION_RULES,id)?CONSTITUTION_RULES[id]:null;
+    if(!def)return{ok:false,reason:"Nieznany artykuł konstytucji."};
+    const cost=constitutionCost(state,id),forecast=constitutionForecast(state,id);
+    const canAfford=state.parts>=cost.parts&&layers.contractClauses.precedent>=cost.precedent&&cn.legitimacy>=cost.legitimacy;
+    return{ok:true,rule:id,def,cost,forecast,canAfford,active:cn.rules.some(r=>r.id===id),
+      detail:`${def.glyph} ${def.name}: WARUNEK ${def.condition}; cel ${def.target} trafień w 35 ręcznych kulkach, `+
+        `naruszenie: ${def.breach} (maks. ${def.maxBreaches}). Prognoza spełnienia ok. ${forecast}%. `+
+        `Koszt przyjęcia/zmiany: ${cost.parts} części, ${cost.precedent} Precedensów, ${cost.legitimacy} Legitymacji. `+
+        `Spełnienie: +3 Legitymacji i +6 części. Złamanie nie kasuje buildu ani offline nie łamie artykułu. `+
+        `Brak artykułu i odmowa zostają strategią; nowelizacja w trakcie serii kosztuje jak zmiana.`};
+  }
+  function applyConstitutionRule(state,rule){
+    const layers=ensureLayers(state),cn=layers.constitution;
+    if(!cn.enabled)return{ok:false,reason:"Warstwa konstytucji jest wyłączona w prototypie."};
+    if(!constitutionUnlocked(state))return{ok:false,reason:"Konstytucja otworzy się po potwierdzonym śnie, regule Kompilatora, po 9 prestiżach albo przy 2000 Iskrach."};
+    const raw=typeof rule==="string"?rule:rule&&rule.action?rule.action+(rule.id?":"+rule.id:""):"";
+    if(raw==="refuse"||raw==="manual"){
+      if(cn.rules.length)return{ok:false,reason:"Artykuły są aktywne: nowelizuj je albo dokończ serię. Odmowa dotyczy braku konstytucji."};
+      if(cn.manualBalls-cn.manualBallsAtRefuse<35&&cn.refused>0)
+        return{ok:false,reason:"Odmowa konstytucji już zapisana na tę serię: gra bez artykułów, bez spamu decyzji."};
+      cn.decisions++;cn.refused++;cn.unlockedEver=true;cn.manualBallsAtRefuse=cn.manualBalls;
+      cn.lastOutcome="Odmowa konstytucji: świat bez artykułów i bez kary. Zasady wrócą, gdy sam je uchwalisz.";
+      emitEvent(state,"constitution.refused","player",cn.lastOutcome);
+      return{ok:true,action:"refuse",detail:cn.lastOutcome};
+    }
+    if(raw.startsWith("amend:")||raw.startsWith("remove:")){
+      const id=raw.split(":")[1];
+      const idx=cn.rules.findIndex(r=>r.id===id);
+      if(idx<0)return{ok:false,reason:"Taki artykuł nie jest aktywny."};
+      const cost={parts:4,precedent:1};
+      if(state.parts<cost.parts||layers.contractClauses.precedent<cost.precedent)
+        return{ok:false,reason:`Nowelizacja kosztuje ${cost.parts} części i ${cost.precedent} Precedens. Masz ${state.parts} i ${layers.contractClauses.precedent}.`};
+      state.parts-=cost.parts;layers.contractClauses.precedent-=cost.precedent;
+      cn.rules.splice(idx,1);cn.decisions++;cn.amended++;cn.interventions++;
+      let recovered=false;
+      if(cn.awaitingRecovery){cn.recoveries++;cn.awaitingRecovery=false;recovered=true;}
+      cn.lastOutcome=`Nowelizacja: ${CONSTITUTION_RULES[id].name} uchylony za ${cost.parts} części i ${cost.precedent} Precedens. Build bez strat.`+
+        (recovered?" Powrót po złamanym artykule zaliczony.":"");
+      emitEvent(state,"constitution.amended","player",cn.lastOutcome);
+      return{ok:true,action:"amend",rule:id,cost,detail:cn.lastOutcome};
+    }
+    const preview=previewConstitutionRule(state,raw.startsWith("add:")?raw.slice(4):raw);
+    if(!preview.ok)return preview;
+    if(preview.active)return{ok:false,reason:`${preview.def.name} już obowiązuje: nowelizuj go albo dokończ serię.`};
+    if(cn.rules.length>=2)return{ok:false,reason:"Konstytucja ma maks. 2 artykuły naraz: nowelizuj jeden albo dokończ serię."};
+    if(!preview.canAfford)return{ok:false,reason:`Artykuł kosztuje ${preview.cost.parts} części, ${preview.cost.precedent} Precedensów i ${preview.cost.legitimacy} Legitymacji. Masz ${state.parts}, ${layers.contractClauses.precedent} i ${cn.legitimacy}.`};
+    state.parts-=preview.cost.parts;
+    layers.contractClauses.precedent-=preview.cost.precedent;
+    cn.legitimacy-=preview.cost.legitimacy;
+    cn.rules.push({id:preview.rule,progress:0,hits:0,breaches:0,slots:[],forecast:preview.forecast});
+    cn.decisions++;cn.adopted++;cn.unlockedEver=true;
+    cn.lastOutcome=`Artykuł uchwalony: ${preview.detail}`;
+    emitEvent(state,"constitution.adopted","player",cn.lastOutcome);
+    return{ok:true,action:"add",rule:preview.rule,cost:preview.cost,forecast:preview.forecast,detail:cn.lastOutcome};
+  }
+  function timeCost(mode){
+    return mode==="slow"?{parts:4,lucidity:1}:mode==="fast"?{parts:4,lucidity:0}:
+      mode==="rewind"?{parts:3,lucidity:2}:{parts:0,lucidity:0};
+  }
+  function timeConfig(state){
+    const tm=ensureLayers(state).time;
+    if(tm.enabled&&timeUnlocked(state))tm.unlockedEver=true;
+    return{enabled:tm.enabled,unlocked:timeUnlocked(state),mode:tm.mode,
+      def:TIME_MODES[tm.mode],ballsLeft:tm.ballsLeft,rewindLeft:tm.rewindLeft,
+      decisions:tm.decisions,interventions:tm.interventions,failures:tm.failures,
+      recoveries:tm.recoveries,changes:tm.changes,refused:tm.refused,rewinds:tm.rewinds,
+      partsFromFast:tm.partsFromFast,awaitingRecovery:tm.awaitingRecovery,lastOutcome:tm.lastOutcome,
+      catalog:TIME_MODE_IDS.map(id=>({...TIME_MODES[id],active:tm.mode===id,cost:timeCost(id)}))};
+  }
+  function previewTimeChange(state,change){
+    const layers=ensureLayers(state),tm=layers.time;
+    if(!tm.enabled)return{ok:false,reason:"Warstwa czasu jest wyłączona w prototypie."};
+    if(!timeUnlocked(state))return{ok:false,reason:"Czas otworzy się z konstytucją po śnie/Kompilatorze, po 9 prestiżach albo przy 2000 Iskrach."};
+    const mode=typeof change==="string"?change.replace(/^mode:/,""):change&&(change.mode||change.id);
+    const def=own(TIME_MODES,mode)?TIME_MODES[mode]:null;
+    if(!def)return{ok:false,reason:"Nieznany tryb czasu."};
+    const cost=timeCost(mode);
+    const canAfford=state.parts>=cost.parts&&layers.dreams.lucidity>=cost.lucidity;
+    return{ok:true,mode,def,cost,canAfford,active:tm.mode===mode,
+      detail:`${def.glyph} ${def.name}: ${def.desc} Efekt: ${def.effect}, przez 35 ręcznych kulek. `+
+        `Koszt: ${cost.parts} części i ${cost.lucidity} Świadomości snu. Automatyka i offline nie zużywają ani nie farmią czasu. `+
+        `Czas zwykły i odmowa zostają strategią; zmiana w trakcie serii zastępuje tryb jawnie.`};
+  }
+  function applyTimeChange(state,change){
+    const layers=ensureLayers(state),tm=layers.time;
+    if(!tm.enabled)return{ok:false,reason:"Warstwa czasu jest wyłączona w prototypie."};
+    if(!timeUnlocked(state))return{ok:false,reason:"Czas otworzy się z konstytucją po śnie/Kompilatorze, po 9 prestiżach albo przy 2000 Iskrach."};
+    const raw=typeof change==="string"?change:change&&change.action?change.action+(change.mode?":"+change.mode:""):"";
+    if(raw==="refuse"||raw==="manual"||raw==="normal"||raw==="mode:normal"){
+      if(tm.mode!=="normal"&&raw!=="normal"&&raw!=="mode:normal")
+        return{ok:false,reason:"Tryb czasu jest aktywny: wróć do czasu zwykłego albo dokończ serię."};
+      if(tm.mode==="normal"&&tm.manualBalls-tm.manualBallsAtRefuse<35&&tm.refused>0)
+        return{ok:false,reason:"Czas zwykły już zapisany na tę serię: bez spamu decyzji."};
+      tm.mode="normal";tm.ballsLeft=0;tm.rewindLeft=0;
+      tm.decisions++;tm.refused++;tm.unlockedEver=true;tm.manualBallsAtRefuse=tm.manualBalls;
+      tm.lastOutcome="Czas zwykły: seria bez spowolnienia, przyspieszenia i cofnięć, bez kary.";
+      emitEvent(state,"time.refused","player",tm.lastOutcome);
+      return{ok:true,action:"refuse",mode:"normal",detail:tm.lastOutcome};
+    }
+    const preview=previewTimeChange(state,raw);
+    if(!preview.ok)return preview;
+    if(preview.active)return{ok:false,reason:`${preview.def.name} już działa: zostało ${tm.ballsLeft} ręcznych kulek.`};
+    if(!preview.canAfford)return{ok:false,reason:`Tryb kosztuje ${preview.cost.parts} części i ${preview.cost.lucidity} Świadomości snu. Masz ${state.parts} i ${layers.dreams.lucidity}.`};
+    state.parts-=preview.cost.parts;layers.dreams.lucidity-=preview.cost.lucidity;
+    tm.mode=preview.mode;tm.ballsLeft=35;tm.rewindLeft=preview.mode==="rewind"?1:0;
+    tm.decisions++;tm.changes++;tm.unlockedEver=true;
+    tm.lastOutcome=`Czas zmieniony: ${preview.detail}`;
+    emitEvent(state,"time.changed","player",tm.lastOutcome);
+    return{ok:true,action:"mode",mode:preview.mode,cost:preview.cost,detail:tm.lastOutcome};
+  }
+  function advanceConstitutionTime(state,outcome,ctx){
+    const layers=ensureLayers(state),cn=layers.constitution,tm=layers.time;
+    if(!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
+    let detail=null;
+    if(tm.enabled&&timeUnlocked(state)){
+      tm.manualBalls++;
+      if(tm.mode!=="normal"&&tm.ballsLeft>0){
+        tm.ballsLeft--;
+        if(tm.mode==="slow"){state.heat=clamp(state.heat-2,0,100);tm.interventions++;}
+        else if(tm.mode==="fast"){state.heat=clamp(state.heat+2,0,100);tm.interventions++;
+          if(tm.manualBalls%7===0){state.parts+=1;tm.partsFromFast++;}}
+        if(tm.ballsLeft<=0){const doneMode=tm.mode;tm.mode="normal";tm.rewindLeft=0;
+          tm.lastOutcome=`Tryb ${TIME_MODES[doneMode].name} wygasł po serii: czas zwykły, bez kary za nieobecność.`;
+          detail=tm.lastOutcome;emitEvent(state,"time.expired","time",detail);}
+      }
+    }
+    if(!cn.enabled||!constitutionUnlocked(state))return detail?{ok:true,detail}:null;
+    cn.manualBalls++;
+    if(cn.lastSlot===slot)cn.lastSlotStreak++;else{cn.lastSlot=slot;cn.lastSlotStreak=1;}
+    if(!cn.rules.length)return detail?{ok:true,detail}:null;
+    const finished=[];
+    for(const r of cn.rules){
+      const def=CONSTITUTION_RULES[r.id];
+      if(!r.slots.includes(slot))r.slots.push(slot);
+      let hit=false,breach=false;
+      if(r.id==="cool_head"){hit=heat<60;breach=heat>=85;}
+      else if(r.id==="open_routes"){hit=(outcome.topologyEdges||[]).length>=2;breach=slot===3&&!hit;}
+      else if(r.id==="no_monoculture"){hit=false;breach=cn.lastSlotStreak>=4;}
+      else if(r.id==="edge_rights"){hit=slot===0||slot===6;breach=slot===3&&heat>=75;}
+      else if(r.id==="chain_oath"){hit=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="success");
+        breach=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="break");}
+      if(hit)r.hits++;
+      if(r.id==="no_monoculture")r.hits=r.slots.length;
+      if(breach){
+        if(tm.enabled&&tm.mode==="rewind"&&tm.rewindLeft>0){
+          tm.rewindLeft--;tm.rewinds++;tm.interventions++;
+          if(layers.chain.enabled)layers.chain.value=clamp(layers.chain.value+2,0,12);
+          tm.lastOutcome=`Cofnięcie czasu: naruszenie ${def.name} skasowane, łańcuch +2. Zostało ${tm.ballsLeft} kulek trybu.`;
+          detail=tm.lastOutcome;emitEvent(state,"time.rewound","time",detail);
+        }else r.breaches++;
+      }
+      r.progress++;
+      if(r.breaches>def.maxBreaches||r.progress>=35)finished.push(r);
+    }
+    for(const r of finished){
+      const def=CONSTITUTION_RULES[r.id];
+      cn.rules=cn.rules.filter(x=>x!==r);
+      const fulfilled=r.hits>=def.target&&r.breaches<=def.maxBreaches;
+      if(fulfilled){
+        cn.fulfilled++;cn.legitimacy=clamp(cn.legitimacy+3,0,99);state.parts+=6;
+        let recovered=false;
+        if(cn.awaitingRecovery){cn.recoveries++;cn.awaitingRecovery=false;recovered=true;}
+        cn.lastOutcome=`${def.name} spełniony: ${r.hits}/${def.target} trafień, naruszenia ${r.breaches}/${def.maxBreaches} `+
+          `(prognoza ${Math.round(r.forecast)}%). +3 Legitymacji, +6 części.${recovered?" Powrót po złamanym artykule zaliczony.":""}`;
+        emitEvent(state,"constitution.fulfilled","constitution",cn.lastOutcome);
+      }else{
+        cn.broken++;cn.failures++;cn.awaitingRecovery=true;
+        cn.lastOutcome=`${def.name} złamany: ${r.hits}/${def.target} trafień, naruszenia ${r.breaches}/${def.maxBreaches} `+
+          `(prognoza ${Math.round(r.forecast)}%). Build bez strat; powrót to spełnienie kolejnego artykułu albo nowelizacja.`;
+        emitEvent(state,"constitution.broken","constitution",cn.lastOutcome);
+      }
+      detail=cn.lastOutcome;
+    }
+    return detail?{ok:true,detail}:null;
+  }
+
+
   // P4: skala prestiżu. Paczka nie resetuje głównego biegu w kółko:
   // statystyczne cykle imperium rozwiązują się aktywną serią gracza,
   // a polityka decyduje o progach, bramkach i zachowaniu wcześniejszych warstw.
@@ -3100,7 +3412,7 @@
   }
   function setLayerEnabled(state, layerId, enabled) {
     const layers = ensureLayers(state);
-    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler")) {
+    if (!layers[layerId] || (layerId !== "fields" && layerId !== "chain" && layerId !== "recursion" && layerId !== "topology" && layerId !== "scale" && layerId !== "liveTable" && layerId !== "evolution" && layerId !== "contractClauses" && layerId !== "factions" && layerId !== "factory" && layerId !== "dreams" && layerId !== "policyCompiler" && layerId !== "constitution" && layerId !== "time")) {
       return { ok: false, reason: "Nieznana warstwa prototypu." };
     }
     const layer = layers[layerId];
@@ -3286,6 +3598,29 @@
     } else if (enabled && layerId === "policyCompiler") {
       if(layer.archived){layer.rules=layer.archived.rules||[];layer.archived=null;}
       emitEvent(state,"layer.enabled","prototype","Kompilator włączony; reguły i ładunki wróciły z archiwum bez duplikacji.");
+    }
+    else if (!enabled && layerId === "constitution") {
+      const legitimacy=layer.legitimacy||0,parts=Math.floor(legitimacy/5);state.parts+=parts;
+      layer.archived={rules:layer.rules.map(r=>({...r,slots:[...r.slots]})),archivedLegitimacy:legitimacy%5};
+      layer.legitimacy=0;layer.rules=[];
+      conversion={legitimacy,parts,archivedLegitimacy:legitimacy%5,
+        rate:"5 Legitymacji = 1 część, reszta i artykuły do archiwum; świat bez konstytucji"};
+      emitEvent(state,"layer.disabled","prototype",`Konstytucja wyłączona; ${legitimacy} Legitymacji zamieniono na ${parts} części, artykuły zarchiwizowane.`);
+    } else if (enabled && layerId === "constitution") {
+      if(layer.archived){layer.rules=layer.archived.rules||[];
+        layer.legitimacy=clamp(layer.archived.archivedLegitimacy||0,0,4);layer.archived=null;}
+      emitEvent(state,"layer.enabled","prototype","Konstytucja włączona; artykuły i reszta Legitymacji wróciły z archiwum.");
+    }
+    else if (!enabled && layerId === "time") {
+      layer.archived={mode:layer.mode,ballsLeft:layer.ballsLeft,rewindLeft:layer.rewindLeft};
+      const mode=layer.mode;layer.mode="normal";layer.ballsLeft=0;layer.rewindLeft=0;
+      conversion={mode,rate:"tryb czasu i pozostałe kulki do archiwum, bez konwersji walut"};
+      emitEvent(state,"layer.disabled","prototype",`Czas wyłączony; tryb ${mode} zarchiwizowany, seria zwykła.`);
+    } else if (enabled && layerId === "time") {
+      if(layer.archived){layer.mode=layer.archived.mode||"normal";
+        layer.ballsLeft=layer.archived.ballsLeft||0;layer.rewindLeft=layer.archived.rewindLeft||0;layer.archived=null;
+        if(layer.ballsLeft<=0)layer.mode="normal";}
+      emitEvent(state,"layer.enabled","prototype","Czas włączony; tryb i pozostałe kulki wróciły z archiwum bez duplikacji.");
     }
     else if (enabled && layerId === "topology") {
       if (layer.archived) {
@@ -4164,11 +4499,13 @@
     if(compilerResult)messages.push(compilerResult.detail);
     const factoryResult=advanceFactory(state,outcome);
     if(factoryResult&&factoryResult.phase==="decision")messages.push(factoryResult.detail);
+    const constitutionResult=advanceConstitutionTime(state,outcome,{chainResult});
+    if(constitutionResult)messages.push(constitutionResult.detail);
     const evolutionResult=updateEvolution(state,outcome,{coins});
     if(evolutionResult&&(evolutionResult.pendingChoice&&evolutionResult.detail.includes("może się utrwalić")||evolutionResult.bonusCoins>0))
       messages.push(evolutionResult.detail);
     checkAchievements(state);
-    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult };
+    return { coins:coins+(livingResult?livingResult.bonusCoins:0)+(evolutionResult?evolutionResult.bonusCoins:0), messages, contractResult, chainResult, fieldResult, topologyResult, scaleResult, livingResult, liveTableResult: livingResult, evolutionResult, clauseResult:contractResult?contractResult.clauseResult:null, clauseUpdate, factionUpdate, reactorResult, factoryResult, dreamResult, compilerResult, constitutionResult };
   }
 
   function recursionEligible(state, outcome, coins) {
@@ -5590,6 +5927,8 @@
       ["factory", "Fabryka stołów lite", factoryUnlocked(state), "Odblokuje się po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy 900 Iskrach albo 36 kontraktach. Twój blueprint ląduje na taśmie: profil linii, test widmowy aktywną serią, wysyłka/złom/przeróbka z przyczyną wady."],
       ["dreams", "Sny i hipotezy", dreamsUnlocked(state), "Odblokuje się po pierwszej partii fabryki, przy 2 Marki, po 7 prestiżach, przy 1200 Iskrach albo 42 kontraktach. Offline daje raport i hipotezy; trwały wgląd potwierdza aktywna seria, odmowa bez kary."],
       ["policyCompiler", "Kompilator polityk", policyCompilerUnlocked(state), "Odblokuje się po pierwszym potwierdzonym śnie, 3 wysyłkach fabryki, po 8 prestiżach albo przy 1500 Iskrach. Piszesz reguły z warunkiem, akcją, kosztem i prognozą; ładunki działają tylko na ręcznych kulkach."],
+      ["constitution", "Konstytucja", constitutionUnlocked(state), "Odblokuje się po potwierdzonym śnie, regule Kompilatora, po 9 prestiżach albo przy 2000 Iskrach. Artykuł to zobowiązanie na serię z warunkiem, naruszeniem i prognozą; odmowa bez kary."],
+      ["time", "Czas lite", timeUnlocked(state), "Odblokuje się z konstytucją. Spowolnienie, przyspieszenie albo cofnięcie zmieniają ryzyko serii, nie tylko animację; offline nie farmi czasu."],
       ["coresTree", "Drzewo Rdzeni", (state.cores || 0) > 0 || (state.galaxiesDone || []).length > 0 || ((state.trees || {}).cores || []).length > 0, "Odblokuje się, gdy pokonasz bossa etapu 5 w galaktyce i zdobędziesz Rdzeń."],
       ["automation", "Automatyzacja", !!(state.automation && state.automation.unlocked), "Odblokuje się przez badanie Auto-zrzut albo węzeł Rdzeń automatyzacji."],
       ["mastery", "Mistrzostwo", masteryXp > 0, "Odblokuje się, gdy kulka trafi moduł albo rozliczysz kulkę specjalną."]
@@ -5702,6 +6041,12 @@
         "W Kontraktach zobaczysz reguły z warunkiem, akcją, kosztem i prognozą. Ładunki działają tylko na ręcznych kulkach; brak reguły jest strategią.",
         0,1,"decyzja","contracts","Zobacz Kompilator");
     }
+    const constitution=ensureLayers(state).constitution;
+    if(constitutionUnlocked(state)&&constitution.enabled&&constitution.decisions===0&&!state.activeContract){
+      return goal("Konstytucja","Uchwal pierwszy artykuł albo graj bez zasad",
+        "W Kontraktach zobaczysz artykuły z warunkiem, naruszeniem, kosztem i prognozą na serię 35 ręcznych kulek. Czas lite zmienia ryzyko serii; odmowa bez kary.",
+        0,1,"decyzja","contracts","Zobacz konstytucję i czas");
+    }
     const evolution=ensureLayers(state).evolution;
     if(evolutionUnlocked(state)&&evolution.enabled&&evolution.pendingChoice){
       const p=evolution.pendingChoice,def=EVOLUTION_TRAITS[p.trait];
@@ -5762,7 +6107,7 @@
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
-    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, DECISION_DEFINITION, decisionRate,
+    SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, DECISION_DEFINITION, decisionRate,
     clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
@@ -5792,6 +6137,8 @@
     factoryUnlocked, factoryConfig, previewFactory, applyFactoryChoice, advanceFactory, applyFactoryHypothesis, factoryBlueprintId,
     dreamsUnlocked, dreamsConfig, previewDream, applyDreamChoice, advanceDreams, applyDreamHypothesis,
     policyCompilerUnlocked, policyCompilerConfig, previewPolicyRule, applyPolicyRule, advancePolicyCompiler, policyMaxRules,
+    constitutionUnlocked, constitutionConfig, previewConstitutionRule, applyConstitutionRule,
+    timeUnlocked, timeConfig, previewTimeChange, applyTimeChange, advanceConstitutionTime,
     setTopologyMembrane, saveTopologyBlueprint, applyTopologyBlueprint,
     startTopologyRoute, abandonTopologyRoute, spendBinder, stickyChargeDelta
   };

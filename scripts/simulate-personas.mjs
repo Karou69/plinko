@@ -1488,3 +1488,114 @@ assert.ok(dreamWins.refuse>0,"odmowa/brak snów i reguł wygrywa część seedó
 assert.ok(Object.values(p10Best).every(r=>r.confirmed>=1&&r.decisions>5),"każda persona potwierdza sen aktywną serią");
 assert.ok(dreamDecOn>dreamDecOff+1,"ablacja snów/Kompilatora zmienia decyzje");
 console.log("PERSONY P10 OK — werdykt wstępny: KEEP warunkowy snów i Kompilatora polityk (nie final product, feel do testu z Puszkiem)");
+
+// ---------- Persony P11: konstytucja + czas lite ----------
+// 16 seedów × 5 person = 80 kombinacji (review Puszka: nie 60).
+// Prawdziwe API rdzenia, outcome z rozkładu persony; ablacja osobno
+// wynik i decyzje.
+console.log("\nPersony P11 konstytucja+czas (16 seedów × 5 person = 80, 70 ręcznych kulek):");
+const P11_STRATEGIES={
+  refuse:{label:"odmowa/zwykły",article:null,mode:"normal"},
+  cool:{label:"chłód+spowolnienie",article:"cool_head",mode:"slow"},
+  route:{label:"trasy+zwykły",article:"open_routes",mode:"normal"},
+  diversity:{label:"różnorodność+cofnięcie",article:"no_monoculture",mode:"rewind"},
+  edge:{label:"krawędzie+przyspieszenie",article:"edge_rights",mode:"fast"},
+  chain:{label:"łańcuch+cofnięcie",article:"chain_oath",mode:"rewind"},
+  adaptive:{label:"adaptacyjna",article:"adaptive",mode:"adaptive"}
+};
+function runConstitutionPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
+  const strat=P11_STRATEGIES[strategyId],rand=rng(seed);
+  const s=C.defaultState(0);s.contractsDone=55;s.mutationOffers=[];s.prestiges=9;s.sparks=2500;
+  s.stage=5;s.highestStage=5;s.coins=10000;s.parts=80;s.balls=9999;
+  s.materials={heavy:999,light:999,copper:999};
+  const heats=[30,55,88],ctx=Math.abs(seed)%9;s.heat=heats[ctx%3];
+  s.layers.evolution.biomass=40;s.layers.contractClauses.precedent=60;
+  s.layers.dreams.confirmed=2;s.layers.dreams.lucidity=12;
+  // Konteksty niedoboru: odmowa ma wygrywac, gdy artykul/czas zjada zasoby.
+  if(ctx===0){s.parts=8;s.layers.contractClauses.precedent=2;s.layers.dreams.lucidity=0;s.layers.constitution.legitimacy=99;}
+  s.layers.policyCompiler.activated=2;s.layers.factory.shipped=4;
+  s.layers.topology.edges=ctx%3===0?["a","b","c"]:ctx%3===1?["a"]:[];
+  if(!layersEnabled){C.setLayerEnabled(s,"constitution",false);C.setLayerEnabled(s,"time",false);}
+  let decisions=0,interventions=0;
+  const start={coins:s.coins,parts:s.parts,precedent:s.layers.contractClauses.precedent,lucidity:s.layers.dreams.lucidity,legitimacy:s.layers.constitution.legitimacy};
+  const step=()=>{
+    if(!layersEnabled)return;
+    const cn=s.layers.constitution,tm=s.layers.time;
+    if(!strat.article){if(C.applyConstitutionRule(s,"refuse").ok)decisions++;
+      if(C.applyTimeChange(s,"refuse").ok)decisions++;return;}
+    if(cn.rules.length===0){
+      let article=strat.article;
+      if(article==="adaptive"){
+        article=C.CONSTITUTION_RULE_IDS.slice().sort((a,b)=>
+          C.previewConstitutionRule(s,b).forecast-C.previewConstitutionRule(s,a).forecast)[0];
+      }
+      if(C.applyConstitutionRule(s,"add:"+article).ok)decisions++;
+    }
+    if(tm.mode==="normal"){
+      let mode=strat.mode;
+      if(mode==="adaptive")mode=s.heat>70?"slow":s.heat<40?"fast":"rewind";
+      if(mode!=="normal"&&C.applyTimeChange(s,mode).ok)decisions++;
+    }
+  };
+  const slotWeights={fast:[.06,.12,.2,.24,.2,.12,.06],safe:[.04,.12,.22,.24,.22,.12,.04],
+    economic:[.07,.13,.2,.2,.2,.13,.07],experiment:[.16,.14,.14,.12,.14,.14,.16],
+    optimal:[.05,.12,.21,.24,.21,.12,.05]}[personaId];
+  for(let i=0;i<balls;i++){
+    if(i%35===0)step();
+    let aimSlot=3,roll=rand(),acc=0;
+    for(let sl=0;sl<7;sl++){acc+=slotWeights[sl];if(roll<=acc){aimSlot=sl;break;}}
+    const article=s.layers.constitution.rules[0];
+    if(layersEnabled&&article){
+      if(article.id==="edge_rights"&&rand()<0.45)aimSlot=rand()<0.5?0:6;
+      else if(article.id==="no_monoculture")aimSlot=i%7;
+      else if(article.id==="open_routes"&&rand()<0.4)aimSlot=rand()<0.5?1:5;
+    }
+    const heatTarget=article&&article.id==="cool_head"?28:heats[ctx%3];
+    s.heat=Math.max(5,Math.min(95,s.heat+(heatTarget-s.heat)*0.2+(rand()*2-1)*5));
+    const edges=s.layers.topology.edges.length>=2&&rand()<0.55?["a","b"]:[];
+    const beforeInterventions=s.layers.constitution.interventions+s.layers.time.interventions;
+    C.settleBall(s,{coins:(4+C.BOARD.slotMultipliers[aimSlot]*3)*C.heatPayoutMultiplier(s,s.heat),slotIndex:aimSlot,events:[],
+      material:"standard",heatAtSettle:s.heat,automated:false,countsForContract:true,
+      topologyEdges:edges,fieldCrossings:rand()<0.3?1:0});
+    interventions+=s.layers.constitution.interventions+s.layers.time.interventions-beforeInterventions;
+    if(s.coins<500)s.coins=500;
+    assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.constitution.legitimacy));
+  }
+  const cn=s.layers.constitution,tm=s.layers.time;
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*5
+    +(s.layers.contractClauses.precedent-start.precedent)*8
+    +(s.layers.dreams.lucidity-start.lucidity)*4+(cn.legitimacy-start.legitimacy)*8;
+  const score=net/balls+tm.rewinds*0.3-cn.broken*0.5+cn.recoveries*0.2;
+  return{persona:personaId,strategy:strategyId,score,decisions,interventions,
+    fulfilled:cn.fulfilled,broken:cn.broken,recoveries:cn.recoveries,legitimacy:cn.legitimacy,
+    rewinds:tm.rewinds,partsFromFast:tm.partsFromFast};
+}
+const P11_SEEDS=16,p11Wins={},p11Scores={};
+for(const id of Object.keys(P11_STRATEGIES)){p11Wins[id]=0;p11Scores[id]=[];}
+for(let seed=1;seed<=P11_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
+  let best=null;
+  for(const strategyId of Object.keys(P11_STRATEGIES)){
+    const r=runConstitutionPersona(personaId,strategyId,seed*31337+personaId.length*7919);
+    p11Scores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
+  }
+  p11Wins[best.strategy]++;
+}
+const p11Avg=Object.fromEntries(Object.entries(p11Scores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
+const p11Optimum=Math.max(...Object.values(p11Avg));
+const p11Within130=Object.entries(p11Avg).filter(([,v])=>v>=p11Optimum/1.3).map(([k])=>k);
+console.log("Strategie P11 per seed×persona:",JSON.stringify(p11Wins),"/",P11_SEEDS*5,
+  "średnie",JSON.stringify(Object.fromEntries(Object.entries(p11Avg).map(([k,v])=>[k,+v.toFixed(2)]))));
+console.log(`Strategie w 130% optimum: ${p11Within130.join(", ")} (${p11Within130.length}/7); odmowa wygrywa ${p11Wins.refuse}/80`);
+let p11On=0,p11Off=0,p11DecOn=0,p11DecOff=0;
+for(let seed=1;seed<=P11_SEEDS;seed++){
+  const on=runConstitutionPersona("economic","adaptive",seed*1234567,70,true);
+  const off=runConstitutionPersona("economic","adaptive",seed*1234567,70,false);
+  p11On+=on.score;p11Off+=off.score;p11DecOn+=on.decisions;p11DecOff+=off.decisions;
+}
+p11On/=P11_SEEDS;p11Off/=P11_SEEDS;p11DecOn/=P11_SEEDS;p11DecOff/=P11_SEEDS;
+console.log(`Ablacja konstytucji/czasu: wynik ${p11On.toFixed(2)} vs bez ${p11Off.toFixed(2)}, decyzje/35 ${C.decisionRate(p11DecOn,70).toFixed(1)} vs ${C.decisionRate(p11DecOff,70).toFixed(1)}`);
+assert.ok(p11Within130.length>=4,"co najmniej 4 strategie P11 w 130% optimum");
+assert.ok(Math.max(...Object.values(p11Wins))/80<=0.6,"jedna strategia P11 nie dominuje ponad 60%");
+assert.ok(p11Wins.refuse>0,"odmowa/brak konstytucji wygrywa część z 80 seedów");
+assert.ok(p11DecOn>p11DecOff+1,"ablacja P11 zmienia decyzje");
+console.log("PERSONY P11 OK — KEEP warunkowy konstytucji i czasu lite (nie final product)");
