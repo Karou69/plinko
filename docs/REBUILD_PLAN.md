@@ -276,3 +276,17 @@ i interwencje zamiast mnożnika za klikanie. Ocena personami botów:
 `npm run simulate:personas` (szybka, bezpieczna, ekonomiczna,
 eksperymentalna, optymalna) mierzy decyzje, interwencje, dominację praw
 i ablację, nie tylko dochód. Werdykt i liczby: raport P0+P1 poza repo.
+
+
+## P2: rekurencja lite
+
+Wdrożone jako pierwsze duże odkrycie po P1: jeden głęboki slot z głębią 1
+fizyczną i poziomem 2 statystycznym, decyzja wypłać/nurkuj, Głębia jako zasób,
+pieczęć wymuszająca zmianę celu, echo po sukcesie, polityki decyzji oraz
+wspólny blueprint stołu i sampler rozkładów używane też przez histogram
+przed/po zmianie prawa. Odblokowanie po pierwszym prestiżu albo przy 50 Iskrach.
+Warstwa ma własny namespace `layers.recursion`, flagę wyłączenia z konwersją
+10:1 na Iskry i archiwum konfiguracji. Automatyka/offline/boss nie farmią
+Głębi. Ocena: persony P2 i forced-strategy w `npm run simulate:personas`,
+pełna progresja z rozbiciem ENDGAME na czas aktywny/offline w
+`npm run simulate:full -- 42`. Werdykt i liczby: raport P2 poza repo.

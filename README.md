@@ -2,7 +2,8 @@
 
 Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
 reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
-galaktykach zmieniających fizykę, polach lokalnych i Łańcuchu Rezonansu (P0+P1).
+galaktykach zmieniających fizykę, polach lokalnych, Łańcuchu Rezonansu
+i rekurencji lite (P0+P1+P2).
 
 Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
 
@@ -32,7 +33,7 @@ npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
 npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
-npm run simulate:personas # persony botów P1: decyzje, dominacja praw, ablacja pól
+npm run simulate:personas # persony P1+P2: decyzje, dominacja praw, wypłata/nurkowanie
 ```
 
 Android:
@@ -80,3 +81,25 @@ z nowszego zapisu są zachowywane. Wyłączenie warstwy (prototypowo, przez
 części, przypisanie pola i wartość łańcucha trafiają do archiwum i wracają
 po ponownym włączeniu bez duplikacji. Fizyka pól działa identycznie w JS
 i WASM (`plinko_set_field`), co sprawdza benchmark parytetu.
+
+## Rekurencja lite (P2)
+
+Po pierwszym prestiżu albo przy 50 Iskrach odblokowuje się jeden głęboki slot.
+Gracz wybiera go za darmo (przeniesienie kosztuje 3 Głębie). Ręczna kulka
+w głębokim slocie wstrzymuje wypłatę: można wypłacić (+1 Głębia, chłodzenie,
+slot otwarty) albo nurkować do fizycznego mini-stołu z 5 slotami. Mini-stół
+dziedziczy blueprint stołu głównego: prawo pola działa w odwróconej strefie,
+a zwierciadło nadal kosztuje 16% wartości za aktywację. Po mini-stole gracz
+wypłaca albo schodzi na statystyczny poziom 2 (Zapaść/Powrót/Głębia/Echo/
+Serce) z rozkładu korygowanego blueprintem, ciepłem i łańcuchem. Nurkowanie
+pieczętuje głęboki slot na 2 ręczne kulki, sukces daje echo na następną kulkę,
+porażka może złamać łańcuch. Głębię wydaje się na Echo (+18% następnej kulki,
+4), Stabilizację (-25% ciepła i tarcza, 3) i przeniesienie slotu (3).
+Polityki: pytaj zawsze, wypłacaj małe, nurkuj poziom 1, nurkuj do poziomu 2.
+Automatyka, bliźniaki/echo, boss i offline nie wchodzą do rekurencji.
+
+Histogram przed/po zmianie prawa pokazuje sampler rozkładów (160 widm, ten sam
+seed przed i po), a przełączniki warstw w UI pokazują konwersję/archiwum przed
+wyłączeniem: pola 4:1 na części, łańcuch do archiwum, rekurencja 10:1 na Iskry
+z resztą Głębi i konfiguracją w archiwum. Baza i wcześniejsze warstwy zostają
+grywalne po wyłączeniu każdej warstwy.

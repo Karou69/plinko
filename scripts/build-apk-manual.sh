@@ -30,8 +30,8 @@ sed 's/<manifest /<manifest package="com.aistudio.plinkoimperium.xkmpzq" /' \
   --java "$WORK/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 36 \
-  --version-code 7 \
-  --version-name 2.3.0 \
+  --version-code 8 \
+  --version-name 2.5.0 \
   "$WORK/compiled/res.zip"
 
 "$JAVAC" -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
