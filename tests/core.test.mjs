@@ -2725,8 +2725,8 @@ test("Debug11: balans P12/P14 preview=kod, sfalszowana seria bez nagrody", () =>
   // koszty/nagrody jawne w preview i zgodne z kodem
   assert.match(C.previewCollapse(rich(), "route_collapse").detail, /koszt 4 części i 1 Precedensów.*Sukces: \+13 części/);
   assert.match(C.previewCollapse(rich(), "diversity_collapse").detail, /Sukces: \+7 części/);
-  assert.match(C.previewOrbit(rich(), "low_orbit").detail, /Koszt: 3 części i 1 Precedens\. Sukces: \+8 części/);
-  assert.match(C.previewEcho(rich(), "cool_echo").detail, /Koszt: 2 części i 1 Precedens\. Sukces: \+8 części/);
+  assert.match(C.previewOrbit(rich(), "low_orbit").detail, /Koszt: 3 części i 1 Precedens\. Sukces: części maleją/);
+  assert.match(C.previewEcho(rich(), "cool_echo").detail, /Koszt: 2 części i 1 Precedens\. Sukces: części maleją/);
   assert.match(C.previewUniverse(rich(), "cold").detail, /Koszt zmiany: 3 części i 1 Precedensów/);
   const a = rich(); a.layers.atlas.entries = ["atlas_cool"];
   assert.match(C.previewAtlasEntry(a, "atlas_cool").detail, /\+1 część co 14 chłodnych kulek\. Koszt włączenia: 2 części/);
@@ -2764,4 +2764,13 @@ test("Debug13: zegar offline high-water i capy importu P1", () => {
   const m = C.sanitizeState(JSON.parse(JSON.stringify(f)), 0);
   assert.ok(m.idleCoinAcc < 1 && m.offlineCoinAcc < 1);
   assert.equal(m.offers[0].progress, 0); assert.equal(m.offers[0].boss, false);
+});
+
+test("Debug15: hedge po buy przezywa reload", () => {
+  const s = C.defaultState(0); s.coins = 100000; s.parts = 100; s.prestiges = 20;
+  assert.equal(C.applyMarketChoice(s, "buy").ok, true);
+  assert.equal(C.applyMarketChoice(s, "hedge").ok, true);
+  const price = s.layers.market.hedge.price;
+  const back = C.parseSave(JSON.stringify(s), null, 2000);
+  assert.equal(back.layers.market.hedge.price, price);
 });

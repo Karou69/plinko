@@ -73,3 +73,5 @@ button[data-cooldown] { opacity: .6; }
   .contract-banner{height:3.55rem;flex-basis:3.55rem}
   .contract-banner .banner-inner{max-height:3.55rem}
 }
+
+.contract-banner.ui-banner-collapsed .recursion-bar.decision{display:block}

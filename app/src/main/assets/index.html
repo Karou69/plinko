@@ -13,7 +13,7 @@
 }
 html[data-theme="amoled"]{
   --bg:#000;--panel:#000;--panel2:#000;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);
-  --text:#e8eaed;--muted:#7d8590;--faint:#484f58;
+  --text:#e8eaed;--muted:#7d8590;--faint:#8b949e;
   --board:#000;--btn:#000;--btn-active:#0a0a0a;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -354,6 +354,8 @@ button[data-cooldown] { opacity: .6; }
   .contract-banner{height:3.55rem;flex-basis:3.55rem}
   .contract-banner .banner-inner{max-height:3.55rem}
 }
+
+.contract-banner.ui-banner-collapsed .recursion-bar.decision{display:block}
 </style>
   </head>
 <body>
@@ -759,10 +761,10 @@ button[data-cooldown] { opacity: .6; }
       need:7,volume:1,defect:0.15,quality:4,costMult:1,spread:11,
       desc:"Stałe tempo i standardowa kontrola: punkt odniesienia fabryki."},
     fast:{id:"fast",name:"Szybka",glyph:"»",tempo:"szybkie",material:"light",qc:"luźna",
-      need:5,volume:1.18,defect:0.32,quality:-4,costMult:1.0,spread:16,
+      need:5,volume:1.26,defect:0.27,quality:-4,costMult:0.95,spread:16,
       desc:"Szybka taśma, lekki materiał, luźna kontrola: dużo stołów, realne wady i reklamacje."},
     route:{id:"route",name:"Tkacka",glyph:"⌁",tempo:"trasowe",material:"copper",qc:"trasowa",
-      need:7,volume:1.15,defect:0.19,quality:2,costMult:0.95,spread:12,
+      need:7,volume:1.08,defect:0.19,quality:2,costMult:1.02,spread:12,
       desc:"Linia pod blueprint tras: jakość rośnie z trasami ≥2 krawędzi, środek psuje partię. Tożsamość Tkaczy."},
     cool:{id:"cool",name:"Chłodna",glyph:"✚",tempo:"chłodne",material:"heavy",qc:"temperaturowa",
       need:8,volume:0.96,defect:0.13,quality:3,costMult:1.12,spread:9,
@@ -1560,7 +1562,7 @@ button[data-cooldown] { opacity: .6; }
     // Debug10: hedge/lastTrade tylko z prawdziwa cena swojej epoki;
     // importowana cena 999 placila ~3k monet za darmo przy zmianie epoki.
     const cleanHedge=(h,epoch)=>isObj(h)&&int(h.epoch,-1)===epoch&&
-      int(h.price,-1)>=marketPriceAt(epoch).sell-6&&int(h.price,-1)<=marketPriceAt(epoch).sell?{price:int(h.price,0),epoch}:null;
+      int(h.price,-1)>=marketPriceAt(epoch).sell-6&&int(h.price,-1)<=marketPriceAt(epoch).sell+4?{price:int(h.price,0),epoch}:null;
     out.market.hedge=cleanHedge(mk.hedge,out.market.epoch);
     out.market.lastTrade=isObj(mk.lastTrade)&&["sell","buy"].includes(mk.lastTrade.kind)&&
       int(mk.lastTrade.epoch,-1)>=0&&int(mk.lastTrade.epoch,-1)<=out.market.epoch&&
@@ -1617,7 +1619,7 @@ button[data-cooldown] { opacity: .6; }
     for(const k of ["decisions","interventions","failures","recoveries","changes","refused","manualBalls"])
       out.universes[k]=clamp(int(un[k],0),0,1000000000);
     out.universes.manualBallsAtRefuse=clamp(int(un.manualBallsAtRefuse,-999),-999,1000000000);
-    out.universes.lastChangeManualBalls=clamp(int(un.lastChangeManualBalls,-999),-999,1000000000);
+    out.universes.lastChangeManualBalls=clamp(int(un.lastChangeManualBalls,-999),-999,out.universes.manualBalls);
     out.universes.awaitingRecovery=!!un.awaitingRecovery;
     out.universes.archived=isObj(un.archived)?{active:own(UNIVERSES,un.archived.active)?un.archived.active:"home",
       lastChangeManualBalls:clamp(int(un.archived.lastChangeManualBalls,-999),-999,1000000000)}:null;
@@ -3551,7 +3553,7 @@ button[data-cooldown] { opacity: .6; }
       detail:`${def.glyph} ${def.name}: WARUNEK ${def.condition}; cel ${def.target} trafień w 35 ręcznych kulkach, `+
         `naruszenie: ${def.breach} (maks. ${def.maxBreaches}). Prognoza spełnienia ok. ${forecast}%. `+
         `Koszt przyjęcia/zmiany: ${cost.parts} części, ${cost.precedent} Precedensów, ${cost.legitimacy} Legitymacji. `+
-        `Spełnienie: +3 Legitymacji, +12 części i zwrot 2 Precedensów (chłód +6 części i +2 Świadomości, trasy +6 części i +4 Spoiwa, krawędzie +4 części, łańcuch +2 Precedensy). Złamanie nie kasuje buildu ani offline nie łamie artykułu. `+
+        `Spełnienie: +3 Legitymacji, części maleją przy powtarzaniu praw (12→4, bonusy proporcjonalnie) i zwrot 2 Precedensów. Złamanie nie kasuje buildu ani offline nie łamie artykułu. `+
         `Brak artykułu i odmowa zostają strategią; nowelizacja w trakcie serii kosztuje jak zmiana.`};
   }
   function applyConstitutionRule(state,rule){
@@ -3683,7 +3685,7 @@ button[data-cooldown] { opacity: .6; }
       else if(r.id==="open_routes"){hit=(outcome.topologyEdges||[]).length>=2;breach=slot===3&&!hit&&heat>=75;}
       else if(r.id==="no_monoculture"){hit=false;breach=cn.lastSlotStreak>=4;}
       else if(r.id==="edge_rights"){hit=slot===0||slot===6;breach=slot===3&&heat>=75;}
-      else if(r.id==="edge_rights"){state.parts+=4;bonus=" Bonus krawędzi: +4 części.";}else if(r.id==="chain_oath"){hit=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="success");
+      else if(r.id==="edge_rights"){state.parts+=Math.ceil(rewardParts/3);bonus=` Bonus krawędzi: +${Math.ceil(rewardParts/3)} części.`;}else if(r.id==="chain_oath"){hit=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="success");
         breach=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="break"&&(ctx.chainResult.before||0)>=4);}
       if(hit)r.hits++;
       if(r.id==="no_monoculture")r.hits=r.slots.length;
@@ -3703,11 +3705,11 @@ button[data-cooldown] { opacity: .6; }
       cn.rules=cn.rules.filter(x=>x!==r);
       const fulfilled=r.hits>=def.target&&r.breaches<=def.maxBreaches;
       if(fulfilled){
-        const rewardParts=Math.max(4,12-Math.floor(cn.fulfilled/3)*2);cn.fulfilled++;cn.legitimacy=clamp(cn.legitimacy+3,0,99);state.parts+=rewardParts;layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);let bonus="";if(r.id==="cool_head"){layers.dreams.lucidity=clamp(layers.dreams.lucidity+2,0,12);state.parts+=6;bonus=" Bonus chłodu: +6 części, +2 Świadomości snu.";}else if(r.id==="open_routes"){layers.topology.binder=clamp((layers.topology.binder||0)+4,0,999);state.parts+=6;bonus=" Bonus tras: +6 części, +4 Spoiwa.";}else if(r.id==="edge_rights"){state.parts+=4;bonus=" Bonus krawędzi: +4 części.";}else if(r.id==="chain_oath"){layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);bonus=" Bonus łańcucha: +2 Precedensy.";}
+        const rewardParts=Math.max(4,12-Math.floor(cn.fulfilled/3)*2);cn.fulfilled++;cn.legitimacy=clamp(cn.legitimacy+3,0,99);state.parts+=rewardParts;layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);let bonus="";if(r.id==="cool_head"){layers.dreams.lucidity=clamp(layers.dreams.lucidity+2,0,12);state.parts+=Math.ceil(rewardParts/2);bonus=` Bonus chłodu: +${Math.ceil(rewardParts/2)} części, +2 Świadomości snu.`;}else if(r.id==="open_routes"){layers.topology.binder=clamp((layers.topology.binder||0)+4,0,999);state.parts+=Math.ceil(rewardParts/2);bonus=` Bonus tras: +${Math.ceil(rewardParts/2)} części, +4 Spoiwa.`;}else if(r.id==="edge_rights"){state.parts+=Math.ceil(rewardParts/3);bonus=` Bonus krawędzi: +${Math.ceil(rewardParts/3)} części.`;}else if(r.id==="chain_oath"){layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);bonus=" Bonus łańcucha: +2 Precedensy.";}
         let recovered=false;
         if(cn.awaitingRecovery){cn.recoveries++;cn.awaitingRecovery=false;recovered=true;}
         cn.lastOutcome=`${def.name} spełniony: ${r.hits}/${def.target} trafień, naruszenia ${r.breaches}/${def.maxBreaches} `+
-          `(prognoza ${Math.round(r.forecast)}%). +3 Legitymacji, +12 części, +2 Precedensy.${bonus}${recovered?" Powrót po złamanym artykule zaliczony.":""}`;
+          `(prognoza ${Math.round(r.forecast)}%). +3 Legitymacji, +${rewardParts} części, +2 Precedensy.${bonus}${recovered?" Powrót po złamanym artykule zaliczony.":""}`;
         emitEvent(state,"constitution.fulfilled","constitution",cn.lastOutcome);
       }else{
         cn.broken++;cn.failures++;cn.awaitingRecovery=true;
@@ -3895,7 +3897,7 @@ button[data-cooldown] { opacity: .6; }
       cl.active=null;
       const fulfilled=a.hits>=def.target;
       if(fulfilled){
-        cl.collapses++;state.parts+=def.reward;
+        const collapseReward=Math.max(3,def.reward-Math.floor(cl.collapses/3)*2);cl.collapses++;state.parts+=collapseReward;
         if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
         const isNew=!at.entries.includes(def.entry)&&
           !(at.archived&&at.archived.entries.includes(def.entry));
@@ -3906,7 +3908,7 @@ button[data-cooldown] { opacity: .6; }
         let recovered=false;
         if(cl.awaitingRecovery){cl.recoveries++;cl.awaitingRecovery=false;recovered=true;}
         cl.lastOutcome=`${def.name} spełniony: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
-          `+${def.reward} części, +2 Legitymacji${isNew?`, nowy wpis atlasu: ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name}`:", wpis atlasu już znany"}.`+
+          `+${collapseReward} części, +2 Legitymacji${isNew?`, nowy wpis atlasu: ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name}`:", wpis atlasu już znany"}.`+
           `${recovered?" Powrót po złym kolapsie zaliczony.":""}`;
         emitEvent(state,"collapse.fulfilled","collapse",cl.lastOutcome);
       }else{
@@ -4194,7 +4196,7 @@ button[data-cooldown] { opacity: .6; }
       active:!!(ob.active&&ob.active.id===id),
       detail:`${def.glyph} ${def.name}: ${def.desc} Efekt przez 35 ręcznych kulek: ${def.effect}. `+
         `Warunek: ${def.condition}, cel ${def.target} trafień. Prognoza ok. ${forecast}%. `+
-        `Koszt: ${cost.parts} części i ${cost.precedent} Precedens. Sukces: +8 części. `+
+        `Koszt: ${cost.parts} części i ${cost.precedent} Precedens. Sukces: części maleją przy powtarzaniu (8→3). `+
         `Porażka bez kasowania buildu; brak orbity i odmowa zostają strategią.`};
   }
   function applyOrbit(state,orbitId){
@@ -4246,7 +4248,7 @@ button[data-cooldown] { opacity: .6; }
       active:!!(ec.active&&ec.active.id===id),
       detail:`${def.glyph} ${def.name}: ${def.desc} Warunek przez 35 ręcznych kulek: ${def.condition}, cel ${def.target} trafień. `+
         `Prognoza ok. ${forecast}%. Koszt: ${cost.parts} części i ${cost.precedent} Precedens. `+
-        `Sukces: +8 części i +1 Legitymacji. Porażka bez kasowania buildu; brak echa i odmowa zostają strategią.`};
+        `Sukces: części maleją przy powtarzaniu (8→3) i +1 Legitymacji. Porażka bez kasowania buildu; brak echa i odmowa zostają strategią.`};
   }
   function applyEcho(state,echoId){
     const layers=ensureLayers(state),ec=layers.echoes;
@@ -4543,13 +4545,13 @@ button[data-cooldown] { opacity: .6; }
     if(a.progress<35)return null;
     br.active=null;
     if(a.hits>=a.target){
-      br.wins++;state.parts+=8+(a.id==="edge_tax"||a.id==="diversity_audit"?4:0);layers.contractClauses.precedent+=3;
+      const bossReward=Math.max(3,(a.id==="edge_tax"||a.id==="diversity_audit"?12:8)-Math.floor(br.wins/3)*2);br.wins++;state.parts+=bossReward;layers.contractClauses.precedent+=3;
       if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
       let recovered=false;
       if(br.awaitingRecovery){br.recoveries++;br.awaitingRecovery=false;recovered=true;}
       br.targetRelief=0;
       br.lastOutcome=`Regulator pokonany (${def.name}): ${a.hits}/${a.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
-        `+${a.id==="edge_tax"||a.id==="diversity_audit"?12:8} części, +3 Precedensy, +2 Legitymacji.${recovered?" Powrót po porażce zaliczony.":""}`;
+        `+${bossReward} części, +3 Precedensy, +2 Legitymacji.${recovered?" Powrót po porażce zaliczony.":""}`;
       emitEvent(state,"bossRegulator.won","bossRegulator",br.lastOutcome);
     }else{
       br.failures++;br.awaitingRecovery=true;
@@ -6081,10 +6083,10 @@ button[data-cooldown] { opacity: .6; }
               return (a.x<150&&b.x<150)||(a.x>270&&b.x>270);}).length;
             const edgeBonus=route.id==="edge"&&outerEdges>=1?1:0;
             const rewardBinder=3+lawBonus+edgeBonus;
-            t.binder=clamp(t.binder+rewardBinder,0,999); state.parts+=2; t.routesDone+=1;
+            t.binder=clamp(t.binder+rewardBinder,0,999); const routeParts=Math.max(0,2-Math.floor((t.routesDone||0)/5)); state.parts+=routeParts; t.routesDone+=1;
             if(route.id==="edge")state.heat=clamp(state.heat-4,0,100); // edges: Spoiwo/części/chłodzenie kosztem monet
             binderGained+=rewardBinder;
-            routeResult={id:route.id,done:true,progress:route.progress,target:def.target,ballsLeft:route.ballsLeft,rewardBinder,rewardParts:2,lawBonus,edgeBonus,outerEdges};
+            routeResult={id:route.id,done:true,progress:route.progress,target:def.target,ballsLeft:route.ballsLeft,rewardBinder,rewardParts:routeParts,lawBonus,edgeBonus,outerEdges};
             t.lastOutcome=`${def.name} ukończony: +${rewardBinder} Spoiwa i +2 części${lawBonus?" (premia za prawo inne niż lepkie)":""}${edgeBonus?" (szyna brzegowa +1 Spoiwo)":""}${route.id==="edge"?" i -4% ciepła":""}.`;
             t.route=null; messages.push(t.lastOutcome);
             emitEvent(state,"topology.route_done","player",t.lastOutcome);
