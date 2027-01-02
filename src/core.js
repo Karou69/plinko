@@ -7032,11 +7032,15 @@
     // modułu, żeby kolizja poniżej ją odbiła zamiast przelotu.
     if (options && options.externalIntegrate && ball.tableDepth !== 1 &&
         Number.isFinite(ball._prevX) && Number.isFinite(ball._prevY)) {
-      for (const mod of [...board.modules, ...board.pegs]) {
+      // Tylko moduły: kołki obsługuje WASM. Sweep po kołkach cofał kulkę
+      // na powierzchnię kołka co krok, przyklejając ją na telefonie.
+      for (const mod of board.modules) {
         const placed0 = mod.socketId ? state.placedModules[mod.socketId] : null;
         if (mod.socketId && (!placed0 || placed0.hp <= 0)) continue;
         const sum = mod.r + ball.r;
         if (Math.hypot(ball.x - mod.x, ball.y - mod.y) < sum) continue;
+        // Prev już na/w powierzchni modułu = kontakt, nie przelot.
+        if (Math.hypot(ball._prevX - mod.x, ball._prevY - mod.y) < sum + 1) continue;
         const sx = ball.x - ball._prevX, sy = ball.y - ball._prevY;
         const len2 = sx * sx + sy * sy;
         if (len2 < 1) continue;
@@ -7225,7 +7229,7 @@
         ball._anchorT = 0; ball._anchorX = ball.x; ball._anchorY = ball.y;
         const n = ball._unsticks = (ball._unsticks || 0) + 1;
         ball.y -= 14;
-        ball.vx = (ball.x < BOARD.width / 2 ? -1 : 1) * (160 + 55 * n);
+        ball.vx = (ball.x < BOARD.width / 2 ? -1 : 1) * Math.min(280, 160 + 55 * n);
         ball.vy = -(120 + 40 * n);
         ball._unstickGrace = ball.age + 0.7;
         events.push("unstick");
