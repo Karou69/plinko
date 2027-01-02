@@ -361,6 +361,7 @@ button[data-cooldown] { opacity: .6; }
 .contract-banner.ui-banner-collapsed .banner-inner:has(.recursion-bar.decision)::after{display:none}
 @media (max-width:400px){.deep-slot-row{grid-template-columns:repeat(4,1fr)}}
 #toast{pointer-events:none}
+#toast{max-height:25%}
 </style>
   </head>
 <body>
@@ -766,7 +767,7 @@ button[data-cooldown] { opacity: .6; }
       need:7,volume:1,defect:0.15,quality:4,costMult:1,spread:11,
       desc:"Stałe tempo i standardowa kontrola: punkt odniesienia fabryki."},
     fast:{id:"fast",name:"Szybka",glyph:"»",tempo:"szybkie",material:"light",qc:"luźna",
-      need:5,volume:1.45,defect:0.22,quality:0,costMult:0.9,spread:16,
+      need:5,volume:1.30,defect:0.22,quality:0,costMult:0.9,spread:16,
       desc:"Szybka taśma, lekki materiał, luźna kontrola: dużo stołów, realne wady i reklamacje."},
     route:{id:"route",name:"Tkacka",glyph:"⌁",tempo:"trasowe",material:"copper",qc:"trasowa",
       need:7,volume:1.08,defect:0.19,quality:2,costMult:1.02,spread:12,
@@ -1401,7 +1402,7 @@ button[data-cooldown] { opacity: .6; }
     const cleanBatch=b=>isObj(b)&&FACTORY_BATCH_SIZES.includes(int(b.size,0))?{
       size:int(b.size,10),profile:own(FACTORY_PROFILES,b.profile)?b.profile:"balanced",
       blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
-      phase:b.phase==="decision"&&int(b.progress,0)>=(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)?"decision":"testing",
+      phase:b.phase==="decision"&&int(b.perfBalls,0)>=((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0))?"decision":"testing",
       progress:clamp(int(b.progress,0),0,20),need:(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0),
       perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),
       routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
@@ -3132,8 +3133,8 @@ button[data-cooldown] { opacity: .6; }
     if(b.profile==="route")perf+=((outcome.topologyEdges||[]).length>=2?1.2:-0.5)+(slot===3?-0.7:0);
     if(b.profile==="cool")perf+=(heat<45?1:heat>85?-1.4:0);
     if(outcome.material===prof.material)perf+=0.3;
-    b.perf+=perf;if(!outcome.reserved){b.perfBalls++;b.progress++;}
-    if(b.perfBalls<b.need)return{ok:true,progress:b.progress,need:b.need,phase:"testing"};
+    b.perf+=perf;b.perfSamples=(b.perfSamples||0)+1;if(!outcome.reserved){b.perfBalls++;b.progress++;}
+    if((b.perfSamples||0)<b.need)return{ok:true,progress:b.progress,need:b.need,phase:"testing"};
     const forecast=factoryForecast(state,b.profile,b.size);
     const perfAvg=b.perf/Math.max(1,b.perfBalls);
     const diversity=b.slots.length;

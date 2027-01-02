@@ -80,3 +80,4 @@ button[data-cooldown] { opacity: .6; }
 .contract-banner.ui-banner-collapsed .banner-inner:has(.recursion-bar.decision)::after{display:none}
 @media (max-width:400px){.deep-slot-row{grid-template-columns:repeat(4,1fr)}}
 #toast{pointer-events:none}
+#toast{max-height:25%}
