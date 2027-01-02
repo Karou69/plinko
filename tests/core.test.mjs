@@ -3128,3 +3128,12 @@ test("P13 refuse preview: canSell/canBuy/canHedge zgodne z blokada (patch Puszka
   assert.equal(pv.canSell, false); assert.equal(pv.canBuy, false); assert.equal(pv.canHedge, false);
   assert.equal(C.marketConfig(s).refusedEpoch, s.layers.market.epoch);
 });
+
+test("audyt od zera: import z prestiges-string nie daje balls=NaN", () => {
+  for (const raw of [{ prestiges: "x" }, { prestiges: "x", balls: "y" }, { prestiges: {}, balls: [] }]) {
+    const s = C.sanitizeState(raw, 1000);
+    assert.ok(Number.isFinite(s.balls) && s.balls >= 0, `balls=${s.balls}`);
+    const walk = (v) => { if (typeof v === "number") assert.ok(Number.isFinite(v)); else if (v && typeof v === "object") Object.values(v).forEach(walk); };
+    walk(s);
+  }
+});

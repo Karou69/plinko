@@ -543,7 +543,7 @@
   const DECISION_DEFINITION = "Decyzja znacząca: świadomy wybór zmieniający konfigurację, ryzyko albo następną kulkę (prawo/strefa, preset/trasa, kontrakt/mutacja, rekurencja, polityka/próg/paczka, wydanie zasobu). Sam rzut, losowy aim, automatyka i fizyka nie liczą się. Raportujemy decyzje/35 ręcznych kulek; interwencje (wydanie zasobu w serii) osobno/35.";
   function decisionRate(decisions, balls) { return balls > 0 ? decisions * 35 / balls : 0; }
 
-  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+  function clamp(v, min, max) { v = Number(v); if (Number.isNaN(v)) v = min; if (!Number.isFinite(max)) max = min; return Math.max(min, Math.min(max, v)); } // audyt od zera: NaN max (np. prestiges:"x" -> maxBalls) dawal balls=NaN po imporcie
   function round1(v) { return Math.round(v * 10) / 10; }
   function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
   const own=(o,k)=>typeof k==="string"&&Object.hasOwn(o,k);
