@@ -957,8 +957,8 @@
     const cleanBatch=b=>isObj(b)&&FACTORY_BATCH_SIZES.includes(int(b.size,0))?{
       size:int(b.size,10),profile:own(FACTORY_PROFILES,b.profile)?b.profile:"balanced",
       blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
-      phase:b.phase==="decision"&&int(b.perfBalls,0)>=((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0))?"decision":"testing",
-      progress:clamp(int(b.progress,0),0,20),need:(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0),
+      phase:b.phase==="decision"&&int(b.perfSamples,0)>=(b.reworked?3:((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0)))?"decision":"testing",
+      progress:clamp(int(b.progress,0),0,20),need:b.reworked?3:((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0)),
       perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),perfSamples:clamp(int(b.perfSamples,0),0,20),
       routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
       hotBalls:clamp(int(b.hotBalls,0),0,20),centerBalls:clamp(int(b.centerBalls,0),0,20),
@@ -1303,7 +1303,7 @@
   }
   function topologyUnlocked(state) {
     const layers = ensureLayers(state);
-    return layers.topology.unlockedEver || layers.topology.edges.length > 0 ||
+    return layers.topology.unlockedEver || (Array.isArray(layers.topology.edges) && layers.topology.edges.length > 0) ||
       layers.recursion.entries >= 3 || (state.sparks || 0) >= 100 ||
       ((state.prestiges || 0) >= 2 && layers.recursion.slotChosen);
   }
@@ -2483,9 +2483,15 @@
       (prof.id==="cool"&&layers.factions.faction==="guardians")?4:0;
     const qualityMean=clamp(58+prof.quality+(dist.meanPayout-14)*0.55+routeBonus+coolBonus+factionBonus
       -dist.edgeRate*14-(state.heat||0)*0.045,5,97);
-    const defectChance=clamp(prof.defect+dist.edgeRate*0.22+(state.heat||0)/900
+    const defectBase=clamp(prof.defect+dist.edgeRate*0.22+(state.heat||0)/900
       -(prof.id==="route"?dist.routeRate*0.22:dist.routeRate*0.05)
       -(prof.id==="cool"&&(state.heat||0)<45?0.05:0),0.02,0.68);
+    // Prawdziwa wada: quality<55 LUB rng<defectBase*0.55. Preview pokazuje
+    // szanse efektywna (jakosc ~N(qualityMean, spread*0.75)), nie sama baze,
+    // inaczej balanced/fast obiecywaly 30% przy realnych 40-89%.
+    const _z=(55-qualityMean)/Math.max(4,prof.spread*0.75);
+    const _pQuality=1/(1+Math.exp(-1.702*_z)); // przyblizenie CDF normalnego
+    const defectChance=clamp(1-(1-_pQuality)*(1-defectBase*0.55),0.01,0.92);
     const unitCoins=2.3+(state.stage||1)*0.9;
     const tables=Math.round(size*prof.volume);
     const shipCoins=Math.round(tables*unitCoins*(qualityMean/68)*(1-defectChance*0.55));
@@ -2494,7 +2500,7 @@
       edgeRate:dist.edgeRate,routeRate:dist.routeRate,boundaryRate:dist.boundaryRate,
       qualityMean,qualityP10:clamp(qualityMean-prof.spread*1.28,0,100),
       qualityP90:clamp(qualityMean+prof.spread*1.28,0,100),
-      defectChance,shipCoins,shipParts:Math.max(1,Math.round(tables/14)),
+      defectChance,defectBase,shipCoins,shipParts:Math.max(1,Math.round(tables/14)),
       brandGain:qualityMean>=65?2:1,need:prof.need+(size>=200?7:size<=10?-2:0),
       cause:dist.edgeRate>0.34?"blueprint jest krawędziowy: wady będą z krawędzi stołu":
         dist.routeRate<0.12&&prof.id==="route"?"blueprint ma słabe trasy: linia tkacka nie ma czego certyfikować":
@@ -2513,7 +2519,7 @@
       precedent:Math.ceil(base.precedent*prof.costMult),
       biomass:Math.ceil(base.biomass*prof.costMult),
       coins:Math.round(size*(0.8+stage*0.7)*prof.costMult),
-      sparks:size>=200?200:size>=50?40:0};
+      sparks:size>=200?40:size>=50?12:0};
   }
   function parseFactoryOptions(options){
     if(typeof options==="string"){const[a,b]=options.split(":");return{size:int(a,50),profile:b||null};}
@@ -2675,9 +2681,10 @@
   }
   function advanceFactory(state,outcome){
     const layers=ensureLayers(state),fc=layers.factory,b=fc.batch;
-    if(!fc.enabled||!b||b.phase!=="testing"||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    if(!fc.enabled||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    fc.manualBalls++; // takze bez partii: odmowa odnawia sie po 35 kulkach
+    if(!b||b.phase!=="testing")return null;
     if(outcome.reserved){if(!b.inFlight)return null;b.inFlight--;}
-    fc.manualBalls++;
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
     if(!b.slots.includes(slot))b.slots.push(slot);
     if((outcome.topologyEdges||[]).length>=2)b.routeBalls++;
@@ -2701,7 +2708,7 @@
     let quality=forecast.qualityMean+(perfAvg-1.6)*7+(diversity-4)*1.6+(b.reworked?8:0)
       +(rng()*2-1)*prof.spread-(drift?6:0);
     quality=clamp(quality,0,100);
-    const defectChance=clamp(forecast.defectChance*(b.reworked?0.45:1)
+    const defectChance=clamp((forecast.defectBase!=null?forecast.defectBase:forecast.defectChance)*(b.reworked?0.45:1)
       +(b.hotBalls/Math.max(1,b.perfBalls))*0.18-(b.routeBalls/Math.max(1,b.perfBalls))*0.06,0.01,0.8);
     const defect=quality<55||rng()<defectChance*0.55;
     b.quality=quality;b.defect=defect;b.phase="decision";
@@ -5104,6 +5111,9 @@
     s.contractsFailed = clamp(int(s.contractsFailed, 0), 0, 1e9);
     s.bossesDone = clamp(int(s.bossesDone, 0), 0, 1e9);
     s.drops = clamp(int(s.drops, 0), 0, 1e12);
+    s.runDrops = clamp(int(s.runDrops, 0), 0, 1e12);
+    s.createdAt = clamp(int(s.createdAt, now || Date.now()), 0, (now || Date.now()) + 3600000);
+    s.migratedFrom = LEGACY_KEYS.includes(s.migratedFrom) ? s.migratedFrom : null;
     s.centerHits = clamp(int(s.centerHits, 0), 0, 1e12);
     s.overheats = clamp(int(s.overheats, 0), 0, 1e9);
     s.materials = { heavy: 0, light: 0, copper: 0, ...(isObj(s.materials) ? s.materials : {}) };
@@ -5185,7 +5195,7 @@
     s.trees = isObj(s.trees) ? Object.fromEntries(Object.keys(TREES).map((k) => [k, s.trees[k]])) : {};
     for (const treeId of Object.keys(TREES)) {
       const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
-      s.trees[treeId] = owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id));
+      s.trees[treeId] = [...new Set(owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id)))];
     }
     s.challengeTokens = clamp(int(s.challengeTokens, 0), 0, 1000000);
     s.mastery = isObj(s.mastery) ? { modules: s.mastery.modules, materials: s.mastery.materials } : {};
@@ -5204,6 +5214,10 @@
     s.contractsSinceMutation = clamp(int(s.contractsSinceMutation, 0), 0, 99);
     // Stary zapis v8 bez seenUnlocks: obecne odblokowania uznaj za widziane,
     // żeby aktualizacja nie zasypała gracza toastami o dawnych warstwach.
+    // Warstwy sanityzowane PRZED seenUnlocks: layerUnlocks chodzi po
+    // s.layers, a surowy czesciowy zapis (namespace'y bez ksztaltu, np.
+    // topology bez edges) crashowal sanitizeState i gubil postep.
+    s.layers = sanitizeLayers(raw.layers);
     s.seenUnlocks = Array.isArray(raw.seenUnlocks)
       ? [...new Set(raw.seenUnlocks.filter((id) => LAYER_IDS.includes(id)))]
       : layerUnlocks(s).filter((l) => l.unlocked).map((l) => l.id);
@@ -5214,7 +5228,6 @@
     s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 0.999999);
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 0.999999);
     s.schemaVersion = clamp(int(s.schemaVersion, 1), 1, 999);
-    s.layers = sanitizeLayers(raw.layers);
     const RNG_KEYS=["contracts","fields","chain","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","bossRegulator"];
     s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41 };
     if (isObj(raw.rngStreams)) for (const k of RNG_KEYS) if (k in raw.rngStreams) s.rngStreams[k]=raw.rngStreams[k];
@@ -5291,7 +5304,8 @@
       try { raw = JSON.parse(raw.payload); } catch (_) { return { ok: false, reason: "Uszkodzony payload zapisu." }; }
     }
     if (!isObj(raw)) return { ok: false, reason: "Zapis nie jest obiektem stanu gry." };
-    return { ok: true, state: sanitizeState(raw, now || Date.now()) };
+    try { return { ok: true, state: sanitizeState(raw, now || Date.now()) }; }
+    catch (_) { return { ok: false, reason: "Zapis ma uszkodzona strukture warstw." }; }
   }
 
   function maxBalls(state) {
@@ -5586,11 +5600,23 @@
       researchDataGained, message, stageAdvanced, coreEarned, contract: c, clauseResult, factionResult };
   }
 
+  // Kill na ostatniej kulce kontraktu: rezerwacja zjada ballsLeft, lot
+  // ginie przy reloadzie. Kontrakt konczy sie jako porazka (ubezpieczenie,
+  // pocieszenie, dane), nie soft-lock z jedynym wyjsciem abandon.
+  function settleExhaustedContract(state) {
+    const c = state.activeContract;
+    if (!c || (c.ballsLeft || 0) > 0 || (c.inFlight || 0) > 0) return null;
+    if (ensureLayers(state).recursion.pending) return null;
+    return finalizeContract(state, "failure", "ostatnia kulka przepadla przy zamknieciu aplikacji");
+  }
+
   function abandonContract(state) {
     if (ensureLayers(state).recursion.pending) {
       return { ok: false, reason: "Najpierw rozlicz decyzję głębi: wypłać albo nurkuj." };
     }
     if (!state.activeContract) return { ok: false, reason: "Brak aktywnego kontraktu." };
+    const exhausted = settleExhaustedContract(state);
+    if (exhausted) return exhausted;
     return finalizeContract(state, "abandoned");
   }
 
@@ -7184,6 +7210,10 @@
     if (state.stage < def.unlockStage) return { ok: false, reason: `Generator odblokowuje się na etapie ${def.unlockStage}.` };
     const cost = generatorCost(state, id);
     if (state.coins < cost) return { ok: false, reason: "Brakuje monet." };
+    const _before = idleRates(state);
+    const _after = idleRates({ ...state, generators: { ...state.generators, [id]: (state.generators[id] || 0) + 1 } });
+    if (_after.coinsPerSec <= _before.coinsPerSec && _after.partsPerMin <= _before.partsPerMin)
+      return { ok: false, reason: "Limit idle osiagniety (" + _before.coinsPerSec.toFixed(0) + " monet/s, " + _before.partsPerMin.toFixed(1) + " czesci/min): kolejny generator nic nie da. Monety wydaj na aktywna gre." };
     state.coins -= cost;
     state.generators[id] = (state.generators[id] || 0) + 1;
     return { ok: true, cost, owned: state.generators[id] };
@@ -7477,7 +7507,7 @@
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
     unlockedModuleTypes, placedCount, availableModuleCount,
-    generateOffers, refreshOffers, startContract, abandonContract, finishContract, finalizeContract,
+    generateOffers, refreshOffers, startContract, abandonContract, settleExhaustedContract, finishContract, finalizeContract,
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,

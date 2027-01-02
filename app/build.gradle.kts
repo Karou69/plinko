@@ -12,8 +12,8 @@ android {
     applicationId = "com.aistudio.plinkoimperium.xkmpzq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 44
-    versionName = "2.41.0"
+    versionCode = 45
+    versionName = "2.42.0"
   }
 
   buildTypes {

@@ -1809,7 +1809,7 @@ test("P9: prognoza z blueprintu, koszt ujścia i odmowa bez kary", () => {
   assert.equal(pv.ok, true);
   assert.match(pv.detail, /jakości średnia/);
   assert.match(pv.detail, /szansa wady/);
-  assert.ok(pv.cost.coins > 0 && pv.cost.sparks === 40);
+  assert.ok(pv.cost.coins > 0 && pv.cost.sparks === 12);
   const coins = s.coins;
   assert.equal(C.applyFactoryChoice(s, "refuse").ok, true);
   assert.equal(s.coins, coins);
@@ -2773,4 +2773,24 @@ test("Debug15: hedge po buy przezywa reload", () => {
   const price = s.layers.market.hedge.price;
   const back = C.parseSave(JSON.stringify(s), null, 2000);
   assert.equal(back.layers.market.hedge.price, price);
+});
+
+test("Debug27: czesciowy zapis bez seenUnlocks, kontrakt po killu, odmowa fabryki, cap idle", () => {
+  const layers = {}; for (const k of ["fields","chain","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","bossRegulator"]) layers[k] = {};
+  const imp = C.importSave(JSON.stringify({ version: 8, coins: 12345, parts: 67, layers }), 1000);
+  assert.equal(imp.ok, true); assert.equal(imp.state.coins, 12345);
+  const s = C.defaultState(0);
+  assert.equal(C.startContract(s, s.offers[0].id).ok, true);
+  s.activeContract.ballsLeft = 0; s.activeContract.inFlight = 0; s.upgrades.contract = "insurance";
+  const r = C.abandonContract(s);
+  assert.equal(r.ok, true); assert.equal(r.abandoned, false); assert.equal(s.activeContract, null);
+  const f = factoryState();
+  assert.equal(C.applyFactoryChoice(f, "refuse").ok, true);
+  assert.equal(C.applyFactoryChoice(f, "refuse").ok, false);
+  for (let i = 0; i < 35; i++) factoryBall(f, 3, ["a", "b"]);
+  assert.equal(C.applyFactoryChoice(f, "refuse").ok, true, "odmowa odnawia sie po 35 recznych kulkach bez partii");
+  const g = C.defaultState(0); g.stage = 5; g.contractsDone = 5; g.coins = 1e15;
+  g.generators = Object.fromEntries(Object.keys(C.GENERATORS).map((id) => [id, 100]));
+  const buy = C.buyGenerator(g, "feeder");
+  assert.equal(buy.ok, false); assert.match(buy.reason, /Limit idle/);
 });

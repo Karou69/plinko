@@ -78,8 +78,7 @@ export function initUiFinal(doc = document) {
 
   // Glitch-hunt Oli P10: zadnych podzakladek doklejanych do .tabs —
   // duplikowaly Kontrakty/Stol pod nawigacja. Jedna nawigacja na dole.
-  const toast = doc.getElementById("toast");
-  if (toast && toast.addEventListener) toast.addEventListener("click", () => toast.classList.remove("show"));
+  // Klik toastu obsluguje kolejka w game.js (nastepny komunikat).
   const spendLog = [];
   doc.addEventListener("click", (event) => {
     const btn = event.target.closest && event.target.closest("button");

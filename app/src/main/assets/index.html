@@ -360,7 +360,15 @@ button[data-cooldown] { opacity: .6; }
 .contract-banner.ui-banner-collapsed .recursion-bar.decision p{white-space:normal;text-overflow:clip;overflow:visible}
 .contract-banner.ui-banner-collapsed .banner-inner:has(.recursion-bar.decision)::after{display:none}
 @media (max-width:400px){.deep-slot-row{grid-template-columns:repeat(4,1fr)}}
+/* Debug27: decyzja rekurencji rosnie W LAYOUCIE (plansza sie kurczy
+   przez flex+fitBoard), zamiast wylewac sie overlayem na mini-stol.
+   Toast: kolejka w game.js, klik = nastepny, dlugi tekst scrollowalny. */
+.contract-banner:has(.recursion-bar.decision){height:auto;flex:0 1 auto;max-height:40dvh}
+.contract-banner.ui-banner-collapsed:has(.recursion-bar.decision) .banner-inner{position:relative;height:auto;max-height:40dvh;overflow-y:auto;border:1px solid var(--accent);border-radius:14px;padding:8px 10px;background:var(--bg)}
+.contract-banner:has(.recursion-bar.decision) .banner-inner>p,.contract-banner:has(.recursion-bar.decision) .progress,.contract-banner:has(.recursion-bar.decision) .goal-btn,.contract-banner:has(.recursion-bar.decision) .chain-bar{display:none}
 #toast{pointer-events:none}
+#toast.show{pointer-events:auto;max-height:64%;overflow-y:auto;z-index:6}
+#toast.long{font-size:12px;line-height:1.35}
 </style>
   </head>
 <body>
@@ -1401,8 +1409,8 @@ button[data-cooldown] { opacity: .6; }
     const cleanBatch=b=>isObj(b)&&FACTORY_BATCH_SIZES.includes(int(b.size,0))?{
       size:int(b.size,10),profile:own(FACTORY_PROFILES,b.profile)?b.profile:"balanced",
       blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
-      phase:b.phase==="decision"&&int(b.perfBalls,0)>=((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0))?"decision":"testing",
-      progress:clamp(int(b.progress,0),0,20),need:(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0),
+      phase:b.phase==="decision"&&int(b.perfSamples,0)>=(b.reworked?3:((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0)))?"decision":"testing",
+      progress:clamp(int(b.progress,0),0,20),need:b.reworked?3:((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0)),
       perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),perfSamples:clamp(int(b.perfSamples,0),0,20),
       routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
       hotBalls:clamp(int(b.hotBalls,0),0,20),centerBalls:clamp(int(b.centerBalls,0),0,20),
@@ -1747,7 +1755,7 @@ button[data-cooldown] { opacity: .6; }
   }
   function topologyUnlocked(state) {
     const layers = ensureLayers(state);
-    return layers.topology.unlockedEver || layers.topology.edges.length > 0 ||
+    return layers.topology.unlockedEver || (Array.isArray(layers.topology.edges) && layers.topology.edges.length > 0) ||
       layers.recursion.entries >= 3 || (state.sparks || 0) >= 100 ||
       ((state.prestiges || 0) >= 2 && layers.recursion.slotChosen);
   }
@@ -2927,9 +2935,15 @@ button[data-cooldown] { opacity: .6; }
       (prof.id==="cool"&&layers.factions.faction==="guardians")?4:0;
     const qualityMean=clamp(58+prof.quality+(dist.meanPayout-14)*0.55+routeBonus+coolBonus+factionBonus
       -dist.edgeRate*14-(state.heat||0)*0.045,5,97);
-    const defectChance=clamp(prof.defect+dist.edgeRate*0.22+(state.heat||0)/900
+    const defectBase=clamp(prof.defect+dist.edgeRate*0.22+(state.heat||0)/900
       -(prof.id==="route"?dist.routeRate*0.22:dist.routeRate*0.05)
       -(prof.id==="cool"&&(state.heat||0)<45?0.05:0),0.02,0.68);
+    // Prawdziwa wada: quality<55 LUB rng<defectBase*0.55. Preview pokazuje
+    // szanse efektywna (jakosc ~N(qualityMean, spread*0.75)), nie sama baze,
+    // inaczej balanced/fast obiecywaly 30% przy realnych 40-89%.
+    const _z=(55-qualityMean)/Math.max(4,prof.spread*0.75);
+    const _pQuality=1/(1+Math.exp(-1.702*_z)); // przyblizenie CDF normalnego
+    const defectChance=clamp(1-(1-_pQuality)*(1-defectBase*0.55),0.01,0.92);
     const unitCoins=2.3+(state.stage||1)*0.9;
     const tables=Math.round(size*prof.volume);
     const shipCoins=Math.round(tables*unitCoins*(qualityMean/68)*(1-defectChance*0.55));
@@ -2938,7 +2952,7 @@ button[data-cooldown] { opacity: .6; }
       edgeRate:dist.edgeRate,routeRate:dist.routeRate,boundaryRate:dist.boundaryRate,
       qualityMean,qualityP10:clamp(qualityMean-prof.spread*1.28,0,100),
       qualityP90:clamp(qualityMean+prof.spread*1.28,0,100),
-      defectChance,shipCoins,shipParts:Math.max(1,Math.round(tables/14)),
+      defectChance,defectBase,shipCoins,shipParts:Math.max(1,Math.round(tables/14)),
       brandGain:qualityMean>=65?2:1,need:prof.need+(size>=200?7:size<=10?-2:0),
       cause:dist.edgeRate>0.34?"blueprint jest krawędziowy: wady będą z krawędzi stołu":
         dist.routeRate<0.12&&prof.id==="route"?"blueprint ma słabe trasy: linia tkacka nie ma czego certyfikować":
@@ -2957,7 +2971,7 @@ button[data-cooldown] { opacity: .6; }
       precedent:Math.ceil(base.precedent*prof.costMult),
       biomass:Math.ceil(base.biomass*prof.costMult),
       coins:Math.round(size*(0.8+stage*0.7)*prof.costMult),
-      sparks:size>=200?200:size>=50?40:0};
+      sparks:size>=200?40:size>=50?12:0};
   }
   function parseFactoryOptions(options){
     if(typeof options==="string"){const[a,b]=options.split(":");return{size:int(a,50),profile:b||null};}
@@ -3119,9 +3133,10 @@ button[data-cooldown] { opacity: .6; }
   }
   function advanceFactory(state,outcome){
     const layers=ensureLayers(state),fc=layers.factory,b=fc.batch;
-    if(!fc.enabled||!b||b.phase!=="testing"||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    if(!fc.enabled||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    fc.manualBalls++; // takze bez partii: odmowa odnawia sie po 35 kulkach
+    if(!b||b.phase!=="testing")return null;
     if(outcome.reserved){if(!b.inFlight)return null;b.inFlight--;}
-    fc.manualBalls++;
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
     if(!b.slots.includes(slot))b.slots.push(slot);
     if((outcome.topologyEdges||[]).length>=2)b.routeBalls++;
@@ -3145,7 +3160,7 @@ button[data-cooldown] { opacity: .6; }
     let quality=forecast.qualityMean+(perfAvg-1.6)*7+(diversity-4)*1.6+(b.reworked?8:0)
       +(rng()*2-1)*prof.spread-(drift?6:0);
     quality=clamp(quality,0,100);
-    const defectChance=clamp(forecast.defectChance*(b.reworked?0.45:1)
+    const defectChance=clamp((forecast.defectBase!=null?forecast.defectBase:forecast.defectChance)*(b.reworked?0.45:1)
       +(b.hotBalls/Math.max(1,b.perfBalls))*0.18-(b.routeBalls/Math.max(1,b.perfBalls))*0.06,0.01,0.8);
     const defect=quality<55||rng()<defectChance*0.55;
     b.quality=quality;b.defect=defect;b.phase="decision";
@@ -5548,6 +5563,9 @@ button[data-cooldown] { opacity: .6; }
     s.contractsFailed = clamp(int(s.contractsFailed, 0), 0, 1e9);
     s.bossesDone = clamp(int(s.bossesDone, 0), 0, 1e9);
     s.drops = clamp(int(s.drops, 0), 0, 1e12);
+    s.runDrops = clamp(int(s.runDrops, 0), 0, 1e12);
+    s.createdAt = clamp(int(s.createdAt, now || Date.now()), 0, (now || Date.now()) + 3600000);
+    s.migratedFrom = LEGACY_KEYS.includes(s.migratedFrom) ? s.migratedFrom : null;
     s.centerHits = clamp(int(s.centerHits, 0), 0, 1e12);
     s.overheats = clamp(int(s.overheats, 0), 0, 1e9);
     s.materials = { heavy: 0, light: 0, copper: 0, ...(isObj(s.materials) ? s.materials : {}) };
@@ -5629,7 +5647,7 @@ button[data-cooldown] { opacity: .6; }
     s.trees = isObj(s.trees) ? Object.fromEntries(Object.keys(TREES).map((k) => [k, s.trees[k]])) : {};
     for (const treeId of Object.keys(TREES)) {
       const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
-      s.trees[treeId] = owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id));
+      s.trees[treeId] = [...new Set(owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id)))];
     }
     s.challengeTokens = clamp(int(s.challengeTokens, 0), 0, 1000000);
     s.mastery = isObj(s.mastery) ? { modules: s.mastery.modules, materials: s.mastery.materials } : {};
@@ -5648,6 +5666,10 @@ button[data-cooldown] { opacity: .6; }
     s.contractsSinceMutation = clamp(int(s.contractsSinceMutation, 0), 0, 99);
     // Stary zapis v8 bez seenUnlocks: obecne odblokowania uznaj za widziane,
     // żeby aktualizacja nie zasypała gracza toastami o dawnych warstwach.
+    // Warstwy sanityzowane PRZED seenUnlocks: layerUnlocks chodzi po
+    // s.layers, a surowy czesciowy zapis (namespace'y bez ksztaltu, np.
+    // topology bez edges) crashowal sanitizeState i gubil postep.
+    s.layers = sanitizeLayers(raw.layers);
     s.seenUnlocks = Array.isArray(raw.seenUnlocks)
       ? [...new Set(raw.seenUnlocks.filter((id) => LAYER_IDS.includes(id)))]
       : layerUnlocks(s).filter((l) => l.unlocked).map((l) => l.id);
@@ -5658,7 +5680,6 @@ button[data-cooldown] { opacity: .6; }
     s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 0.999999);
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 0.999999);
     s.schemaVersion = clamp(int(s.schemaVersion, 1), 1, 999);
-    s.layers = sanitizeLayers(raw.layers);
     const RNG_KEYS=["contracts","fields","chain","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","bossRegulator"];
     s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41 };
     if (isObj(raw.rngStreams)) for (const k of RNG_KEYS) if (k in raw.rngStreams) s.rngStreams[k]=raw.rngStreams[k];
@@ -5735,7 +5756,8 @@ button[data-cooldown] { opacity: .6; }
       try { raw = JSON.parse(raw.payload); } catch (_) { return { ok: false, reason: "Uszkodzony payload zapisu." }; }
     }
     if (!isObj(raw)) return { ok: false, reason: "Zapis nie jest obiektem stanu gry." };
-    return { ok: true, state: sanitizeState(raw, now || Date.now()) };
+    try { return { ok: true, state: sanitizeState(raw, now || Date.now()) }; }
+    catch (_) { return { ok: false, reason: "Zapis ma uszkodzona strukture warstw." }; }
   }
 
   function maxBalls(state) {
@@ -6030,11 +6052,23 @@ button[data-cooldown] { opacity: .6; }
       researchDataGained, message, stageAdvanced, coreEarned, contract: c, clauseResult, factionResult };
   }
 
+  // Kill na ostatniej kulce kontraktu: rezerwacja zjada ballsLeft, lot
+  // ginie przy reloadzie. Kontrakt konczy sie jako porazka (ubezpieczenie,
+  // pocieszenie, dane), nie soft-lock z jedynym wyjsciem abandon.
+  function settleExhaustedContract(state) {
+    const c = state.activeContract;
+    if (!c || (c.ballsLeft || 0) > 0 || (c.inFlight || 0) > 0) return null;
+    if (ensureLayers(state).recursion.pending) return null;
+    return finalizeContract(state, "failure", "ostatnia kulka przepadla przy zamknieciu aplikacji");
+  }
+
   function abandonContract(state) {
     if (ensureLayers(state).recursion.pending) {
       return { ok: false, reason: "Najpierw rozlicz decyzję głębi: wypłać albo nurkuj." };
     }
     if (!state.activeContract) return { ok: false, reason: "Brak aktywnego kontraktu." };
+    const exhausted = settleExhaustedContract(state);
+    if (exhausted) return exhausted;
     return finalizeContract(state, "abandoned");
   }
 
@@ -7628,6 +7662,10 @@ button[data-cooldown] { opacity: .6; }
     if (state.stage < def.unlockStage) return { ok: false, reason: `Generator odblokowuje się na etapie ${def.unlockStage}.` };
     const cost = generatorCost(state, id);
     if (state.coins < cost) return { ok: false, reason: "Brakuje monet." };
+    const _before = idleRates(state);
+    const _after = idleRates({ ...state, generators: { ...state.generators, [id]: (state.generators[id] || 0) + 1 } });
+    if (_after.coinsPerSec <= _before.coinsPerSec && _after.partsPerMin <= _before.partsPerMin)
+      return { ok: false, reason: "Limit idle osiagniety (" + _before.coinsPerSec.toFixed(0) + " monet/s, " + _before.partsPerMin.toFixed(1) + " czesci/min): kolejny generator nic nie da. Monety wydaj na aktywna gre." };
     state.coins -= cost;
     state.generators[id] = (state.generators[id] || 0) + 1;
     return { ok: true, cost, owned: state.generators[id] };
@@ -7921,7 +7959,7 @@ button[data-cooldown] { opacity: .6; }
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
     unlockedModuleTypes, placedCount, availableModuleCount,
-    generateOffers, refreshOffers, startContract, abandonContract, finishContract, finalizeContract,
+    generateOffers, refreshOffers, startContract, abandonContract, settleExhaustedContract, finishContract, finalizeContract,
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
@@ -8005,8 +8043,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     let state;
     const rawValid = (() => { try { const v=raw&&JSON.parse(raw);
       // Debug12: walidacja semantyczna - pusty/uszkodzony obiekt nie nadpisuje backupu A/B.
-      return !!v&&typeof v==="object"&&!Array.isArray(v)&&v.version===C.SAVE_VERSION
-        &&Number.isFinite(v.coins)&&Number.isFinite(v.parts)&&!!v.layers&&typeof v.layers==="object"; } catch (_) { return false; } })();
+      if(!(!!v&&typeof v==="object"&&!Array.isArray(v)&&v.version===C.SAVE_VERSION
+        &&Number.isFinite(v.coins)&&Number.isFinite(v.parts)&&!!v.layers&&typeof v.layers==="object")) return false;
+      C.sanitizeState(v, Date.now()); return true; } catch (_) { return false; } })();
     if (raw && !rawValid) {
       // Uszkodzony zapis glowny: kopia do odzyskania + fallback na backup A/B,
       // nie cicha nowa gra, jesli backup istnieje.
@@ -8019,8 +8058,11 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     } else {
       try { state = C.parseSave(raw, legacyText, Date.now(), legacyKey); }
       catch (_) {
-        state = C.parseSave(null, legacyText, Date.now(), legacyKey);
+        let backup = null;
+        try { backup = localStorage.getItem(C.SAVE_KEY + "_backup"); } catch (_) {}
+        state = C.parseSave(backup, legacyText, Date.now(), legacyKey);
         state.saveRecoveredFromCorrupt = true;
+        state.saveRecoveredFromBackup = !!backup;
       }
     }
     if (raw && raw.length > 2000000) {
@@ -8033,6 +8075,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   }
 
   let state = loadGame();
+  const exhaustedContract = C.settleExhaustedContract(state);
   const offlineReport = C.applyOffline(state, Date.now());
   // Zapis od razu po offline (save zdefiniowane nizej, wywolane po definicji):
   // kill aplikacji przed pierwszym tickiem nie rozlicza offline drugi raz.
@@ -8057,7 +8100,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   let muted = false;
   try { muted = localStorage.getItem("plinko_rebuild_muted") === "1"; } catch (_) {}
   let saveTimer = 0;
-  let toastTimer = 0;
+  let toastTimer = 0; const _toastQ=[]; let _toastCur=null;
   let fieldPreview = null;
   let topologyPreview = "funnel"; let _topoHistSig=""; let _topoBefore=null; let _topoAfter=null;
   let _histSig = "", _histBefore = null, _histAfter = null;
@@ -8120,12 +8163,26 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     }
   }
 
+  function _toastNext() {
+    const el = $("toast"); clearTimeout(toastTimer);
+    _toastCur = _toastQ.shift() || null;
+    if (!_toastCur) { el.classList.remove("show"); el.textContent=""; return; }
+    el.textContent = _toastCur.text + (_toastQ.length ? "  (+" + _toastQ.length + " · dotknij = dalej)" : "");
+    el.classList.toggle("long", _toastCur.text.length > 170);
+    el.classList.add("show"); el.scrollTop = 0;
+    if (!el._qWired && el.addEventListener) { el._qWired = true; el.addEventListener("click", () => _toastNext()); }
+    toastTimer = setTimeout(_toastNext, _toastCur.ms);
+  }
   function toast(text, ms) {
-    const el = $("toast");
-    el.textContent = text;
-    el.classList.add("show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), ms || 3400);
+    if (!text) return;
+    text = String(text);
+    if ((_toastCur && _toastCur.text === text) || _toastQ.some((q) => q.text === text)) return;
+    // Kolejka zamiast nadpisywania: synchroniczna seria komunikatow
+    // (wynik glebi + wiadomosci + kontrakt) pokazuje sie po kolei.
+    // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
+    if (_toastQ.length >= 6) _toastQ.shift();
+    _toastQ.push({ text, ms: Math.max(1600, Math.min(ms || 3400, text.length > 170 ? 12000 : 6200)) });
+    if (!_toastCur) _toastNext();
   }
 
   // ---------- Stopniowe odblokowywanie i potwierdzenia ----------
@@ -9136,13 +9193,25 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   function renderContractBanner() {
     const c = state.activeContract;
     const goal = C.currentGoal(state);
+    // Sygnatura tylko z tego, co banner pokazuje. Bez ciepla i bez calych
+    // layers: stygnace cieplo przebudowywalo banner przez innerHTML,
+    // resetujac scroll decyzji rekurencji i gubiac focus przyciskow.
+    const _L = C.ensureLayers(state), _ch = _L.chain, _rc = C.recursionConfig(state), _rp = _rc.pending;
     const sig = (c ? c.id + "|" + c.progress + "|" + c.ballsLeft + "|" + c.edges : "none") +
       "|" + goal.title + "|" + goal.next + "|" + goal.progress.current + "/" + goal.progress.target +
       "|" + state.signals + "|" + (state.mutationOffers || []).length +
-      "|" + JSON.stringify(state.layers || {}) + "|" + Math.round(state.heat);
+      "|" + _ch.value + "|" + _ch.shield + "|" + _ch.condition + "|" + (_ch.lastReason || "") +
+      "|" + _L.fields.shards + "|" + (_L.fields.enabled + "|" + (_L.fields.law||"-") + "|" + (_L.fields.zone||"-") + "|" + _L.fields.direction + "|" + _ch.enabled) +
+      "|" + (_L.topology.membrane || "") +
+      "|" + _rc.unlocked + _rc.enabled + "|" + _rc.depth + "|" + _rc.deepSlot + "|" + _rc.seal + "|" + _rc.echo +
+      "|" + (_rp ? _rp.phase + "|" + _rp.heldCoins : "-") + "|" + (innerBall ? 1 : 0);
     if (sig === _bannerSig) return;
     _bannerSig = sig;
     const el = $("contractBanner");
+    const _oldInner = el.querySelector ? el.querySelector(".banner-inner") : null;
+    const _scroll = _oldInner ? _oldInner.scrollTop : 0;
+    const _focusAction = (typeof document !== "undefined" && document.activeElement && el.contains && el.contains(document.activeElement))
+      ? document.activeElement.dataset && document.activeElement.dataset.action : null;
     const progressHtml = `<p class="goal-progress"><strong>Postęp celu: ${goal.progress.current}/${goal.progress.target} ${esc(goal.progress.unit)} (${goal.progress.percent}%)</strong></p>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${goal.progress.target}" aria-valuenow="${goal.progress.current}" aria-label="Postęp celu"><i style="width:${goal.progress.percent}%"></i></div>
       <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
@@ -9157,6 +9226,12 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p></div>`;
+    }
+    const _newInner = el.querySelector ? el.querySelector(".banner-inner") : null;
+    if (_newInner && _scroll) _newInner.scrollTop = _scroll;
+    if (_focusAction && el.querySelector) {
+      const _btn = el.querySelector('[data-action="' + _focusAction + '"]');
+      if (_btn && _btn.focus) _btn.focus({ preventScroll: true });
     }
   }
   function clausesHtml() {
@@ -10113,7 +10188,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       askConfirm("Importować zapis?", "<p>Obecny postęp zostanie zastąpiony importowanym zapisem. Poprzedni zapis trafi do slotu backup.</p>",
         "Importuj zapis", () => {
           try { const cur = localStorage.getItem(C.SAVE_KEY); if (cur) localStorage.setItem(C.SAVE_KEY + "_pre_import", cur); } catch (_) {}
-          state = r.state; balls = []; innerBall = null; innerBoard = null;
+          state = r.state; balls = []; innerBall = null; innerBoard = null; const _exh = C.settleExhaustedContract(state); if (_exh) setTimeout(() => toast(_exh.message, 6200), 50);
           applyTheme(); rebuildBoard(); save(true); refreshUI();
           toast("Zapis zaimportowany.");
         });
@@ -10124,7 +10199,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       const r = C.importSave(raw, Date.now());
       if (!r.ok) { toast("Zapis sprzed importu uszkodzony: " + r.reason); return; }
       askConfirm("Przywrócić zapis sprzed importu?", "<p>Obecny postęp zostanie zastąpiony zapisem sprzed ostatniego importu.</p>",
-        "Przywróć", () => { state = r.state; balls = []; innerBall = null; innerBoard = null;
+        "Przywróć", () => { state = r.state; balls = []; innerBall = null; innerBoard = null; const _exh = C.settleExhaustedContract(state); if (_exh) setTimeout(() => toast(_exh.message, 6200), 50);
           applyTheme(); rebuildBoard(); save(true); refreshUI(); toast("Przywrócono zapis sprzed importu."); });
     }
     else if (action === "reset-save") $("resetBtn").click();
@@ -10176,12 +10251,14 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     aimX = C.clamp(pos.x, 36, 384);
     $("aimSlider").value = aimX;
     updateAimLabel();
+  if (exhaustedContract) toast(exhaustedContract.message, 6200);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (event.buttons && activeTab !== "table") {
       aimX = C.clamp(canvasPos(event).x, 36, 384);
       $("aimSlider").value = aimX;
       updateAimLabel();
+  if (exhaustedContract) toast(exhaustedContract.message, 6200);
     }
   });
   function updateAimLabel() {
@@ -10296,6 +10373,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   fitBoard();
   requestAnimationFrame(fitBoard);
   updateAimLabel();
+  if (exhaustedContract) toast(exhaustedContract.message, 6200);
   if (offlineReport.seconds > 120 && (offlineReport.coins > 0 || offlineReport.parts > 0 || offlineReport.balls > 0 || offlineReport.researchData > 0)) {
     const mins = Math.round(offlineReport.seconds / 60);
     const hist = offlineReport.histogram && offlineReport.histogram.some((n) => n > 0)
@@ -10451,8 +10529,7 @@ function initUiFinal(doc = document) {
 
   // Glitch-hunt Oli P10: zadnych podzakladek doklejanych do .tabs —
   // duplikowaly Kontrakty/Stol pod nawigacja. Jedna nawigacja na dole.
-  const toast = doc.getElementById("toast");
-  if (toast && toast.addEventListener) toast.addEventListener("click", () => toast.classList.remove("show"));
+  // Klik toastu obsluguje kolejka w game.js (nastepny komunikat).
   const spendLog = [];
   doc.addEventListener("click", (event) => {
     const btn = event.target.closest && event.target.closest("button");

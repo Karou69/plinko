@@ -1213,14 +1213,14 @@ function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=tr
   if(!factoryEnabled)C.setLayerEnabled(s,"factory",false);
   let decisions=3,interventions=0,negotiations=0,aimChanges=0,contracts=0;
   const board=C.createBoard(s),payouts=[];
-  const start={coins:s.coins,parts:s.parts,precedent:s.layers.contractClauses.precedent,biomass:s.layers.evolution.biomass};
+  const start={coins:s.coins,parts:s.parts,sparks:s.sparks,precedent:s.layers.contractClauses.precedent,biomass:s.layers.evolution.biomass};
   const chooseProfile=()=>{
     if(strat.profile!=="adaptive")return strat.profile;
     let best=null;
     for(const id of C.FACTORY_PROFILE_IDS){
       const v=C.previewFactory(s,{size:50,profile:id});if(!v.ok||!v.canAfford)continue;
-      const net=v.forecast.shipCoins*(1-v.forecast.defectChance*0.6)+v.forecast.brandGain*18
-        -v.cost.parts*5-v.cost.precedent*8-v.cost.biomass*8;
+      const net=v.forecast.shipCoins+v.forecast.brandGain*18
+        -v.cost.coins-v.cost.sparks-v.cost.parts*5-v.cost.precedent*8-v.cost.biomass*8;
       if(!best||net>best.net)best={id,net};
     }
     return best&&best.net>0?best.id:null;
@@ -1297,7 +1297,7 @@ function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=tr
     C.applyFactoryChoice(s,b.defect?"scrap":"ship");decisions++;
   }
   const fc=s.layers.factory;
-  const net=(s.coins-start.coins)+(s.parts-start.parts)*5
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*5+(s.sparks-start.sparks)
     +(s.layers.contractClauses.precedent-start.precedent)*8
     +(s.layers.evolution.biomass-start.biomass)*8;
   const mean=net/balls;
@@ -1334,7 +1334,7 @@ for(let seed=1;seed<=P9_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS
 }
 const factoryAvg=Object.fromEntries(Object.entries(factoryScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
 const factoryOptimum=Math.max(...Object.values(factoryAvg));
-const factoryWithin130=Object.entries(factoryAvg).filter(([,v])=>v>=factoryOptimum/1.3).map(([k])=>k);
+const factoryWithin130=Object.entries(factoryAvg).filter(([,v])=>v>=(factoryOptimum>=0?factoryOptimum/1.3:factoryOptimum*1.3)).map(([k])=>k);
 console.log("Strategie P9 per seed×persona:",JSON.stringify(factoryWins),"/",P9_SEEDS*5,"średnie wyniki",JSON.stringify(Object.fromEntries(Object.entries(factoryAvg).map(([k,v])=>[k,+v.toFixed(1)]))));
 console.log(`Strategie w 130% optimum: ${factoryWithin130.join(", ")} (${factoryWithin130.length}/7); odmowa wygrywa ${factoryWins.refuse} seedów`);
 let factoryOn=0,factoryOff=0,factoryDecOn=0,factoryDecOff=0;
@@ -1391,7 +1391,7 @@ function runDreamPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
   if(!layersEnabled){C.setLayerEnabled(s,"dreams",false);C.setLayerEnabled(s,"policyCompiler",false);}
   let decisions=3,interventions=0,negotiations=0,contracts=0;
   const board=C.createBoard(s),payouts=[];
-  const start={coins:s.coins,parts:s.parts,precedent:s.layers.contractClauses.precedent,biomass:s.layers.evolution.biomass};
+  const start={coins:s.coins,parts:s.parts,sparks:s.sparks,precedent:s.layers.contractClauses.precedent,biomass:s.layers.evolution.biomass};
   const dreamStep=()=>{
     if(!layersEnabled)return;
     const d=s.layers.dreams;
@@ -1480,7 +1480,7 @@ function runDreamPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
   }
   if(layersEnabled&&s.layers.dreams.test&&s.layers.dreams.test.phase==="decision")dreamStep();
   const d=s.layers.dreams,pc=s.layers.policyCompiler;
-  const net=(s.coins-start.coins)+(s.parts-start.parts)*5
+  const net=(s.coins-start.coins)+(s.parts-start.parts)*5+(s.sparks-start.sparks)
     +(s.layers.contractClauses.precedent-start.precedent)*8
     +(s.layers.evolution.biomass-start.biomass)*8;
   const mean=net/balls;

@@ -35,8 +35,9 @@
     let state;
     const rawValid = (() => { try { const v=raw&&JSON.parse(raw);
       // Debug12: walidacja semantyczna - pusty/uszkodzony obiekt nie nadpisuje backupu A/B.
-      return !!v&&typeof v==="object"&&!Array.isArray(v)&&v.version===C.SAVE_VERSION
-        &&Number.isFinite(v.coins)&&Number.isFinite(v.parts)&&!!v.layers&&typeof v.layers==="object"; } catch (_) { return false; } })();
+      if(!(!!v&&typeof v==="object"&&!Array.isArray(v)&&v.version===C.SAVE_VERSION
+        &&Number.isFinite(v.coins)&&Number.isFinite(v.parts)&&!!v.layers&&typeof v.layers==="object")) return false;
+      C.sanitizeState(v, Date.now()); return true; } catch (_) { return false; } })();
     if (raw && !rawValid) {
       // Uszkodzony zapis glowny: kopia do odzyskania + fallback na backup A/B,
       // nie cicha nowa gra, jesli backup istnieje.
@@ -49,8 +50,11 @@
     } else {
       try { state = C.parseSave(raw, legacyText, Date.now(), legacyKey); }
       catch (_) {
-        state = C.parseSave(null, legacyText, Date.now(), legacyKey);
+        let backup = null;
+        try { backup = localStorage.getItem(C.SAVE_KEY + "_backup"); } catch (_) {}
+        state = C.parseSave(backup, legacyText, Date.now(), legacyKey);
         state.saveRecoveredFromCorrupt = true;
+        state.saveRecoveredFromBackup = !!backup;
       }
     }
     if (raw && raw.length > 2000000) {
@@ -63,6 +67,7 @@
   }
 
   let state = loadGame();
+  const exhaustedContract = C.settleExhaustedContract(state);
   const offlineReport = C.applyOffline(state, Date.now());
   // Zapis od razu po offline (save zdefiniowane nizej, wywolane po definicji):
   // kill aplikacji przed pierwszym tickiem nie rozlicza offline drugi raz.
@@ -87,7 +92,7 @@
   let muted = false;
   try { muted = localStorage.getItem("plinko_rebuild_muted") === "1"; } catch (_) {}
   let saveTimer = 0;
-  let toastTimer = 0;
+  let toastTimer = 0; const _toastQ=[]; let _toastCur=null;
   let fieldPreview = null;
   let topologyPreview = "funnel"; let _topoHistSig=""; let _topoBefore=null; let _topoAfter=null;
   let _histSig = "", _histBefore = null, _histAfter = null;
@@ -150,12 +155,26 @@
     }
   }
 
+  function _toastNext() {
+    const el = $("toast"); clearTimeout(toastTimer);
+    _toastCur = _toastQ.shift() || null;
+    if (!_toastCur) { el.classList.remove("show"); el.textContent=""; return; }
+    el.textContent = _toastCur.text + (_toastQ.length ? "  (+" + _toastQ.length + " · dotknij = dalej)" : "");
+    el.classList.toggle("long", _toastCur.text.length > 170);
+    el.classList.add("show"); el.scrollTop = 0;
+    if (!el._qWired && el.addEventListener) { el._qWired = true; el.addEventListener("click", () => _toastNext()); }
+    toastTimer = setTimeout(_toastNext, _toastCur.ms);
+  }
   function toast(text, ms) {
-    const el = $("toast");
-    el.textContent = text;
-    el.classList.add("show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), ms || 3400);
+    if (!text) return;
+    text = String(text);
+    if ((_toastCur && _toastCur.text === text) || _toastQ.some((q) => q.text === text)) return;
+    // Kolejka zamiast nadpisywania: synchroniczna seria komunikatow
+    // (wynik glebi + wiadomosci + kontrakt) pokazuje sie po kolei.
+    // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
+    if (_toastQ.length >= 6) _toastQ.shift();
+    _toastQ.push({ text, ms: Math.max(1600, Math.min(ms || 3400, text.length > 170 ? 12000 : 6200)) });
+    if (!_toastCur) _toastNext();
   }
 
   // ---------- Stopniowe odblokowywanie i potwierdzenia ----------
@@ -1166,13 +1185,25 @@
   function renderContractBanner() {
     const c = state.activeContract;
     const goal = C.currentGoal(state);
+    // Sygnatura tylko z tego, co banner pokazuje. Bez ciepla i bez calych
+    // layers: stygnace cieplo przebudowywalo banner przez innerHTML,
+    // resetujac scroll decyzji rekurencji i gubiac focus przyciskow.
+    const _L = C.ensureLayers(state), _ch = _L.chain, _rc = C.recursionConfig(state), _rp = _rc.pending;
     const sig = (c ? c.id + "|" + c.progress + "|" + c.ballsLeft + "|" + c.edges : "none") +
       "|" + goal.title + "|" + goal.next + "|" + goal.progress.current + "/" + goal.progress.target +
       "|" + state.signals + "|" + (state.mutationOffers || []).length +
-      "|" + JSON.stringify(state.layers || {}) + "|" + Math.round(state.heat);
+      "|" + _ch.value + "|" + _ch.shield + "|" + _ch.condition + "|" + (_ch.lastReason || "") +
+      "|" + _L.fields.shards + "|" + (_L.fields.enabled + "|" + (_L.fields.law||"-") + "|" + (_L.fields.zone||"-") + "|" + _L.fields.direction + "|" + _ch.enabled) +
+      "|" + (_L.topology.membrane || "") +
+      "|" + _rc.unlocked + _rc.enabled + "|" + _rc.depth + "|" + _rc.deepSlot + "|" + _rc.seal + "|" + _rc.echo +
+      "|" + (_rp ? _rp.phase + "|" + _rp.heldCoins : "-") + "|" + (innerBall ? 1 : 0);
     if (sig === _bannerSig) return;
     _bannerSig = sig;
     const el = $("contractBanner");
+    const _oldInner = el.querySelector ? el.querySelector(".banner-inner") : null;
+    const _scroll = _oldInner ? _oldInner.scrollTop : 0;
+    const _focusAction = (typeof document !== "undefined" && document.activeElement && el.contains && el.contains(document.activeElement))
+      ? document.activeElement.dataset && document.activeElement.dataset.action : null;
     const progressHtml = `<p class="goal-progress"><strong>Postęp celu: ${goal.progress.current}/${goal.progress.target} ${esc(goal.progress.unit)} (${goal.progress.percent}%)</strong></p>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${goal.progress.target}" aria-valuenow="${goal.progress.current}" aria-label="Postęp celu"><i style="width:${goal.progress.percent}%"></i></div>
       <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
@@ -1187,6 +1218,12 @@
         <h2>${esc(goal.title)}</h2><p>${esc(goal.desc)}</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p></div>`;
+    }
+    const _newInner = el.querySelector ? el.querySelector(".banner-inner") : null;
+    if (_newInner && _scroll) _newInner.scrollTop = _scroll;
+    if (_focusAction && el.querySelector) {
+      const _btn = el.querySelector('[data-action="' + _focusAction + '"]');
+      if (_btn && _btn.focus) _btn.focus({ preventScroll: true });
     }
   }
   function clausesHtml() {
@@ -2143,7 +2180,7 @@
       askConfirm("Importować zapis?", "<p>Obecny postęp zostanie zastąpiony importowanym zapisem. Poprzedni zapis trafi do slotu backup.</p>",
         "Importuj zapis", () => {
           try { const cur = localStorage.getItem(C.SAVE_KEY); if (cur) localStorage.setItem(C.SAVE_KEY + "_pre_import", cur); } catch (_) {}
-          state = r.state; balls = []; innerBall = null; innerBoard = null;
+          state = r.state; balls = []; innerBall = null; innerBoard = null; const _exh = C.settleExhaustedContract(state); if (_exh) setTimeout(() => toast(_exh.message, 6200), 50);
           applyTheme(); rebuildBoard(); save(true); refreshUI();
           toast("Zapis zaimportowany.");
         });
@@ -2154,7 +2191,7 @@
       const r = C.importSave(raw, Date.now());
       if (!r.ok) { toast("Zapis sprzed importu uszkodzony: " + r.reason); return; }
       askConfirm("Przywrócić zapis sprzed importu?", "<p>Obecny postęp zostanie zastąpiony zapisem sprzed ostatniego importu.</p>",
-        "Przywróć", () => { state = r.state; balls = []; innerBall = null; innerBoard = null;
+        "Przywróć", () => { state = r.state; balls = []; innerBall = null; innerBoard = null; const _exh = C.settleExhaustedContract(state); if (_exh) setTimeout(() => toast(_exh.message, 6200), 50);
           applyTheme(); rebuildBoard(); save(true); refreshUI(); toast("Przywrócono zapis sprzed importu."); });
     }
     else if (action === "reset-save") $("resetBtn").click();
@@ -2206,12 +2243,14 @@
     aimX = C.clamp(pos.x, 36, 384);
     $("aimSlider").value = aimX;
     updateAimLabel();
+  if (exhaustedContract) toast(exhaustedContract.message, 6200);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (event.buttons && activeTab !== "table") {
       aimX = C.clamp(canvasPos(event).x, 36, 384);
       $("aimSlider").value = aimX;
       updateAimLabel();
+  if (exhaustedContract) toast(exhaustedContract.message, 6200);
     }
   });
   function updateAimLabel() {
@@ -2326,6 +2365,7 @@
   fitBoard();
   requestAnimationFrame(fitBoard);
   updateAimLabel();
+  if (exhaustedContract) toast(exhaustedContract.message, 6200);
   if (offlineReport.seconds > 120 && (offlineReport.coins > 0 || offlineReport.parts > 0 || offlineReport.balls > 0 || offlineReport.researchData > 0)) {
     const mins = Math.round(offlineReport.seconds / 60);
     const hist = offlineReport.histogram && offlineReport.histogram.some((n) => n > 0)
