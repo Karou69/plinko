@@ -82,8 +82,10 @@ button[data-cooldown] { opacity: .6; }
 /* Debug27: decyzja rekurencji rosnie W LAYOUCIE (plansza sie kurczy
    przez flex+fitBoard), zamiast wylewac sie overlayem na mini-stol.
    Toast: kolejka w game.js, klik = nastepny, dlugi tekst scrollowalny. */
-.contract-banner:has(.recursion-bar.decision){height:auto;flex:0 1 auto;max-height:40dvh}
-.contract-banner.ui-banner-collapsed:has(.recursion-bar.decision) .banner-inner{position:relative;height:auto;max-height:40dvh;overflow-y:auto;border:1px solid var(--accent);border-radius:14px;padding:8px 10px;background:var(--bg)}
+/* Bramka planszy 170-200: banner decyzji mini-stolu nie zabiera
+   wysokosci ponizej planszy 170px szer. (259px wys.), nadmiar scrolluje. */
+.contract-banner:has(.recursion-bar.decision){height:auto;flex:0 1 auto;max-height:max(120px,min(40dvh,calc(100dvh - 470px)))}
+.contract-banner.ui-banner-collapsed:has(.recursion-bar.decision) .banner-inner{position:relative;height:auto;max-height:max(120px,min(40dvh,calc(100dvh - 470px)));overflow-y:auto;border:1px solid var(--accent);border-radius:14px;padding:8px 10px;background:var(--bg)}
 .contract-banner:has(.recursion-bar.decision) .banner-inner>p,.contract-banner:has(.recursion-bar.decision) .progress,.contract-banner:has(.recursion-bar.decision) .goal-btn,.contract-banner:has(.recursion-bar.decision) .chain-bar{display:none}
 #toast{pointer-events:none}
 #toast.show{pointer-events:auto;max-height:64%;overflow-y:auto;z-index:6}
@@ -121,7 +123,9 @@ button[data-cooldown] { opacity: .6; }
   .contract-banner{height:42px;flex-basis:42px}
   .contract-banner .banner-inner{max-height:42px}
   .toast-slot{height:18px;max-height:18px;padding:1px 8px}
-  .toast-slot.show{position:absolute;left:6px;right:6px;bottom:150px;width:auto;height:auto;max-height:96px;z-index:6;background:var(--bg);border:1px solid var(--line2);border-radius:12px}
+  /* Toast w layoucie, nie overlay: nie przykrywa slotow/dolu planszy,
+     plansza chwilowo sie kurczy przez flex+fitBoard. */
+  .toast-slot.show{position:relative;bottom:auto;width:100%;height:auto;max-height:64px;overflow-y:auto;background:var(--bg);border:1px solid var(--line2);border-radius:12px}
   .controls .action-row{margin-top:2px}
   .secondary-btn,.drop-btn{min-height:48px}
 }

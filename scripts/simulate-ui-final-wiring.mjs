@@ -14,5 +14,8 @@ check("back/Escape/backdrop w game.js",game.includes("popstate")&&game.includes(
 check("sny/Kompilator w panelu Kontraktow",game.includes("dreamsHtml")&&game.includes("compilerHtml"));
 const index=fs.readFileSync(new URL("../src/index.html",import.meta.url),"utf8");
 check("data-theme amoled w HTML",index.includes('data-theme="amoled"'));
+const css=fs.readFileSync(new URL("../src/ui-final.css",import.meta.url),"utf8");
+check("toast nie overlay nad slotami",!css.includes("bottom:150px")&&css.includes(".toast-slot.show{position:relative"));
+check("banner mini-stolu cap pod plansze 170",css.includes("calc(100dvh - 470px)"));
 if(failed)process.exit(1);
 console.log("UI FINAL WIRING OK");

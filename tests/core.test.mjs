@@ -2606,6 +2606,8 @@ test("Debug3: prototype-ID odrzucane przez API katalogów, eksport/import z chec
   const exp = C.exportSave(s, 1000);
   assert.equal(C.importSave(exp, 2000).state.parts, 7);
   assert.equal(C.importSave(exp.replace("7", "9"), 2000).ok, false, "checksuma łapie podmianę");
+  assert.equal(C.importSave(exp, 2000, s).already, true, "import tego samego zapisu idempotentny");
+  assert.equal(C.importSave(JSON.stringify({ version: 8, coins: 5 }), 2000).ok, false, "niekompletny v8 odrzucony");
   assert.equal(C.importSave("x".repeat(2000001), 2000).ok, false, "oversize odrzucony");
   const imp = C.importSave(JSON.stringify({ activeMutation: "toString", doctrine: "constructor",
     galaxy: "__proto__", ownedModules: { toString: 9 } }), 0);

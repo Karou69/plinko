@@ -5358,18 +5358,31 @@
     return JSON.stringify({ kind: "plinko-imperium-save", version: SAVE_VERSION,
       exportedAt: now || Date.now(), checksum: saveChecksum(payload), payload });
   }
-  function importSave(text, now) {
+  function importSave(text, now, currentState) {
     if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "Pusty tekst zapisu." };
     if (text.length > 2000000) return { ok: false, reason: "Zapis za duży (limit 2 MB)." };
-    let raw;
+    let raw, checksum = null;
     try { raw = JSON.parse(text); } catch (_) { return { ok: false, reason: "To nie jest poprawny JSON zapisu." }; }
     if (isObj(raw) && raw.kind === "plinko-imperium-save") {
       if (typeof raw.payload !== "string" || saveChecksum(raw.payload) !== raw.checksum)
         return { ok: false, reason: "Checksuma zapisu się nie zgadza: tekst ucięty albo podmieniony." };
+      checksum = raw.checksum;
       try { raw = JSON.parse(raw.payload); } catch (_) { return { ok: false, reason: "Uszkodzony payload zapisu." }; }
     }
     if (!isObj(raw)) return { ok: false, reason: "Zapis nie jest obiektem stanu gry." };
-    try { return { ok: true, state: sanitizeState(raw, now || Date.now()) }; }
+    if (raw.version === SAVE_VERSION && (!isObj(raw.layers) || !isObj(raw.layers.fields) || !isObj(raw.layers.chain)))
+      return { ok: false, reason: "Zapis jest niekompletny (brak warstw): import odrzucony, obecny postęp bez zmian." };
+    try {
+      const state = sanitizeState(raw, now || Date.now());
+      // Idempotencja install-over: ten sam zapis co obecny stan = no-op,
+      // UI nie nadpisuje slotu pre_import i nie pyta o potwierdzenie.
+      if (currentState && checksum) {
+        const norm = (x) => { const c = { ...x }; delete c.lastSavedAt; delete c.createdAt; return JSON.stringify(c); };
+        if (norm(sanitizeState(sanitizeState(currentState, now || Date.now()), now || Date.now())) === norm(state))
+          return { ok: true, already: true, checksum, state };
+      }
+      return { ok: true, checksum, state };
+    }
     catch (_) { return { ok: false, reason: "Zapis ma uszkodzona strukture warstw." }; }
   }
 

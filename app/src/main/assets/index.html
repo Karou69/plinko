@@ -370,8 +370,10 @@ button[data-cooldown] { opacity: .6; }
 /* Debug27: decyzja rekurencji rosnie W LAYOUCIE (plansza sie kurczy
    przez flex+fitBoard), zamiast wylewac sie overlayem na mini-stol.
    Toast: kolejka w game.js, klik = nastepny, dlugi tekst scrollowalny. */
-.contract-banner:has(.recursion-bar.decision){height:auto;flex:0 1 auto;max-height:40dvh}
-.contract-banner.ui-banner-collapsed:has(.recursion-bar.decision) .banner-inner{position:relative;height:auto;max-height:40dvh;overflow-y:auto;border:1px solid var(--accent);border-radius:14px;padding:8px 10px;background:var(--bg)}
+/* Bramka planszy 170-200: banner decyzji mini-stolu nie zabiera
+   wysokosci ponizej planszy 170px szer. (259px wys.), nadmiar scrolluje. */
+.contract-banner:has(.recursion-bar.decision){height:auto;flex:0 1 auto;max-height:max(120px,min(40dvh,calc(100dvh - 470px)))}
+.contract-banner.ui-banner-collapsed:has(.recursion-bar.decision) .banner-inner{position:relative;height:auto;max-height:max(120px,min(40dvh,calc(100dvh - 470px)));overflow-y:auto;border:1px solid var(--accent);border-radius:14px;padding:8px 10px;background:var(--bg)}
 .contract-banner:has(.recursion-bar.decision) .banner-inner>p,.contract-banner:has(.recursion-bar.decision) .progress,.contract-banner:has(.recursion-bar.decision) .goal-btn,.contract-banner:has(.recursion-bar.decision) .chain-bar{display:none}
 #toast{pointer-events:none}
 #toast.show{pointer-events:auto;max-height:64%;overflow-y:auto;z-index:6}
@@ -409,7 +411,9 @@ button[data-cooldown] { opacity: .6; }
   .contract-banner{height:42px;flex-basis:42px}
   .contract-banner .banner-inner{max-height:42px}
   .toast-slot{height:18px;max-height:18px;padding:1px 8px}
-  .toast-slot.show{position:absolute;left:6px;right:6px;bottom:150px;width:auto;height:auto;max-height:96px;z-index:6;background:var(--bg);border:1px solid var(--line2);border-radius:12px}
+  /* Toast w layoucie, nie overlay: nie przykrywa slotow/dolu planszy,
+     plansza chwilowo sie kurczy przez flex+fitBoard. */
+  .toast-slot.show{position:relative;bottom:auto;width:100%;height:auto;max-height:64px;overflow-y:auto;background:var(--bg);border:1px solid var(--line2);border-radius:12px}
   .controls .action-row{margin-top:2px}
   .secondary-btn,.drop-btn{min-height:48px}
 }
@@ -5855,18 +5859,31 @@ button[data-cooldown] { opacity: .6; }
     return JSON.stringify({ kind: "plinko-imperium-save", version: SAVE_VERSION,
       exportedAt: now || Date.now(), checksum: saveChecksum(payload), payload });
   }
-  function importSave(text, now) {
+  function importSave(text, now, currentState) {
     if (typeof text !== "string" || !text.trim()) return { ok: false, reason: "Pusty tekst zapisu." };
     if (text.length > 2000000) return { ok: false, reason: "Zapis za duży (limit 2 MB)." };
-    let raw;
+    let raw, checksum = null;
     try { raw = JSON.parse(text); } catch (_) { return { ok: false, reason: "To nie jest poprawny JSON zapisu." }; }
     if (isObj(raw) && raw.kind === "plinko-imperium-save") {
       if (typeof raw.payload !== "string" || saveChecksum(raw.payload) !== raw.checksum)
         return { ok: false, reason: "Checksuma zapisu się nie zgadza: tekst ucięty albo podmieniony." };
+      checksum = raw.checksum;
       try { raw = JSON.parse(raw.payload); } catch (_) { return { ok: false, reason: "Uszkodzony payload zapisu." }; }
     }
     if (!isObj(raw)) return { ok: false, reason: "Zapis nie jest obiektem stanu gry." };
-    try { return { ok: true, state: sanitizeState(raw, now || Date.now()) }; }
+    if (raw.version === SAVE_VERSION && (!isObj(raw.layers) || !isObj(raw.layers.fields) || !isObj(raw.layers.chain)))
+      return { ok: false, reason: "Zapis jest niekompletny (brak warstw): import odrzucony, obecny postęp bez zmian." };
+    try {
+      const state = sanitizeState(raw, now || Date.now());
+      // Idempotencja install-over: ten sam zapis co obecny stan = no-op,
+      // UI nie nadpisuje slotu pre_import i nie pyta o potwierdzenie.
+      if (currentState && checksum) {
+        const norm = (x) => { const c = { ...x }; delete c.lastSavedAt; delete c.createdAt; return JSON.stringify(c); };
+        if (norm(sanitizeState(sanitizeState(currentState, now || Date.now()), now || Date.now())) === norm(state))
+          return { ok: true, already: true, checksum, state };
+      }
+      return { ok: true, checksum, state };
+    }
     catch (_) { return { ok: false, reason: "Zapis ma uszkodzona strukture warstw." }; }
   }
 
@@ -10572,8 +10589,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     }
     else if (action === "import-save") {
       const box = $("saveText");
-      const r = C.importSave(box ? box.value : "", Date.now());
+      const r = C.importSave(box ? box.value : "", Date.now(), state);
       if (!r.ok) { toast("Import odrzucony: " + r.reason); return; }
+      if (r.already) { toast("Ten zapis jest już wczytany, nic nie zmieniono."); return; }
       askConfirm("Importować zapis?", "<p>Obecny postęp zostanie zastąpiony importowanym zapisem. Poprzedni zapis trafi do slotu backup.</p>",
         "Importuj zapis", () => {
           try { const cur = localStorage.getItem(C.SAVE_KEY); if (cur) localStorage.setItem(C.SAVE_KEY + "_pre_import", cur); } catch (_) {}

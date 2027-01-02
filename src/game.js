@@ -2224,8 +2224,9 @@
     }
     else if (action === "import-save") {
       const box = $("saveText");
-      const r = C.importSave(box ? box.value : "", Date.now());
+      const r = C.importSave(box ? box.value : "", Date.now(), state);
       if (!r.ok) { toast("Import odrzucony: " + r.reason); return; }
+      if (r.already) { toast("Ten zapis jest już wczytany, nic nie zmieniono."); return; }
       askConfirm("Importować zapis?", "<p>Obecny postęp zostanie zastąpiony importowanym zapisem. Poprzedni zapis trafi do slotu backup.</p>",
         "Importuj zapis", () => {
           try { const cur = localStorage.getItem(C.SAVE_KEY); if (cur) localStorage.setItem(C.SAVE_KEY + "_pre_import", cur); } catch (_) {}
