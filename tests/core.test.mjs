@@ -2224,7 +2224,7 @@ test("P11: flaga archiwizuje konstytucję/czas bez duplikacji, uszkodzony zapis 
   bad.layers.constitution.rules = [{ id: "nope" }, { id: "cool_head", progress: 999, hits: "x" }];
   bad.layers.time.mode = "nope"; bad.layers.time.ballsLeft = 999;
   const m = C.parseSave(JSON.stringify(bad), null, 1000);
-  assert.ok(m.layers.constitution.rules.every(r => r.progress <= 35 && Number.isFinite(r.hits)));
+  assert.ok(m.layers.constitution.rules.every(r => r.progress <= 99 && Number.isFinite(r.hits)));
   assert.equal(m.layers.time.mode, "normal");
 });
 test("P11/GPT: fabryka rozlicza snapshot partii, nie zmieniony stół", () => {
@@ -2741,7 +2741,7 @@ test("Debug11: balans P12/P14 preview=kod, sfalszowana seria bez nagrody", () =>
       ["echoes", { id: "cool_echo", progress: 34, hits: 35, slots: [], forecast: 50 }]]) {
     const f = rich(); f.layers[layer].active = active;
     const m = C.sanitizeState(JSON.parse(JSON.stringify(f)), 0);
-    assert.ok(m.layers[layer].active.progress <= 35, layer + " progress cap 35 (rezerwacja)");
+    assert.ok(m.layers[layer].active.progress <= 99, layer + " progress cap 35 (rezerwacja)");
     assert.ok(m.layers[layer].active.hits <= m.layers[layer].active.progress, layer + " hits<=progress");
   }
   // farma kolapsu różnorodności zjada Precedens (brak zwrotu = brak pętli)

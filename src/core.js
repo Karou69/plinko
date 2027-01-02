@@ -958,7 +958,7 @@
       size:int(b.size,10),profile:own(FACTORY_PROFILES,b.profile)?b.profile:"balanced",
       blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
       phase:b.phase==="decision"&&int(b.progress,0)>=(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)?"decision":"testing",
-      progress:clamp(int(b.progress,0),0,20),need:own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7,
+      progress:clamp(int(b.progress,0),0,20),need:clamp(int(b.need,own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7),3,20),
       perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),
       routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
       hotBalls:clamp(int(b.hotBalls,0),0,20),centerBalls:clamp(int(b.centerBalls,0),0,20),
@@ -999,10 +999,10 @@
       forecast:clamp(num(pr.forecast,50),0,100),
       cause:typeof pr.cause==="string"?pr.cause.slice(0,200):(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined).desc}:null;
     const cleanTest=t=>{const pr=cleanProposal(t);if(!pr)return null;
-      const def=DREAM_KINDS[pr.kind],progress=clamp(int(t.progress,0),0,Math.max(0,def.need-1));
+      const def=DREAM_KINDS[pr.kind],progress=clamp(int(t.progress,0),0,def.need);
       return{...pr,need:def.need,target:def.target,
-      phase:t.phase==="decision"&&progress>=def.need-1?"decision":"testing",
-      progress,hits:clamp(int(t.hits,0),0,Math.min(progress,Math.max(0,def.target-1))),
+      phase:t.phase==="decision"&&progress>=def.need?"decision":"testing",
+      progress,hits:clamp(int(t.hits,0),0,Math.min(progress,def.target)),
       slots:Array.isArray(t.slots)?[...new Set(t.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       reinterpreted:!!t.reinterpreted};};
     const cleanInsights=src=>{const o={};if(isObj(src))for(const id of DREAM_KIND_IDS)
@@ -1042,7 +1042,7 @@
     out.policyCompiler.lastOutcome=typeof pc.lastOutcome==="string"?pc.lastOutcome.slice(0,340):base.policyCompiler.lastOutcome;
     const cn=isObj(raw&&raw.constitution)?raw.constitution:{};
     const cleanArticle=r=>{if(!isObj(r)||!own(CONSTITUTION_RULES,r.id))return null;
-      const progress=clamp(int(r.progress,0),0,35);
+      const progress=clamp(int(r.progress,0),0,99);
       return{id:r.id,progress,hits:clamp(int(r.hits,0),0,progress),
       breaches:clamp(int(r.breaches,0),0,9),slots:Array.isArray(r.slots)?[...new Set(r.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(r.forecast,50),0,100)};};
@@ -1077,7 +1077,7 @@
     out.time.lastOutcome=typeof tm.lastOutcome==="string"?tm.lastOutcome.slice(0,340):base.time.lastOutcome;
     const cl=isObj(raw&&raw.collapse)?raw.collapse:{};
     const cleanCollapse=a=>{if(!isObj(a)||!own(COLLAPSE_LAWS,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,35);
+      const progress=clamp(int(a.progress,0),0,99);
       return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(a.forecast,50),0,100)};};
@@ -1093,7 +1093,7 @@
     const at=isObj(raw&&raw.atlas)?raw.atlas:{};
     const cleanEntries=list=>Array.isArray(list)?[...new Set(list.filter(id=>own(ATLAS_ENTRIES,id)))].slice(0,8):[];
     const cleanAtlasActive=a=>{if(!isObj(a)||!own(ATLAS_ENTRIES,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,35);
+      const progress=clamp(int(a.progress,0),0,99);
       return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[]};};
     out.atlas={...base.atlas,...at};
@@ -1154,7 +1154,7 @@
       stance:own(WEATHER_STANCES,wt.archived.stance)?wt.archived.stance:"none"}:null;
     out.weather.lastOutcome=typeof wt.lastOutcome==="string"?wt.lastOutcome.slice(0,340):base.weather.lastOutcome;
     const cleanSeries=(catalog)=>a=>{if(!isObj(a)||!own(catalog,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,35);
+      const progress=clamp(int(a.progress,0),0,99);
       return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(a.forecast,50),0,100)};};
@@ -1187,7 +1187,7 @@
     out.universes.lastOutcome=typeof un.lastOutcome==="string"?un.lastOutcome.slice(0,340):base.universes.lastOutcome;
     const br=isObj(raw&&raw.bossRegulator)?raw.bossRegulator:{};
     const cleanBoss=a=>{if(!isObj(a)||!own(REGULATOR_RULES,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,35);
+      const progress=clamp(int(a.progress,0),0,99);
       return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress+(a.anchored?2:0)+1),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(a.forecast,50),0,100),
@@ -2370,7 +2370,7 @@
     const slot=clamp(int(outcome.slotIndex,3),0,6);
     r.perf+=BOARD.slotMultipliers[slot]+((outcome.topologyEdges||[]).length>=2?0.5:0)+
       ((outcome.heatAtSettle||0)>=35&&(outcome.heatAtSettle||0)<=80?0.25:0);
-    r.perfBalls++;r.progress++;
+    if(!outcome.reserved){r.perfBalls++;r.progress++;}
     if(r.progress<r.need)return{ok:true,progress:r.progress,need:r.need,remaining:r.remaining};
     const chunk=Math.min(r.chunk,r.remaining),preview=previewStatisticalReactor(state,{size:r.size,risk:r.risk});
     const perfFactor=clamp(0.72+(r.perf/Math.max(1,r.perfBalls))*0.22,0.72,1.3);
@@ -2597,7 +2597,7 @@
       fc.lines=[{id:"main",profile:prof.id,tempo:prof.tempo,material:prof.material,qc:prof.qc}];
       fc.blueprintId=preview.blueprintId;
       fc.batch={size,profile:prof.id,blueprintId:preview.blueprintId,phase:"testing",
-        progress:0,need:prof.need,perf:0,perfBalls:0,routeBalls:0,coolBalls:0,hotBalls:0,
+        progress:0,need:prof.need+(size>=200?7:size<=10?-2:0),perf:0,perfBalls:0,routeBalls:0,coolBalls:0,hotBalls:0,
         centerBalls:0,edgeBalls:0,slots:[],quality:null,defect:false,defectCause:null,
         reworked:false,cost:{...preview.cost},snapshot:{blueprintId:preview.blueprintId,
           forecast:{...preview.forecast}}};
@@ -2688,7 +2688,7 @@
     if(b.profile==="route")perf+=((outcome.topologyEdges||[]).length>=2?1.2:-0.5)+(slot===3?-0.7:0);
     if(b.profile==="cool")perf+=(heat<45?1:heat>85?-1.4:0);
     if(outcome.material===prof.material)perf+=0.3;
-    b.perf+=perf;b.perfBalls++;if(!outcome.reserved)b.progress++;
+    b.perf+=perf;if(!outcome.reserved){b.perfBalls++;b.progress++;}
     if(b.perfBalls<b.need)return{ok:true,progress:b.progress,need:b.need,phase:"testing"};
     const forecast=factoryForecast(state,b.profile,b.size);
     const perfAvg=b.perf/Math.max(1,b.perfBalls);
@@ -2908,7 +2908,7 @@
     else if(t.kind==="field")hit=(outcome.fieldCrossings||0)>0;
     if(hit)t.hits++;
     if(t.kind==="diversity")t.hits=t.slots.length;
-    t.progress++;
+    if(!outcome.reserved)t.progress++;
     if(t.progress<t.need)return{ok:true,progress:t.progress,need:t.need,hits:t.hits,target:t.target,phase:"testing"};
     t.phase="decision";
     dr.lastOutcome=`Test snu ${(own(DREAM_KINDS,t.kind)?DREAM_KINDS[t.kind]:undefined).name}: ${t.hits}/${t.target} w ${t.progress} ręcznych kulkach `+
@@ -6330,7 +6330,9 @@
       if (layers.orbits.active) layers.orbits.active.progress = (layers.orbits.active.progress || 0) + 1;
       if (layers.echoes.active) layers.echoes.active.progress = (layers.echoes.active.progress || 0) + 1;
       if (layers.bossRegulator.active) layers.bossRegulator.active.progress = (layers.bossRegulator.active.progress || 0) + 1;
-      if (layers.factory.batch && layers.factory.batch.phase === "testing") layers.factory.batch.progress = (layers.factory.batch.progress || 0) + 1;
+      if (layers.factory.batch && layers.factory.batch.phase === "testing") { layers.factory.batch.progress = (layers.factory.batch.progress || 0) + 1; layers.factory.batch.perfBalls = (layers.factory.batch.perfBalls || 0) + 1; }
+      if (layers.dreams.test && layers.dreams.test.phase === "testing") layers.dreams.test.progress = (layers.dreams.test.progress || 0) + 1;
+      if (layers.factions.reactor) { layers.factions.reactor.progress = (layers.factions.reactor.progress || 0) + 1; layers.factions.reactor.perfBalls = (layers.factions.reactor.perfBalls || 0) + 1; }
     }
     return { ok: true, heatGain, overheated: state.heat >= 100, reserved,
       contractId: state.activeContract ? state.activeContract.id : null };
@@ -7166,7 +7168,7 @@
     if (hasNode(state, "research", "overclock")) mult *= 1.8;
     if (hasNode(state, "research", "heat_battery")) mult *= 1 + clamp(state.heat || 0, 0, 100) / 160;
     if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
-    return { coinsPerSec: coins * mult, partsPerMin: parts * mult };
+    const partsCap=3+state.stage*0.5;return { coinsPerSec: coins * mult, partsPerMin: Math.min(parts*mult,partsCap) };
   }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };

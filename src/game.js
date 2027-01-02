@@ -107,7 +107,7 @@
       try { localStorage.setItem(C.SAVE_KEY, text); }
       catch (_) {
         // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
-        for (const k of [C.SAVE_KEY + "_corrupt_backup", C.SAVE_KEY + "_oversize_backup"])
+        for (const k of [C.SAVE_KEY + "_corrupt_backup", C.SAVE_KEY + "_oversize_backup", C.SAVE_KEY + "_pre_import"])
           try { localStorage.removeItem(k); } catch (_) {}
         localStorage.setItem(C.SAVE_KEY, text);
       }
