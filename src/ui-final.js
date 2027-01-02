@@ -28,23 +28,6 @@ export function showCooldown(button, seconds) {
   setTimeout(() => { delete button.dataset.cooldown; }, seconds * 1000);
 }
 
-const toastQueue = [];
-let toastShowing = false;
-export function queueToast(message, show) {
-  if (!message) return;
-  if (toastQueue.length >= UI_FINAL.toastQueueMax) toastQueue.shift();
-  toastQueue.push(message);
-  if (toastShowing) return;
-  toastShowing = true;
-  const next = () => {
-    const msg = toastQueue.shift();
-    if (!msg) { toastShowing = false; return; }
-    show(msg);
-    setTimeout(next, 2600);
-  };
-  next();
-}
-
 export function spendNeedsConfirm(cost, balance) {
   return balance > 0 && cost / balance > UI_FINAL.spendBrakeConfirmAbove;
 }
@@ -84,6 +67,7 @@ export function initUiFinal(doc = document) {
     const btn = event.target.closest && event.target.closest("button");
     if (!btn) return;
     if (btn.id === "dropBtn") showCooldown(btn, 1.15);
+    if (btn.dataset.confirm) return;
     if (btn.dataset.uiConfirmed) { delete btn.dataset.uiConfirmed; return; }
     const label = btn.textContent || "";
     const match = label.match(/(?:stawka|za|-\s?)(\d+)\s*monet/); // data-cost ma pierwszenstwo (fmt "110 tys.")
@@ -101,7 +85,7 @@ export function initUiFinal(doc = document) {
         doc.getElementById("confirmBody").innerHTML = `<p>${rapid ? `Kolejny wydatek ${cost} monet w 10 s.` : `Wydatek ${cost} monet z salda ${balance}.`} Kontynuować?</p>`;
         doc.getElementById("confirmOk").textContent = "Kontynuuj";
         overlay.dataset.spendModal = "1"; overlay.hidden = false; overlay.classList.add("open");
-        try { history.pushState({ plinkoConfirm: true }, ""); } catch (_) {}
+        const cancelBtn=doc.getElementById("confirmCancel"); if(cancelBtn&&cancelBtn.focus)cancelBtn.focus();
         const done = (ok) => {
           overlay.hidden = true; overlay.classList.remove("open"); delete overlay.dataset.spendModal;
           cleanup();
@@ -109,15 +93,12 @@ export function initUiFinal(doc = document) {
         };
         const onOk = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(true); };
         const onCancel = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(false); };
-        const onBack = () => { if (overlay.dataset.spendModal) done(false); };
         const cleanup = () => {
           doc.getElementById("confirmOk").removeEventListener("click", onOk, true);
           doc.getElementById("confirmCancel").removeEventListener("click", onCancel, true);
-          window.removeEventListener("popstate", onBack, true);
         };
         doc.getElementById("confirmOk").addEventListener("click", onOk, true);
         doc.getElementById("confirmCancel").addEventListener("click", onCancel, true);
-        window.addEventListener("popstate", onBack, true);
         return;
       }
       spendLog.push({ at: now, action: btn.dataset.action || "" });

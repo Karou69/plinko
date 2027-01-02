@@ -2838,3 +2838,13 @@ test("Debug28: settleBall idempotentne, porazka bossa = retry bez softlocka", ()
   assert.equal(s.signals, 3); assert.equal(s.activeContract, null);
   assert.ok(s.offers.some((c) => c.boss), "boss dostepny ponownie po porazce");
 });
+
+test("Debug28 review: generatorIncome cap-aware, settle ids przezywaja sanitize", () => {
+  const s = C.defaultState(0); s.stage = 5; s.highestStage = 5;
+  for (const g of Object.values(C.GENERATORS)) s.generators[g.id] = 100;
+  const rates = C.idleRates(s);
+  let sum = 0; for (const g of Object.values(C.GENERATORS)) sum += C.generatorIncome(s, g.id).coinsPerSec;
+  assert.ok(Math.abs(sum - rates.coinsPerSec) < 1e-6, `suma ${sum} == idle ${rates.coinsPerSec}`);
+  const clean = C.sanitizeState({ _settledBallIds: ["a", "a", 5, "b"] }, 1000);
+  assert.deepEqual(clean._settledBallIds, ["a", "b"]);
+});

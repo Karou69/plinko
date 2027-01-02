@@ -174,7 +174,7 @@
     // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
     if (_toastQ.length >= 3) _toastQ.shift();
     const item = { text, ms: Math.max(1400, Math.min(ms || 2600, text.length > 170 ? 6000 : 4200)) };
-    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); _toastCur = null; _toastNext(); return; }
+    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); while(_toastQ.length>3)_toastQ.pop(); _toastCur = null; _toastNext(); return; }
     _toastQ.push(item);
     if (!_toastCur) _toastNext();
   }
@@ -208,6 +208,7 @@
     _confirmCallback = onOk;
     overlay.hidden = false;
     if (overlay.classList) overlay.classList.add("open");
+    const _cb = $("confirmCancel"); if (_cb && _cb.focus) _cb.focus();
   }
   function closeConfirm(run) {
     const overlay = $("confirmOverlay");
@@ -785,8 +786,10 @@
 
   let _batteryAt=0;
   function refreshBattery(){ const el=$("batteryLabel"); if(!el||Date.now()-_batteryAt<15000)return; _batteryAt=Date.now();
-    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){const b=JSON.parse(PlinkoNative.getBattery()); el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%"; return;} }catch(e){}
-    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(b=>{el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%";}).catch(()=>{});
+    const show=(b)=>{const lvl=b&&Number(b.level); if(!Number.isFinite(lvl)||lvl<0||lvl>1){el.hidden=true;return;} el.hidden=false; el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(lvl*100)+"%";};
+    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){show(JSON.parse(PlinkoNative.getBattery())); return;} }catch(e){}
+    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(show).catch(()=>{el.hidden=true;});
+    else el.hidden=true;
   }
   function refreshHUD() { refreshBattery();
     $("stageLabel").textContent = state.stage;
@@ -1651,15 +1654,15 @@
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
           <button class="ghost-btn" data-action="repair-module" data-cost="${C.repairCost(state, selectedSocket)}" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
-        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
+        : `<button class="primary-btn" data-action="place-module" ${C.availableModuleCount(state, selectedModuleType) <= 0 ? "disabled" : ""}>Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
       <h3>Moduły</h3>
       ${Object.values(C.MODULES).filter((m) => Math.max(state.stage, state.highestStage) + 1 >= m.unlockStage).map((m) => {
         const owned = state.ownedModules[m.id] || 0;
-        const free = C.availableModuleCount(state, m.id);
+        const free = C.availableModuleCount(state, m.id); const placedCount = Object.values(state.placedModules).filter((p) => p && p.type === m.id).length;
         const cost = C.moduleCostParts(state, m.id);
         const locked = state.highestStage < m.unlockStage;
-        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${owned-free}</h4><p>${esc(m.desc)}</p>
+        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${placedCount}</h4><p>${esc(m.desc)}</p>
           <div class="meta"><span class="pill">Koszt ${cost} części</span><span class="pill">HP ${C.moduleMaxHp(state, m.id)}</span>
           <span class="pill">Mistrzostwo ${C.masteryLevel(state, "modules", m.id)}</span></div>
           <button class="ghost-btn" data-action="select-module" data-id="${m.id}" ${selectedModuleType === m.id ? "disabled" : ""}>
@@ -1812,7 +1815,7 @@
     const panel = $("panel");
     const scrollTop = panel.scrollTop || 0;
     const openSections = new Set();
-    if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").trim()));
+    if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()));
     if (activeTab === "contracts") panel.innerHTML = panelContracts();
     else if (activeTab === "idle") panel.innerHTML = panelIdle();
     else if (activeTab === "table") panel.innerHTML = panelTable();
@@ -1820,7 +1823,7 @@
     else panel.innerHTML = panelPrestige();
     panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
     if (panel.querySelectorAll) panel.querySelectorAll("details > summary").forEach((el) => {
-      if (openSections.has((el.textContent || "").trim()) && el.parentElement) el.parentElement.open = true;
+      if (openSections.has((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()) && el.parentElement) el.parentElement.open = true;
     });
     document.querySelectorAll(".tabs button").forEach((b) =>
       b.classList.toggle("active", panelOpen && b.dataset.tab === activeTab));
@@ -1894,7 +1897,7 @@
     else if (action === "socket") { selectedSocket = id; renderPanel(); }
     else if (action === "select-module") { selectedModuleType = id; renderPanel(); }
     else if (action === "buy-module") handleResult(C.buyModule(state, id), "Moduł kupiony. Postaw go w gnieździe.");
-    else if (action === "place-module") { let sock=selectedSocket; if(state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
+    else if (action === "place-module") { let sock=selectedSocket; if(!sock || state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
       const placed = state.placedModules[selectedSocket];
@@ -2225,7 +2228,7 @@
   });
   $("panelBackdrop").addEventListener("click", () => setPanel(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
+    if (event.key === "Escape" && charging) { charging = false; power = 0; refreshHUD(); } else if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
   });
   if (typeof window !== "undefined" && window.addEventListener) {
     window.addEventListener("popstate", () => { if (_confirmCallback) closeConfirm(false); else if (panelOpen) setPanel(false); });
@@ -2245,7 +2248,7 @@
   canvas.addEventListener("pointerdown", (event) => {
     try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
     const pos = canvasPos(event);
-    if (activeTab === "table") {
+    if (panelOpen && activeTab === "table") {
       let best = null, bestDist = 1e9;
       for (const s of C.SOCKETS) {
         const d = Math.hypot(s.x - pos.x, s.y - pos.y);
@@ -2265,7 +2268,7 @@
   if (exhaustedContract) toast(exhaustedContract.message, 6200);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.buttons && activeTab !== "table") {
+    if (event.buttons && !(panelOpen && activeTab === "table")) {
       aimX = C.clamp(canvasPos(event).x, 36, 384);
       $("aimSlider").value = aimX;
       updateAimLabel();
@@ -2301,6 +2304,7 @@
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); releaseDrop(); }
   });
   dropBtn.addEventListener("pointercancel", () => { charging = false; power = 0; refreshHUD(); });
+  dropBtn.addEventListener("pointerleave", () => { if (charging) { charging = false; power = 0; refreshHUD(); } });
   $("ventBtn").addEventListener("click", () => {
     const r = C.ventHeat(state);
     handleResult(r, r.ok ? "Upust ciepła: -" + r.cooled + "%." : null);
@@ -2354,7 +2358,7 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
-    if (charging) power = Math.min(1, (now - chargeStarted) / 2200);
+    if (charging) { const t = Math.min(1, (now - chargeStarted) / 2200); power = t < 0.4 ? t * 1.25 : t < 0.7 ? 0.5 + (t - 0.4) * (0.35 / 0.3) : 0.85 + (t - 0.7) * 0.5; power = Math.min(1, power); }
     if (dropCooldown > 0) dropCooldown -= dt;
     C.tick(state, dt);
     for (const key of Object.keys(runtime.bubbles)) {

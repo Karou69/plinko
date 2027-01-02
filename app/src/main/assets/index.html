@@ -279,10 +279,10 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   .material-row{gap:4px}
 }
 
-.battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;min-height:0;margin:6px 0}.toast-slot:empty{display:none}
+.battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:100%;height:64px;max-height:64px;overflow-y:auto;flex:0 0 auto;margin:2px 0;padding:7px 10px;font-size:12px}.toast-slot:empty{display:block;visibility:hidden}
 
 /* Cheat/maska kosztów: długi tekst kosztu nie robi ściany liczb na cały ekran */
-.card button,.policy-btn,.primary-btn,.ghost-btn,.danger-btn{max-height:110px;overflow:hidden;overflow-wrap:anywhere;line-height:1.3}
+.card button,.policy-btn,.primary-btn,.ghost-btn,.danger-btn{max-height:72px;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;line-height:1.3}
 
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
 :root { --ui-bg: #000; }
@@ -5690,6 +5690,7 @@ button[data-cooldown] { opacity: .6; }
     s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41 };
     if (isObj(raw.rngStreams)) for (const k of RNG_KEYS) if (k in raw.rngStreams) s.rngStreams[k]=raw.rngStreams[k];
     for (const k of Object.keys(s.rngStreams)) s.rngStreams[k] = int(s.rngStreams[k], 1);
+    s._settledBallIds = Array.isArray(raw._settledBallIds) ? [...new Set(raw._settledBallIds.filter((x) => typeof x === "string" && x.length <= 80))].slice(-64) : [];
     s.eventLog = Array.isArray(raw.eventLog) ? raw.eventLog.slice(-40).filter(isObj).map((e) => ({
       type: String(e.type || "event").slice(0, 64), cause: String(e.cause || "system").slice(0, 32),
       detail: String(e.detail || "").slice(0, 180), drop: clamp(int(e.drop, 0), 0, 1000000000)
@@ -7105,7 +7106,7 @@ button[data-cooldown] { opacity: .6; }
       }
     }
     return {
-      id: "b" + (createBall._seq = (createBall._seq || 0) + 1) + "_" + Math.floor(rng() * 1e9).toString(36),
+      id: "b" + Date.now().toString(36) + "_" + (createBall._seq = (createBall._seq || 0) + 1) + "_" + Math.floor(rng() * 1e12).toString(36),
       x: clamp(options.x || BOARD.width / 2, 24, BOARD.width - 24) + (rng() * 2 - 1) * spread,
       y: BOARD.emitterY,
       vx: Math.sin(angle) * (70 + power * 150),
@@ -7273,7 +7274,7 @@ button[data-cooldown] { opacity: .6; }
     // ma własny sweep segmentu poniżej (pozycja już przesunięta).
     if (!(options && options.externalIntegrate) && !ball._ccd && ball.captured <= 0 && dt > 0) {
       const speed = Math.hypot(ball.vx || 0, ball.vy || 0);
-      const steps = Math.min(24, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
+      const steps = Math.min(96, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
       if (steps > 1) {
         ball._ccd = true;
         for (let i = 0; i < steps && !ball.settled; i++) {
@@ -7353,9 +7354,9 @@ button[data-cooldown] { opacity: .6; }
     // modułu, żeby kolizja poniżej ją odbiła zamiast przelotu.
     if (options && options.externalIntegrate && ball.tableDepth !== 1 &&
         Number.isFinite(ball._prevX) && Number.isFinite(ball._prevY)) {
-      for (const mod of board.modules) {
-        const placed0 = state.placedModules[mod.socketId];
-        if (!placed0 || placed0.hp <= 0) continue;
+      for (const mod of [...board.modules, ...board.pegs]) {
+        const placed0 = mod.socketId ? state.placedModules[mod.socketId] : null;
+        if (mod.socketId && (!placed0 || placed0.hp <= 0)) continue;
         const sum = mod.r + ball.r;
         if (Math.hypot(ball.x - mod.x, ball.y - mod.y) < sum) continue;
         const sx = ball.x - ball._prevX, sy = ball.y - ball._prevY;
@@ -7732,7 +7733,12 @@ button[data-cooldown] { opacity: .6; }
     if(hasNode(state,"research","heat_battery"))mult*=1+clamp(state.heat||0,0,100)/160;
     if(state.doctrine==="engineer")mult*=1.2+(hasNode(state,"sparks","doctrine_mastery")?Math.min(0.3,((state.doctrineRuns||{}).engineer||0)*0.05):0);
     const totalMult=mile*mult;
-    return {coinsPerSec:owned*def.coinsPerSec*totalMult,partsPerMin:owned*def.partsPerMin*totalMult,perUnitCoins:def.coinsPerSec*totalMult,perUnitParts:def.partsPerMin*totalMult,mult:totalMult};
+    let rawCoins=0,rawParts=0;
+    for(const d of Object.values(GENERATORS)){const o=state.generators[d.id]||0;if(o){const m=generatorMilestoneMult(o)*mult;rawCoins+=o*d.coinsPerSec*m;rawParts+=o*d.partsPerMin*m;}}
+    const rates=idleRates(state);
+    const coinScale=rawCoins>0?rates.coinsPerSec/rawCoins:1;
+    const partScale=rawParts>0?rates.partsPerMin/rawParts:1;
+    return {coinsPerSec:owned*def.coinsPerSec*totalMult*coinScale,partsPerMin:owned*def.partsPerMin*totalMult*partScale,perUnitCoins:def.coinsPerSec*totalMult*coinScale,perUnitParts:def.partsPerMin*totalMult*partScale,mult:totalMult,capScale:Math.min(coinScale,partScale)};
   }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
@@ -8265,7 +8271,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
     if (_toastQ.length >= 3) _toastQ.shift();
     const item = { text, ms: Math.max(1400, Math.min(ms || 2600, text.length > 170 ? 6000 : 4200)) };
-    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); _toastCur = null; _toastNext(); return; }
+    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); while(_toastQ.length>3)_toastQ.pop(); _toastCur = null; _toastNext(); return; }
     _toastQ.push(item);
     if (!_toastCur) _toastNext();
   }
@@ -8299,6 +8305,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     _confirmCallback = onOk;
     overlay.hidden = false;
     if (overlay.classList) overlay.classList.add("open");
+    const _cb = $("confirmCancel"); if (_cb && _cb.focus) _cb.focus();
   }
   function closeConfirm(run) {
     const overlay = $("confirmOverlay");
@@ -8876,8 +8883,10 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 
   let _batteryAt=0;
   function refreshBattery(){ const el=$("batteryLabel"); if(!el||Date.now()-_batteryAt<15000)return; _batteryAt=Date.now();
-    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){const b=JSON.parse(PlinkoNative.getBattery()); el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%"; return;} }catch(e){}
-    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(b=>{el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%";}).catch(()=>{});
+    const show=(b)=>{const lvl=b&&Number(b.level); if(!Number.isFinite(lvl)||lvl<0||lvl>1){el.hidden=true;return;} el.hidden=false; el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(lvl*100)+"%";};
+    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){show(JSON.parse(PlinkoNative.getBattery())); return;} }catch(e){}
+    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(show).catch(()=>{el.hidden=true;});
+    else el.hidden=true;
   }
   function refreshHUD() { refreshBattery();
     $("stageLabel").textContent = state.stage;
@@ -9742,15 +9751,15 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
           <button class="ghost-btn" data-action="repair-module" data-cost="${C.repairCost(state, selectedSocket)}" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
-        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
+        : `<button class="primary-btn" data-action="place-module" ${C.availableModuleCount(state, selectedModuleType) <= 0 ? "disabled" : ""}>Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
       <h3>Moduły</h3>
       ${Object.values(C.MODULES).filter((m) => Math.max(state.stage, state.highestStage) + 1 >= m.unlockStage).map((m) => {
         const owned = state.ownedModules[m.id] || 0;
-        const free = C.availableModuleCount(state, m.id);
+        const free = C.availableModuleCount(state, m.id); const placedCount = Object.values(state.placedModules).filter((p) => p && p.type === m.id).length;
         const cost = C.moduleCostParts(state, m.id);
         const locked = state.highestStage < m.unlockStage;
-        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${owned-free}</h4><p>${esc(m.desc)}</p>
+        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${placedCount}</h4><p>${esc(m.desc)}</p>
           <div class="meta"><span class="pill">Koszt ${cost} części</span><span class="pill">HP ${C.moduleMaxHp(state, m.id)}</span>
           <span class="pill">Mistrzostwo ${C.masteryLevel(state, "modules", m.id)}</span></div>
           <button class="ghost-btn" data-action="select-module" data-id="${m.id}" ${selectedModuleType === m.id ? "disabled" : ""}>
@@ -9903,7 +9912,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const panel = $("panel");
     const scrollTop = panel.scrollTop || 0;
     const openSections = new Set();
-    if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").trim()));
+    if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()));
     if (activeTab === "contracts") panel.innerHTML = panelContracts();
     else if (activeTab === "idle") panel.innerHTML = panelIdle();
     else if (activeTab === "table") panel.innerHTML = panelTable();
@@ -9911,7 +9920,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     else panel.innerHTML = panelPrestige();
     panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
     if (panel.querySelectorAll) panel.querySelectorAll("details > summary").forEach((el) => {
-      if (openSections.has((el.textContent || "").trim()) && el.parentElement) el.parentElement.open = true;
+      if (openSections.has((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()) && el.parentElement) el.parentElement.open = true;
     });
     document.querySelectorAll(".tabs button").forEach((b) =>
       b.classList.toggle("active", panelOpen && b.dataset.tab === activeTab));
@@ -9985,7 +9994,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     else if (action === "socket") { selectedSocket = id; renderPanel(); }
     else if (action === "select-module") { selectedModuleType = id; renderPanel(); }
     else if (action === "buy-module") handleResult(C.buyModule(state, id), "Moduł kupiony. Postaw go w gnieździe.");
-    else if (action === "place-module") { let sock=selectedSocket; if(state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
+    else if (action === "place-module") { let sock=selectedSocket; if(!sock || state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
       const placed = state.placedModules[selectedSocket];
@@ -10316,7 +10325,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   });
   $("panelBackdrop").addEventListener("click", () => setPanel(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
+    if (event.key === "Escape" && charging) { charging = false; power = 0; refreshHUD(); } else if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
   });
   if (typeof window !== "undefined" && window.addEventListener) {
     window.addEventListener("popstate", () => { if (_confirmCallback) closeConfirm(false); else if (panelOpen) setPanel(false); });
@@ -10336,7 +10345,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   canvas.addEventListener("pointerdown", (event) => {
     try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
     const pos = canvasPos(event);
-    if (activeTab === "table") {
+    if (panelOpen && activeTab === "table") {
       let best = null, bestDist = 1e9;
       for (const s of C.SOCKETS) {
         const d = Math.hypot(s.x - pos.x, s.y - pos.y);
@@ -10356,7 +10365,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   if (exhaustedContract) toast(exhaustedContract.message, 6200);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.buttons && activeTab !== "table") {
+    if (event.buttons && !(panelOpen && activeTab === "table")) {
       aimX = C.clamp(canvasPos(event).x, 36, 384);
       $("aimSlider").value = aimX;
       updateAimLabel();
@@ -10392,6 +10401,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); releaseDrop(); }
   });
   dropBtn.addEventListener("pointercancel", () => { charging = false; power = 0; refreshHUD(); });
+  dropBtn.addEventListener("pointerleave", () => { if (charging) { charging = false; power = 0; refreshHUD(); } });
   $("ventBtn").addEventListener("click", () => {
     const r = C.ventHeat(state);
     handleResult(r, r.ok ? "Upust ciepła: -" + r.cooled + "%." : null);
@@ -10445,7 +10455,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   function frame(now) {
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
-    if (charging) power = Math.min(1, (now - chargeStarted) / 2200);
+    if (charging) { const t = Math.min(1, (now - chargeStarted) / 2200); power = t < 0.4 ? t * 1.25 : t < 0.7 ? 0.5 + (t - 0.4) * (0.35 / 0.3) : 0.85 + (t - 0.7) * 0.5; power = Math.min(1, power); }
     if (dropCooldown > 0) dropCooldown -= dt;
     C.tick(state, dt);
     for (const key of Object.keys(runtime.bubbles)) {
@@ -10591,23 +10601,6 @@ function showCooldown(button, seconds) {
   setTimeout(() => { delete button.dataset.cooldown; }, seconds * 1000);
 }
 
-const toastQueue = [];
-let toastShowing = false;
-function queueToast(message, show) {
-  if (!message) return;
-  if (toastQueue.length >= UI_FINAL.toastQueueMax) toastQueue.shift();
-  toastQueue.push(message);
-  if (toastShowing) return;
-  toastShowing = true;
-  const next = () => {
-    const msg = toastQueue.shift();
-    if (!msg) { toastShowing = false; return; }
-    show(msg);
-    setTimeout(next, 2600);
-  };
-  next();
-}
-
 function spendNeedsConfirm(cost, balance) {
   return balance > 0 && cost / balance > UI_FINAL.spendBrakeConfirmAbove;
 }
@@ -10647,6 +10640,7 @@ function initUiFinal(doc = document) {
     const btn = event.target.closest && event.target.closest("button");
     if (!btn) return;
     if (btn.id === "dropBtn") showCooldown(btn, 1.15);
+    if (btn.dataset.confirm) return;
     if (btn.dataset.uiConfirmed) { delete btn.dataset.uiConfirmed; return; }
     const label = btn.textContent || "";
     const match = label.match(/(?:stawka|za|-\s?)(\d+)\s*monet/); // data-cost ma pierwszenstwo (fmt "110 tys.")
@@ -10664,7 +10658,7 @@ function initUiFinal(doc = document) {
         doc.getElementById("confirmBody").innerHTML = `<p>${rapid ? `Kolejny wydatek ${cost} monet w 10 s.` : `Wydatek ${cost} monet z salda ${balance}.`} Kontynuować?</p>`;
         doc.getElementById("confirmOk").textContent = "Kontynuuj";
         overlay.dataset.spendModal = "1"; overlay.hidden = false; overlay.classList.add("open");
-        try { history.pushState({ plinkoConfirm: true }, ""); } catch (_) {}
+        const cancelBtn=doc.getElementById("confirmCancel"); if(cancelBtn&&cancelBtn.focus)cancelBtn.focus();
         const done = (ok) => {
           overlay.hidden = true; overlay.classList.remove("open"); delete overlay.dataset.spendModal;
           cleanup();
@@ -10672,15 +10666,12 @@ function initUiFinal(doc = document) {
         };
         const onOk = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(true); };
         const onCancel = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(false); };
-        const onBack = () => { if (overlay.dataset.spendModal) done(false); };
         const cleanup = () => {
           doc.getElementById("confirmOk").removeEventListener("click", onOk, true);
           doc.getElementById("confirmCancel").removeEventListener("click", onCancel, true);
-          window.removeEventListener("popstate", onBack, true);
         };
         doc.getElementById("confirmOk").addEventListener("click", onOk, true);
         doc.getElementById("confirmCancel").addEventListener("click", onCancel, true);
-        window.addEventListener("popstate", onBack, true);
         return;
       }
       spendLog.push({ at: now, action: btn.dataset.action || "" });

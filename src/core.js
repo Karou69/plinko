@@ -5232,6 +5232,7 @@
     s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41 };
     if (isObj(raw.rngStreams)) for (const k of RNG_KEYS) if (k in raw.rngStreams) s.rngStreams[k]=raw.rngStreams[k];
     for (const k of Object.keys(s.rngStreams)) s.rngStreams[k] = int(s.rngStreams[k], 1);
+    s._settledBallIds = Array.isArray(raw._settledBallIds) ? [...new Set(raw._settledBallIds.filter((x) => typeof x === "string" && x.length <= 80))].slice(-64) : [];
     s.eventLog = Array.isArray(raw.eventLog) ? raw.eventLog.slice(-40).filter(isObj).map((e) => ({
       type: String(e.type || "event").slice(0, 64), cause: String(e.cause || "system").slice(0, 32),
       detail: String(e.detail || "").slice(0, 180), drop: clamp(int(e.drop, 0), 0, 1000000000)
@@ -6647,7 +6648,7 @@
       }
     }
     return {
-      id: "b" + (createBall._seq = (createBall._seq || 0) + 1) + "_" + Math.floor(rng() * 1e9).toString(36),
+      id: "b" + Date.now().toString(36) + "_" + (createBall._seq = (createBall._seq || 0) + 1) + "_" + Math.floor(rng() * 1e12).toString(36),
       x: clamp(options.x || BOARD.width / 2, 24, BOARD.width - 24) + (rng() * 2 - 1) * spread,
       y: BOARD.emitterY,
       vx: Math.sin(angle) * (70 + power * 150),
@@ -6815,7 +6816,7 @@
     // ma własny sweep segmentu poniżej (pozycja już przesunięta).
     if (!(options && options.externalIntegrate) && !ball._ccd && ball.captured <= 0 && dt > 0) {
       const speed = Math.hypot(ball.vx || 0, ball.vy || 0);
-      const steps = Math.min(24, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
+      const steps = Math.min(96, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
       if (steps > 1) {
         ball._ccd = true;
         for (let i = 0; i < steps && !ball.settled; i++) {
@@ -6895,9 +6896,9 @@
     // modułu, żeby kolizja poniżej ją odbiła zamiast przelotu.
     if (options && options.externalIntegrate && ball.tableDepth !== 1 &&
         Number.isFinite(ball._prevX) && Number.isFinite(ball._prevY)) {
-      for (const mod of board.modules) {
-        const placed0 = state.placedModules[mod.socketId];
-        if (!placed0 || placed0.hp <= 0) continue;
+      for (const mod of [...board.modules, ...board.pegs]) {
+        const placed0 = mod.socketId ? state.placedModules[mod.socketId] : null;
+        if (mod.socketId && (!placed0 || placed0.hp <= 0)) continue;
         const sum = mod.r + ball.r;
         if (Math.hypot(ball.x - mod.x, ball.y - mod.y) < sum) continue;
         const sx = ball.x - ball._prevX, sy = ball.y - ball._prevY;
@@ -7274,7 +7275,12 @@
     if(hasNode(state,"research","heat_battery"))mult*=1+clamp(state.heat||0,0,100)/160;
     if(state.doctrine==="engineer")mult*=1.2+(hasNode(state,"sparks","doctrine_mastery")?Math.min(0.3,((state.doctrineRuns||{}).engineer||0)*0.05):0);
     const totalMult=mile*mult;
-    return {coinsPerSec:owned*def.coinsPerSec*totalMult,partsPerMin:owned*def.partsPerMin*totalMult,perUnitCoins:def.coinsPerSec*totalMult,perUnitParts:def.partsPerMin*totalMult,mult:totalMult};
+    let rawCoins=0,rawParts=0;
+    for(const d of Object.values(GENERATORS)){const o=state.generators[d.id]||0;if(o){const m=generatorMilestoneMult(o)*mult;rawCoins+=o*d.coinsPerSec*m;rawParts+=o*d.partsPerMin*m;}}
+    const rates=idleRates(state);
+    const coinScale=rawCoins>0?rates.coinsPerSec/rawCoins:1;
+    const partScale=rawParts>0?rates.partsPerMin/rawParts:1;
+    return {coinsPerSec:owned*def.coinsPerSec*totalMult*coinScale,partsPerMin:owned*def.partsPerMin*totalMult*partScale,perUnitCoins:def.coinsPerSec*totalMult*coinScale,perUnitParts:def.partsPerMin*totalMult*partScale,mult:totalMult,capScale:Math.min(coinScale,partScale)};
   }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
