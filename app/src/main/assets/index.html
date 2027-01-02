@@ -392,6 +392,27 @@ button[data-cooldown] { opacity: .6; }
   .heat-head{line-height:14px}
   .heat-track{margin-top:1px}
 }
+
+/* Final audit geometria: 360x640 + insety plansza byla 123x187 (f130).
+   Kompaktowy chrome na niskich ekranach oddaje wysokosc planszy bez
+   schodzenia ponizej celow 48px: zasoby w jednej linii, nizszy banner,
+   toast-slot 18px (rozwija sie overlayem nad plansza tylko gdy widoczny). */
+@media (max-height:700px) and (max-width:400px){
+  #app{position:relative;gap:2px;padding-left:6px;padding-right:6px}
+  .topbar{gap:4px;padding-top:0}
+  .battery-label{font-size:11px}
+  .resources>div{padding:1px 2px}
+  .resources strong{display:inline;line-height:16px}
+  .resources small{display:inline;margin-left:3px;line-height:16px}
+  .heat-head{line-height:12px}
+  .heat-track{height:2px;margin-top:0}
+  .contract-banner{height:42px;flex-basis:42px}
+  .contract-banner .banner-inner{max-height:42px}
+  .toast-slot{height:18px;max-height:18px;padding:1px 8px}
+  .toast-slot.show{position:absolute;left:6px;right:6px;bottom:150px;width:auto;height:auto;max-height:96px;z-index:6;background:var(--bg);border:1px solid var(--line2);border-radius:12px}
+  .controls .action-row{margin-top:2px}
+  .secondary-btn,.drop-btn{min-height:48px}
+}
 </style>
   </head>
 <body>

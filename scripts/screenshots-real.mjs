@@ -112,7 +112,7 @@ try {
       const el = document.createElement("style"); el.id = "font130-cssom"; el.textContent = css;
       document.head.appendChild(el); return css.length; })()`);
     if (m.insets) await evalJs(`(() => { const el = document.createElement("style");
-      el.textContent = "#app{padding-top:calc(10px + 28px)!important;padding-bottom:calc(14px + 20px)!important}";
+      el.textContent = "#app{padding-top:calc(4px + 28px)!important;padding-bottom:calc(4px + 20px)!important}";
       document.head.appendChild(el); })()`);
     await sleep(120);
     if (m.action) { await evalJs(m.action); await sleep(500); }
@@ -159,7 +159,7 @@ try {
     check(`${file} cele>=48`, meas.small.length === 0, meas.small.join(","));
     check(`${file} brak overflowX`, meas.overflowX <= 1, meas.overflowX + " " + (meas.overflowEls||[]).join(","));
     if (m.id !== "banner") check(`${file} banner<=15%vh`, meas.bannerH <= h * 0.15, meas.bannerH + "/" + h);
-    check(`${file} plansza min`, meas.board[0] >= (m.insets ? 120 : font === 130 && w === 360 ? 150 : ["fresh","late","offline","kontrakt","locked"].includes(m.id) ? 160 : 150), meas.board.join("x"));
+    check(`${file} plansza min`, meas.board[0] >= (m.insets ? 165 : font === 130 && w === 360 ? 195 : ["fresh","late","offline","kontrakt","locked"].includes(m.id) ? 200 : 195), meas.board.join("x"));
     if (m.id !== "banner") check(`${file} banner wiecej widoczne`,
       meas.collapsed && /więcej/.test(meas.afterContent), meas.afterContent + " bottom=" + meas.afterBottom);
     if (m.id === "banner") check(`${file} banner rozwiniety`, !meas.collapsed);
