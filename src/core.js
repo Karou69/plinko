@@ -7034,13 +7034,13 @@
         Number.isFinite(ball._prevX) && Number.isFinite(ball._prevY)) {
       // Tylko moduły: kołki obsługuje WASM. Sweep po kołkach cofał kulkę
       // na powierzchnię kołka co krok, przyklejając ją na telefonie.
-      for (const mod of board.modules) {
+      for (const mod of [...board.modules, ...board.pegs]) {
         const placed0 = mod.socketId ? state.placedModules[mod.socketId] : null;
         if (mod.socketId && (!placed0 || placed0.hp <= 0)) continue;
         const sum = mod.r + ball.r;
         if (Math.hypot(ball.x - mod.x, ball.y - mod.y) < sum) continue;
         // Prev już na/w powierzchni modułu = kontakt, nie przelot.
-        if (Math.hypot(ball._prevX - mod.x, ball._prevY - mod.y) < sum + 1) continue;
+        if (Math.hypot(ball._prevX - mod.x, ball._prevY - mod.y) < sum + 2) continue;
         const sx = ball.x - ball._prevX, sy = ball.y - ball._prevY;
         const len2 = sx * sx + sy * sy;
         if (len2 < 1) continue;
@@ -7207,8 +7207,8 @@
     // stania impuls w bok+dół, po 5,5 s podłoga prędkości pionowej.
     if (ball.captured <= 0 && ball.age > 0.4) {
       if (ball.age > 4 && ball.vy < -115) ball.vy = -115;
-      if (ball.age > 5.0 && ball.y < BOARD.settleY && ball.age > (ball._unstickGrace || 0)) {
-        ball.vy = clamp(ball.vy, 175, 300);
+      if (ball.age > 4.6 && ball.y < BOARD.settleY && ball.age > (ball._unstickGrace || 0)) {
+        ball.vy = clamp(ball.vy, 230, 340);
         ball.vx *= Math.pow(0.02, dt);
       }
       const sp2 = ball.vx * ball.vx + ball.vy * ball.vy;
@@ -7222,14 +7222,29 @@
       // Dolina między dwoma kołkami / pionowa pętla bumpera: prędkość jest,
       // ale kulka siedzi w jednym miejscu. Kotwica: 1,4 s w promieniu 55 px
       // od punktu startu = wyskok w bok, każdy kolejny mocniejszy.
+      // Watchdog postępu w dół: kulka odbijająca się w dolinie kołków ma
+      // prędkość i amplitudę > promienia kotwicy, więc still/anchor jej
+      // nie łapały (ścieżka WASM na telefonie, Kamil v2.45.3). Brak
+      // zysku 18 px w dół przez 0,7 s = impuls w bok i W DÓŁ.
+      if (ball._bestY === undefined || ball.y > ball._bestY + 18) {
+        ball._bestY = ball.y; ball._bestYT = 0;
+      } else if ((ball._bestYT = (ball._bestYT || 0) + dt) > 0.8 &&
+                 ball.y < BOARD.settleY - 20 && ball.age > (ball._unstickGrace || 0)) {
+        ball._bestYT = 0; ball._bestY = ball.y;
+        const n = ball._unsticks = (ball._unsticks || 0) + 1;
+        ball.vx = (ball.x < BOARD.width / 2 ? 1 : -1) * (170 + 55 * n);
+        ball.vy = Math.max(ball.vy, 170);
+        ball._unstickGrace = ball.age + 0.7;
+        events.push("unstick");
+      }
       const adx = ball.x - (ball._anchorX ?? ball.x), ady = ball.y - (ball._anchorY ?? ball.y);
-      if (ball._anchorX === undefined || adx * adx + ady * ady > 2304) {
+      if (ball._anchorX === undefined || adx * adx + ady * ady > 900) {
         ball._anchorX = ball.x; ball._anchorY = ball.y; ball._anchorT = 0;
       } else if ((ball._anchorT = (ball._anchorT || 0) + dt) > 1.0 && ball.y < BOARD.settleY - 8) {
         ball._anchorT = 0; ball._anchorX = ball.x; ball._anchorY = ball.y;
         const n = ball._unsticks = (ball._unsticks || 0) + 1;
         ball.y -= 14;
-        ball.vx = (ball.x < BOARD.width / 2 ? -1 : 1) * Math.min(280, 160 + 55 * n);
+        ball.vx = (ball.x < BOARD.width / 2 ? -1 : 1) * (160 + 55 * n);
         ball.vy = -(120 + 40 * n);
         ball._unstickGrace = ball.age + 0.7;
         events.push("unstick");

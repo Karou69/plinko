@@ -149,15 +149,17 @@ __attribute__((visibility("default"))) int plinko_step(float dt, float gravity,
         b.vx -= k * nx;
         b.vy -= k * ny;
       }
-      // Anti-stuck jak w JS: drugi pionowy kontakt przy vx~0 zrzuca
-      // kulkę z kołka w stronę środka (na środku deterministycznie w prawo).
-      if (ny < -0.72f && __builtin_fabsf(b.vx) < 30.0f) {
-        if (++b.vertical_contacts >= 2) {
-          b.vx = (b.x > width * 0.5f + 8.0f ? -84.0f : 84.0f);
-          if (b.vy < 90.0f) b.vy = 90.0f;
-          b.vertical_contacts = 0;
-        }
-      } else if (__builtin_fabsf(b.vx) >= 45.0f) {
+      // Anti-stuck, parytet z JS slideOffTop: wolna kulka na górnej
+      // półkuli kołka dostaje ślizg styczny przy KAŻDYM kontakcie.
+      // Poprzedni warunek (ny<-0.72, |vx|<30, 2 kontakty) przepuszczał
+      // kulki odbijające się w dolinie między kołkami sekundami —
+      // symulacja JS tego nie widziała, telefon (WASM) tak (Kamil).
+      const float sp2 = b.vx * b.vx + b.vy * b.vy;
+      if (ny < -0.55f && sp2 < 3600.0f) {
+        const float side = nx > 0.04f ? 1.0f : nx < -0.04f ? -1.0f
+                           : (b.x < width * 0.5f ? -1.0f : 1.0f);
+        if (__builtin_fabsf(b.vx) < 48.0f) b.vx = side * 48.0f;
+        if (b.vy < 26.0f) b.vy = 26.0f;
         b.vertical_contacts = 0;
       }
       b.peg_hits += 1;

@@ -7595,13 +7595,13 @@ button[data-cooldown] { opacity: .6; }
         Number.isFinite(ball._prevX) && Number.isFinite(ball._prevY)) {
       // Tylko moduły: kołki obsługuje WASM. Sweep po kołkach cofał kulkę
       // na powierzchnię kołka co krok, przyklejając ją na telefonie.
-      for (const mod of board.modules) {
+      for (const mod of [...board.modules, ...board.pegs]) {
         const placed0 = mod.socketId ? state.placedModules[mod.socketId] : null;
         if (mod.socketId && (!placed0 || placed0.hp <= 0)) continue;
         const sum = mod.r + ball.r;
         if (Math.hypot(ball.x - mod.x, ball.y - mod.y) < sum) continue;
         // Prev już na/w powierzchni modułu = kontakt, nie przelot.
-        if (Math.hypot(ball._prevX - mod.x, ball._prevY - mod.y) < sum + 1) continue;
+        if (Math.hypot(ball._prevX - mod.x, ball._prevY - mod.y) < sum + 2) continue;
         const sx = ball.x - ball._prevX, sy = ball.y - ball._prevY;
         const len2 = sx * sx + sy * sy;
         if (len2 < 1) continue;
@@ -7768,8 +7768,8 @@ button[data-cooldown] { opacity: .6; }
     // stania impuls w bok+dół, po 5,5 s podłoga prędkości pionowej.
     if (ball.captured <= 0 && ball.age > 0.4) {
       if (ball.age > 4 && ball.vy < -115) ball.vy = -115;
-      if (ball.age > 5.0 && ball.y < BOARD.settleY && ball.age > (ball._unstickGrace || 0)) {
-        ball.vy = clamp(ball.vy, 175, 300);
+      if (ball.age > 4.6 && ball.y < BOARD.settleY && ball.age > (ball._unstickGrace || 0)) {
+        ball.vy = clamp(ball.vy, 230, 340);
         ball.vx *= Math.pow(0.02, dt);
       }
       const sp2 = ball.vx * ball.vx + ball.vy * ball.vy;
@@ -7783,14 +7783,29 @@ button[data-cooldown] { opacity: .6; }
       // Dolina między dwoma kołkami / pionowa pętla bumpera: prędkość jest,
       // ale kulka siedzi w jednym miejscu. Kotwica: 1,4 s w promieniu 55 px
       // od punktu startu = wyskok w bok, każdy kolejny mocniejszy.
+      // Watchdog postępu w dół: kulka odbijająca się w dolinie kołków ma
+      // prędkość i amplitudę > promienia kotwicy, więc still/anchor jej
+      // nie łapały (ścieżka WASM na telefonie, Kamil v2.45.3). Brak
+      // zysku 18 px w dół przez 0,7 s = impuls w bok i W DÓŁ.
+      if (ball._bestY === undefined || ball.y > ball._bestY + 18) {
+        ball._bestY = ball.y; ball._bestYT = 0;
+      } else if ((ball._bestYT = (ball._bestYT || 0) + dt) > 0.8 &&
+                 ball.y < BOARD.settleY - 20 && ball.age > (ball._unstickGrace || 0)) {
+        ball._bestYT = 0; ball._bestY = ball.y;
+        const n = ball._unsticks = (ball._unsticks || 0) + 1;
+        ball.vx = (ball.x < BOARD.width / 2 ? 1 : -1) * (170 + 55 * n);
+        ball.vy = Math.max(ball.vy, 170);
+        ball._unstickGrace = ball.age + 0.7;
+        events.push("unstick");
+      }
       const adx = ball.x - (ball._anchorX ?? ball.x), ady = ball.y - (ball._anchorY ?? ball.y);
-      if (ball._anchorX === undefined || adx * adx + ady * ady > 2304) {
+      if (ball._anchorX === undefined || adx * adx + ady * ady > 900) {
         ball._anchorX = ball.x; ball._anchorY = ball.y; ball._anchorT = 0;
       } else if ((ball._anchorT = (ball._anchorT || 0) + dt) > 1.0 && ball.y < BOARD.settleY - 8) {
         ball._anchorT = 0; ball._anchorX = ball.x; ball._anchorY = ball.y;
         const n = ball._unsticks = (ball._unsticks || 0) + 1;
         ball.y -= 14;
-        ball.vx = (ball.x < BOARD.width / 2 ? -1 : 1) * Math.min(280, 160 + 55 * n);
+        ball.vx = (ball.x < BOARD.width / 2 ? -1 : 1) * (160 + 55 * n);
         ball.vy = -(120 + 40 * n);
         ball._unstickGrace = ball.age + 0.7;
         events.push("unstick");
@@ -8495,8 +8510,8 @@ button[data-cooldown] { opacity: .6; }
 
 // Wygenerowane przez scripts/build-native.mjs z native/plinko_core.cpp (C++20 -> WASM).
 // Nie edytuj ręcznie. Brak tego pliku = gra używa fallbacku JS.
-// source-sha256: 0f9b1ffaebe99afd7c6326b8b32c811999cda7af649eabd71386fc97657ed18f
-globalThis.PlinkoNativeWasmBase64 = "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ADYCNAsgGCAiQQFqIiI2AiAgBEEBaiEECyAXQQxqIRcgGkF/aiIaDQALCyAYICAgHiAfIB8gHl4bIB8gIF0bOAIACyAWQQFqIhYgBUcNAAsLIAQLCwwBAEGAgAQLBAAAgD8AxQEEbmFtZQAREHBsaW5rb19jb3JlLndhc20BoAEJABBwbGlua29fYmFsbHNfcHRyAQ9wbGlua29fcGVnc19wdHICEHBsaW5rb19tYXhfYmFsbHMDD3BsaW5rb19tYXhfcGVncwQScGxpbmtvX2JhbGxfc3RyaWRlBRFwbGlua29fcGVnX3N0cmlkZQYQcGxpbmtvX3NldF9maWVsZAcRcGxpbmtvX3NldF9jb3VudHMIC3BsaW5rb19zdGVwCQgBAAUuZGF0YQBnCXByb2R1Y2VycwEMcHJvY2Vzc2VkLWJ5AQxVYnVudHUgY2xhbmdAMjMuMS44ICgrKzIwMjYxMjAxMDc0MDI1KzA3ZDFlZWQ3ODNmMy0xfmV4cDF+MjAyNjEyMDExOTQwMzYuMTA0KQCUAQ90YXJnZXRfZmVhdHVyZXMIKwtidWxrLW1lbW9yeSsPYnVsay1tZW1vcnktb3B0KxZjYWxsLWluZGlyZWN0LW92ZXJsb25nKwptdWx0aXZhbHVlKw9tdXRhYmxlLWdsb2JhbHMrE25vbnRyYXBwaW5nLWZwdG9pbnQrD3JlZmVyZW5jZS10eXBlcysIc2lnbi1leHQ=";
+// source-sha256: 62ba1a4fd84390735ff260a0dc43345a2c40dd629c0b0de06c19b4e691dfa8c9
+globalThis.PlinkoNativeWasmBase64 = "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lCIbOAIICwJAIBxDAADQQV1FDQAgGEGAgMCOBDYCDEMAANBBIRwLIBhBADYCNAsgGCAiQQFqIiI2AiAgBEEBaiEECyAXQQxqIRcgGkF/aiIaDQALCyAYICAgHiAfIB8gHl4bIB8gIF0bOAIACyAWQQFqIhYgBUcNAAsLIAQLCwsBAEGACAsEAACAPwDZAQRuYW1lABEQcGxpbmtvX2NvcmUud2FzbQGgAQkAEHBsaW5rb19iYWxsc19wdHIBD3BsaW5rb19wZWdzX3B0cgIQcGxpbmtvX21heF9iYWxscwMPcGxpbmtvX21heF9wZWdzBBJwbGlua29fYmFsbF9zdHJpZGUFEXBsaW5rb19wZWdfc3RyaWRlBhBwbGlua29fc2V0X2ZpZWxkBxFwbGlua29fc2V0X2NvdW50cwgLcGxpbmtvX3N0ZXAHEgEAD19fc3RhY2tfcG9pbnRlcgkIAQAFLmRhdGEAyQEJcHJvZHVjZXJzAQxwcm9jZXNzZWQtYnkBRUFuZHJvaWQgKDEzNjI0ODY0LCArcGdvLCArYm9sdCwgK2x0bywgK21sZ28sIGJhc2VkIG9uIHI1MzA1NjdlKSBjbGFuZ2kxOS4wLjEgKGh0dHBzOi8vYW5kcm9pZC5nb29nbGVzb3VyY2UuY29tL3Rvb2xjaGFpbi9sbHZtLXByb2plY3QgOTdhNjk5YmY0ODEyYTE4ZmI2NTdjMjc3OWY1Mjk2YTRhYjI2OTRkMikALA90YXJnZXRfZmVhdHVyZXMCKw9tdXRhYmxlLWdsb2JhbHMrCHNpZ24tZXh0";
 </script>
   <script>"use strict";
 (function () {
