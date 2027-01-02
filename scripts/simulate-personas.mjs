@@ -1327,7 +1327,7 @@ const P10_STRATEGIES={
 };
 function runDreamPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
   const base=PERSONAS[personaId],p4=P4_PERSONAS[personaId],strat=P10_STRATEGIES[strategyId],rand=rng(seed);
-  const s=C.defaultState(0);s.contractsDone=48;s.mutationOffers=[];s.prestiges=7;s.sparks=1500;
+  const s=C.defaultState(0);s.contractSeed=1000+(Math.abs(seed)%90000);s.contractsDone=48;s.mutationOffers=[];s.prestiges=7;s.sparks=1500;
   s.stage=5;s.highestStage=5;s.coins=8000;s.parts=60;s.balls=9999;
   s.materials={heavy:999,light:999,copper:999};
   const presets=["funnel","edges","zigzag"],heats=[30,55,88],factions=["neutral","weavers","guardians"];
@@ -1487,6 +1487,7 @@ assert.ok(maxDreamShare<=0.6,"jedna strategia P10 nie dominuje ponad 60% buildó
 assert.ok(dreamWins.refuse>0,"odmowa/brak snów i reguł wygrywa część seedów");
 assert.ok(Object.values(p10Best).every(r=>r.confirmed>=1&&r.decisions>5),"każda persona potwierdza sen aktywną serią");
 assert.ok(dreamDecOn>dreamDecOff+1,"ablacja snów/Kompilatora zmienia decyzje");
+assert.ok(dreamOn>dreamOff,"ablacja P10: warstwa placi wynikiem, nie tylko decyzjami");
 console.log("PERSONY P10 OK — werdykt wstępny: KEEP warunkowy snów i Kompilatora polityk (nie final product, feel do testu z Puszkiem)");
 
 // ---------- Persony P11: konstytucja + czas lite ----------
@@ -1505,7 +1506,7 @@ const P11_STRATEGIES={
 };
 function runConstitutionPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
   const strat=P11_STRATEGIES[strategyId],rand=rng(seed);
-  const s=C.defaultState(0);s.contractsDone=55;s.mutationOffers=[];s.prestiges=9;s.sparks=2500;
+  const s=C.defaultState(0);s.contractSeed=1000+(Math.abs(seed)%90000);s.contractsDone=55;s.mutationOffers=[];s.prestiges=9;s.sparks=2500;
   s.stage=5;s.highestStage=5;s.coins=10000;s.parts=80;s.balls=9999;
   s.materials={heavy:999,light:999,copper:999};
   const heats=[30,55,88],ctx=Math.abs(seed)%9;s.heat=heats[ctx%3];
@@ -1598,6 +1599,8 @@ assert.ok(p11Within130.length>=4,"co najmniej 4 strategie P11 w 130% optimum");
 assert.ok(Math.max(...Object.values(p11Wins))/80<=0.6,"jedna strategia P11 nie dominuje ponad 60%");
 assert.ok(p11Wins.refuse>0,"odmowa/brak konstytucji wygrywa część z 80 seedów");
 assert.ok(p11DecOn>p11DecOff+1,"ablacja P11 zmienia decyzje");
+assert.ok(p11On>p11Off,"ablacja P11: warstwa placi wynikiem");
+assert.ok(p11Wins.refuse<=24,"odmowa P11 nie dominuje (<=30% z 80)");
 console.log("PERSONY P11 OK — KEEP warunkowy konstytucji i czasu lite (nie final product)");
 
 

@@ -9,8 +9,8 @@
   // Plansza dopasowana do wolnego miejsca: sloty nigdy nie wychodzą poza ekran,
   // niezależnie od wysokości telefonu i paska statusu.
   function fitBoard() {
-    const availW = boardWrap.clientWidth || 360;
-    const availH = boardWrap.clientHeight || 480;
+    const availW = Math.max(0, (boardWrap.clientWidth || 360) - 2);
+    const availH = Math.max(0, (boardWrap.clientHeight || 480) - 2);
     const w = Math.max(120, Math.min(availW, availH * 420 / 640)); // bez min 180: max-height CSS sciskal plansze w elipsy na 360x640 (SS debug3)
     canvas.style.width = w + "px";
     canvas.style.height = (w * 640 / 420) + "px";
@@ -335,7 +335,7 @@
       x: automated && C.hasNode(state, "cores", "smart_auto") ? 210 + (Math.random() * 2 - 1) * 55 : aimX,
       material, power: usePower, automated, rng: Math.random
     });
-    ball.overheated = !!result.overheated;
+    ball.overheated = !!result.overheated; ball.reserved = !!result.reserved;
     balls.push(ball);
     const twin = state.galaxy === "twin" ? dropCounter % 3 === 0
       : C.hasNode(state, "cores", "twin_core") && dropCounter % 4 === 0;
@@ -361,7 +361,7 @@
       beep(automated ? 320 : 440 + usePower * 260, 0.07, 0.03);
     }
     power = 0;
-    save(false);
+    save(true); // rezerwacja limitu kontraktu musi przezyc force-kill
     refreshUI();
     return true;
   }
@@ -402,7 +402,7 @@
       coins, slotIndex: ball.slotIndex, events: ball.events,
       material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
       contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
-      automated: !!ball.automated, fieldCrossings: ball.fieldCrossings || 0,
+      automated: !!ball.automated, reserved: !!ball.reserved, fieldCrossings: ball.fieldCrossings || 0,
       topologyEdges: ball.topologyEdges || [], topologyNodes: ball.topologyNodes || [],
       topologyHits: ball.topologyHits || 0, topologyOverloads: ball.topologyOverloads || 0
     });

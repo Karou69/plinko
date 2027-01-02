@@ -1,6 +1,6 @@
 // Prawdziwe screenshoty Plinko przez headless Chrome CDP (bez zaleznosci).
 // Uzycie: node scripts/screenshots-real.mjs [outDir]  (domyslnie /tmp/plinko-ss)
-// Momenty: fresh/late/offline/panel/banner x 360x640/412x915. Asercje na DOM:
+// Macierz 32: 8 momentow x 360x640/412x915 x font 100/130%. Asercje na DOM:
 // jeden nav, AMOLED, brak undefined/NaN, plansza aspect, cele >=48, banner
 // "wiecej" widoczny, late/offline rozne od fresh (hash). Exit 1 przy FAIL.
 import { spawn, execSync } from "node:child_process";
@@ -51,8 +51,12 @@ const moments = [
   { id: "late", seed: () => lateState() },
   { id: "offline", seed: () => { const s = lateState(); s.lastSavedAt = Date.now() - 6 * 3600 * 1000; return s; } },
   { id: "panel", seed: () => lateState(), action: `document.querySelector('[data-tab="contracts"]')?.click()` },
+  { id: "table", seed: () => lateState(), action: `document.querySelector('[data-tab="table"]')?.click()` },
+  { id: "prestige", seed: () => lateState(), action: `document.querySelector('[data-tab="prestige"]')?.click()` },
+  { id: "trees", seed: () => lateState(), action: `document.querySelector('[data-tab="trees"]')?.click()` },
   { id: "banner", seed: () => lateState(), action: `document.getElementById('contractBanner')?.click()` },
 ];
+const fonts = [100, 130];
 const sizes = [[360, 640], [412, 915]];
 const manifest = []; let failed = 0;
 const check = (name, ok, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name} ${detail}`); if (!ok) failed++; };
@@ -61,7 +65,7 @@ try {
   await send("Page.enable"); await send("Runtime.enable");
   const html = readFileSync(process.cwd() + "/app/src/main/assets/index.html", "utf8");
   const asset = "data:text/html;base64," + Buffer.from(html).toString("base64");
-  for (const [w, h] of sizes) for (const m of moments) {
+  for (const [w, h] of sizes) for (const font of fonts) for (const m of moments) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     const seedText = m.seed ? JSON.stringify(m.seed()) : null;
     const shim = `(() => { const store = {}; ${seedText ? `store[${JSON.stringify(C.SAVE_KEY)}] = ${JSON.stringify(seedText)};` : ""}
@@ -73,6 +77,7 @@ try {
     await send("Page.navigate", { url: asset });
     await sleep(1100);
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: added.result.identifier });
+    if (font !== 100) await evalJs(`document.documentElement.style.fontSize = "${font / 100 * 16}px"`);
     if (m.action) { await evalJs(m.action); await sleep(500); }
     const meas = await evalJs(`(() => {
       const b = document.getElementById('board').getBoundingClientRect();
@@ -92,26 +97,30 @@ try {
         navs: document.querySelectorAll('nav.tabs').length,
         undef: /undefined|NaN|Infinity/.test(document.body.innerText),
         bg: getComputedStyle(document.body).backgroundColor,
-        coins: document.body.innerText.slice(0, 200), small };
+        coins: document.body.innerText.slice(0, 200), small, overflowX: document.documentElement.scrollWidth - innerWidth };
     })()`);
     const shot = await send("Page.captureScreenshot", { format: "png" });
     const buf = Buffer.from(shot.result.data, "base64");
-    const file = `${m.id}-${w}x${h}.png`;
+    const file = `${m.id}-${w}x${h}-f${font}.png`;
     writeFileSync(`${outDir}/${file}`, buf);
     const hash = createHash("sha256").update(buf).digest("hex");
-    manifest.push({ file, moment: m.id, w, h, hash, ...meas });
+    manifest.push({ file, moment: m.id, w, h, font, hash, ...meas });
     check(`${file} nav=1 amoled brak-undefined`, meas.navs === 1 && meas.bg === "rgb(0, 0, 0)" && !meas.undef);
     check(`${file} plansza aspect`, Math.abs(meas.board[0] / meas.board[1] - 420 / 640) < 0.03, meas.board.join("x"));
     check(`${file} cele>=48`, meas.small.length === 0, meas.small.join(","));
+    check(`${file} brak overflowX`, meas.overflowX <= 1, String(meas.overflowX));
+    if (m.id !== "banner") check(`${file} banner<=15%vh`, meas.bannerH <= h * 0.15, meas.bannerH + "/" + h);
+    check(`${file} plansza min`, meas.board[0] >= (["fresh","late","offline"].includes(m.id) ? 160 : 150), meas.board.join("x"));
     if (m.id !== "banner") check(`${file} banner wiecej widoczne`,
       meas.collapsed && /więcej/.test(meas.afterContent), meas.afterContent + " bottom=" + meas.afterBottom);
     if (m.id === "banner") check(`${file} banner rozwiniety`, !meas.collapsed);
   }
-  for (const [w, h] of sizes) {
-    const get = (id) => manifest.find((x) => x.moment === id && x.w === w).hash;
-    check(`hash late!=fresh ${w}x${h}`, get("late") !== get("fresh"));
-    check(`hash offline!=fresh ${w}x${h}`, get("offline") !== get("fresh"));
-    check(`hash panel!=late ${w}x${h}`, get("panel") !== get("late"));
+  check("macierz 32 PNG", manifest.length === 32, String(manifest.length));
+  for (const [w, h] of sizes) for (const font of fonts) {
+    const get = (id) => manifest.find((x) => x.moment === id && x.w === w && x.font === font).hash;
+    check(`hash late!=fresh ${w}x${h} f${font}`, get("late") !== get("fresh"));
+    check(`hash offline!=fresh ${w}x${h} f${font}`, get("offline") !== get("fresh"));
+    check(`hash panel!=late ${w}x${h} f${font}`, get("panel") !== get("late"));
   }
   let commit = "unknown"; try { commit = execSync("git rev-parse HEAD").toString().trim(); } catch (_) {}
   writeFileSync(`${outDir}/manifest.json`, JSON.stringify({ commit, at: new Date().toISOString(), shots: manifest }, null, 1));

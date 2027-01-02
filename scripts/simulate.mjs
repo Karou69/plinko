@@ -127,7 +127,7 @@ function simulateBot(seed, maxMinutes) {
     }
     drops++;
     const ball = C.createBall(s, { x: 86 + rng() * 55, material, power, rng });
-    ball.overheated = drop.overheated;
+    ball.overheated = drop.overheated; ball.reserved = !!drop.reserved;
     if (drop.overheated) C.triggerOverheat(s);
     let steps = 0;
     while (!ball.settled && steps++ < 3000) C.stepBall(s, board, ball, 1 / 120, runtime);
@@ -138,7 +138,7 @@ function simulateBot(seed, maxMinutes) {
     const result = C.settleBall(s, {
       coins, slotIndex: ball.slotIndex, events: ball.events, material,
       heatAtSettle: s.heat, overheated: !!ball.overheated,
-      contractId: ball.contractId, countsForContract: ball.countsForContract !== false
+      contractId: ball.contractId, countsForContract: ball.countsForContract !== false, reserved: !!ball.reserved
     });
     if (s.contractsDone >= 1) mark("pierwszy kontrakt");
     if (Object.keys(s.placedModules).length >= 4) mark("czwarty moduł na stole");

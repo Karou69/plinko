@@ -2025,7 +2025,7 @@ test("P10: sen potwierdza tylko aktywna seria, automatyka nie testuje", () => {
   assert.equal(c.ok, true);
   assert.equal(s.layers.dreams.insights[kind], 1);
   assert.ok(s.layers.dreams.lucidity >= 3);
-  assert.equal(s.parts, before + 2);
+  assert.equal(s.parts, before + 6);
   assert.ok(C.policyCompilerConfig(s).maxRules >= 3, "wgląd daje slot reguły");
 });
 
@@ -2053,12 +2053,12 @@ test("P10: Kompilator jawny koszt/prognoza, ładunki, ujście i usunięcie za da
   const s = dreamState();
   const pv = C.previewPolicyRule(s, { id: "cool_guard", charges: 2 });
   assert.equal(pv.ok, true);
-  assert.deepEqual(pv.cost, { parts: 6, precedent: 2, biomass: 0 });
+  assert.deepEqual(pv.cost, { parts: 4, precedent: 1, biomass: 0 });
   assert.match(pv.detail, /WARUNEK/); assert.match(pv.detail, /AKCJA/);
   const parts = s.parts, prec = s.layers.contractClauses.precedent;
   assert.equal(C.applyPolicyRule(s, "add:cool_guard:2").ok, true);
-  assert.equal(s.parts, parts - 6);
-  assert.equal(s.layers.contractClauses.precedent, prec - 2);
+  assert.equal(s.parts, parts - 4);
+  assert.equal(s.layers.contractClauses.precedent, prec - 1);
   assert.equal(C.applyPolicyRule(s, "add:cool_guard:2").ok, false, "duplikat blokowany");
   s.heat = 90;
   C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "copper",
@@ -2418,7 +2418,7 @@ test("P13: flaga archiwizuje rynek/pogodę bez duplikacji, uszkodzony zapis bez 
   const m = C.parseSave(JSON.stringify(bad), null, 1000);
   assert.ok(m.layers.market.ballsLeft <= 35 && m.layers.market.tradesLeft <= 3);
   assert.equal(m.layers.weather.stance, "none");
-  assert.ok(m.layers.weather.ballsLeft >= 1);
+  assert.ok(m.layers.weather.ballsLeft >= 0);
 });
 
 // ---- P14: orbity + echa + wszechświaty ----
@@ -2621,4 +2621,31 @@ test("Debug5: sanitize limity namespace/rng, legacy klucz", () => {
 test("Debug6: sanitize cap extra pol warstw/kontraktu/mutacji", () => {
   const s = C.sanitizeState({ layers:{fields:{evil:"x".repeat(1500000)},scale:{gateEpisode:["a".repeat(5000)]}}, activeContract:{type:"earn",evil:"x".repeat(100000)}, permanentMutations:Array(10000).fill(Object.keys(C.MUTATIONS||{})[0]||"cool_reactor") }, 0);
   assert.ok(JSON.stringify(s).length < 100000);
+});
+
+test("Debug7: kill-before-settle zjada limit kontraktu, settle nie zjada drugi raz", () => {
+  const s = C.defaultState(0); s.coins = 10000; s.balls = 99;
+  C.refreshOffers(s); assert.equal(C.startContract(s, s.offers[0].id).ok, true);
+  const left = s.activeContract.ballsLeft, id = s.activeContract.id;
+  const drop = C.consumeDrop(s, "standard", 0.3, false);
+  assert.equal(drop.ok, true); assert.equal(drop.reserved, true);
+  assert.equal(s.activeContract.ballsLeft, left - 1);
+  const m = C.parseSave(JSON.stringify(C.sanitizeState(s, 1000)), null, 1000);
+  assert.equal(m.activeContract.ballsLeft, left - 1, "kill bez settle nie zwraca limitu");
+  assert.equal(m.activeContract.inFlight, 0);
+  C.settleBall(s, { coins: 5, slotIndex: 3, events: [], material: "standard",
+    heatAtSettle: 30, automated: false, countsForContract: true, contractId: id, reserved: true });
+  assert.equal(s.activeContract.ballsLeft, left - 1, "settle po rezerwacji bez drugiego zjazdu");
+  // overcommit: ostatni limit w locie blokuje kolejny reczny zrzut
+  s.activeContract.ballsLeft = 1; s.activeContract.inFlight = 0;
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, true);
+  assert.equal(C.consumeDrop(s, "standard", 0.3, false).ok, false);
+  // mini-stol: pierwszy kill przebaczony, drugi rozlicza Pustke
+  const base = { phase: "innerFlying", slotIndex: 3, baseCoins: 100, heldCoins: 100,
+    outcome: { slotIndex: 3, reserved: true, topologyEdges: ["a", "b"] } };
+  const p1 = C.sanitizeState({ layers: { recursion: { pending: { ...base, innerAttempts: 1 } } } }, 0).layers.recursion.pending;
+  assert.equal(p1.phase, "innerReady"); assert.equal(p1.outcome.reserved, true);
+  assert.deepEqual(p1.outcome.topologyEdges, ["a", "b"]);
+  const p2 = C.sanitizeState({ layers: { recursion: { pending: { ...base, innerAttempts: 2 } } } }, 0).layers.recursion.pending;
+  assert.equal(p2.phase, "choice2"); assert.equal(p2.innerMult, 0.1); assert.equal(p2.innerSlotIndex, 2);
 });

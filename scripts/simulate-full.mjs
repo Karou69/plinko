@@ -125,7 +125,7 @@ function spend() {
         s.layers.contractClauses.precedent >= 8 && s.layers.evolution.biomass >= 5) {
       if (C.applyFaction(s, "archivists").ok) { decisions++; mark("zmiana zobowiązania: Archiwiści Cykli"); }
     }
-    if (!fa.reactor && fa.cyclesDone < 320 && !(s.activeContract && s.activeContract.boss) &&
+    if (!fa.reactor && fa.packsDone < 2 && !(s.activeContract && s.activeContract.boss) &&
         !(s.mutationOffers || []).length &&
         s.layers.contractClauses.precedent >= 10 && s.layers.evolution.biomass >= 6) {
       const size = fa.packsDone === 0 && s.layers.contractClauses.precedent >= 25 && s.layers.evolution.biomass >= 12 ? 1000 : 100;
@@ -302,7 +302,7 @@ function spend() {
         if (pv.ok && pv.canAfford && (!best || pv.forecast > best.forecast)) best = { id, forecast: pv.forecast };
       }
       if (best && C.applyBossRegulator(s, best.id).ok) { decisions++; mark("Regulator: reguła " + best.id); }
-    } else if (br.decisions === 0 && C.applyBossRegulator(s, "refuse").ok) {
+    } else if (br.decisions < 2 && C.applyBossRegulator(s, "refuse").ok) {
       decisions++; mark("Regulator: odmowa jako strategia");
     }
   }
@@ -417,7 +417,7 @@ function dropOne(automated) {
   if (!automated && route) aimX = route.id === "center" ? 175 + rng() * 70
     : route.id === "edge" ? (rng() < 0.5 ? 55 + rng() * 70 : 295 + rng() * 70)
     : (drops % 2 ? 285 + rng() * 70 : 65 + rng() * 70);
-  const ball = C.createBall(s, { x: aimX, material, power, rng });
+  const ball = C.createBall(s, { x: aimX, material, power, rng }); ball.reserved = !!drop.reserved;
   ball.automated = !!automated;
   ball.overheated = drop.overheated;
   if (drop.overheated) C.triggerOverheat(s);
@@ -427,7 +427,7 @@ function dropOne(automated) {
   activeSec += flight; C.tick(s, flight);
   const coins = C.payoutForBall(s, ball);
   let result = C.settleBall(s, { coins, slotIndex: ball.slotIndex, events: ball.events, material, heatAtSettle: s.heat, overheated: !!ball.overheated, contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
-    automated: !!automated, fieldCrossings: ball.fieldCrossings || 0,
+    automated: !!automated, reserved: !!ball.reserved, fieldCrossings: ball.fieldCrossings || 0,
     topologyEdges: ball.topologyEdges || [], topologyNodes: ball.topologyNodes || [],
     topologyHits: ball.topologyHits || 0, topologyOverloads: ball.topologyOverloads || 0 });
   if (result.recursionPending) {
@@ -822,5 +822,6 @@ console.log(JSON.stringify({
   dyzury: [...seen.duty], zapisRozmiar: savedText.length, reloadOk, migracjaTheme: legacy.theme
 }, null, 2));
 if (!reloadOk) throw new Error("Reload późnego zapisu nie zgadza się");
+if (!milestones["ENDGAME (checklista)"]) throw new Error("Full sim nie doszedl do ENDGAME (cap czasu/stuck)");
 finite();
 console.log("FULL SIM DONE");

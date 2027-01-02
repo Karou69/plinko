@@ -51,7 +51,7 @@ html[data-theme="amoled"] .theme-btn{color:var(--accent);border-color:rgba(232,1
 .contract-banner .progress{height:3px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:6px}
 .contract-banner .progress i{display:block;height:100%;background:var(--accent)}
 .board-wrap{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--board)}
-#board{display:block;flex:0 0 auto;aspect-ratio:420/640;max-width:100%;max-height:100%;touch-action:none}
+#board{display:block;flex:0 0 auto;aspect-ratio:420/640;touch-action:none} /* rozmiar tylko fitBoard: max-height sciskal canvas w elipsy przy font130 */
 .toast{position:absolute;left:12px;right:12px;top:12px;background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.4;opacity:0;transform:translateY(-4px);pointer-events:none;transition:.2s}
 html[data-theme="amoled"] .toast{background:#000}
 .toast.show{opacity:1;transform:none}
@@ -760,8 +760,8 @@ button[data-cooldown] { opacity: .6; }
     cool_head:{id:"cool_head",name:"Artykuł chłodu",glyph:"✚",target:18,maxBreaches:3,
       condition:"kulka rozlicza się przy cieple poniżej 60%",breach:"ciepło co najmniej 85%",
       desc:"Świat nagradza chłodną serię; gorące kulki są naruszeniem, nie karą za offline."},
-    open_routes:{id:"open_routes",name:"Artykuł tras",glyph:"⌁",target:10,maxBreaches:3,
-      condition:"kulka przechodzi co najmniej 2 krawędzie",breach:"środek bez trasy",
+    open_routes:{id:"open_routes",name:"Artykuł tras",glyph:"⌁",target:6,maxBreaches:3,
+      condition:"kulka przechodzi co najmniej 2 krawędzie",breach:"gorący środek bez trasy (ciepło co najmniej 75%)",
       desc:"Konstytucja przepływu: blueprint ma prowadzić kulki, nie dekorować stół."},
     no_monoculture:{id:"no_monoculture",name:"Artykuł różnorodności",glyph:"✦",target:6,maxBreaches:3,
       condition:"różne sloty w serii (cel 5 z 7)",breach:"ten sam slot 4 razy z rzędu",
@@ -769,8 +769,8 @@ button[data-cooldown] { opacity: .6; }
     edge_rights:{id:"edge_rights",name:"Artykuł krawędzi",glyph:"◐",target:8,maxBreaches:3,
       condition:"kulka ląduje w skrajnym slocie",breach:"środek przy cieple co najmniej 75%",
       desc:"Krawędzie mają prawa obywatelskie; środek w gorącej serii je łamie."},
-    chain_oath:{id:"chain_oath",name:"Artykuł łańcucha",glyph:"⛓",target:12,maxBreaches:3,
-      condition:"kulka spełnia warunek Łańcucha Rezonansu",breach:"złamanie łańcucha",
+    chain_oath:{id:"chain_oath",name:"Artykuł łańcucha",glyph:"⛓",target:6,maxBreaches:3,
+      condition:"kulka spełnia warunek Łańcucha Rezonansu",breach:"złamanie zbudowanego łańcucha (wartość co najmniej 4)",
       desc:"Przysięga serii: rezonans jest zasadą świata, porażka miękka."}
   });
   const CONSTITUTION_RULE_IDS = Object.freeze(Object.keys(CONSTITUTION_RULES));
@@ -1031,7 +1031,9 @@ button[data-cooldown] { opacity: .6; }
     const phases = ["choice1", "innerReady", "choice2"];
     // innerFlying jest stanem runtime: po przeładowaniu wracamy do celowania
     // w mini-stole bez utraty wstrzymanej wypłaty.
-    const phase = raw.phase === "innerFlying" ? "innerReady" : phases.includes(raw.phase) ? raw.phase : null;
+    const innerAttempts = clamp(int(raw.innerAttempts, 0), 0, 9);
+    // Drugi kill mini-stolu rozlicza Pustke: retry nie jest darmowy.
+    const phase = raw.phase === "innerFlying" ? (innerAttempts >= 2 ? "choice2" : "innerReady") : phases.includes(raw.phase) ? raw.phase : null;
     if (!phase) return null;
     const outcome = isObj(raw.outcome) ? raw.outcome : {};
     return {
@@ -1040,9 +1042,10 @@ button[data-cooldown] { opacity: .6; }
       baseCoins: clamp(int(raw.baseCoins, 0), 0, 1000000000000),
       heldCoins: clamp(int(raw.heldCoins, raw.baseCoins || 0), 0, 1000000000000),
       dived: !!raw.dived,
-      innerSlotIndex: Number.isFinite(Number(raw.innerSlotIndex)) && raw.innerSlotIndex !== null
+      innerAttempts,
+      innerSlotIndex: raw.phase === "innerFlying" && innerAttempts >= 2 ? 2 : Number.isFinite(Number(raw.innerSlotIndex)) && raw.innerSlotIndex !== null
         ? clamp(int(raw.innerSlotIndex, 0), 0, 4) : null,
-      innerMult: clamp(num(raw.innerMult, 1), 0, 10),
+      innerMult: raw.phase === "innerFlying" && innerAttempts >= 2 ? 0.1 : clamp(num(raw.innerMult, 1), 0, 10),
       depthGain: clamp(int(raw.depthGain, 0), 0, 10),
       aimX: clamp(num(raw.aimX, 210), 36, 384),
       outcome: {
@@ -1053,8 +1056,12 @@ button[data-cooldown] { opacity: .6; }
         overheated: !!outcome.overheated,
         contractId: outcome.contractId == null ? null : String(outcome.contractId).slice(0, 80),
         countsForContract: outcome.countsForContract !== false,
-        automated: false,
-        fieldCrossings: clamp(int(outcome.fieldCrossings, 0), 0, 100)
+        automated: false, reserved: !!outcome.reserved,
+        fieldCrossings: clamp(int(outcome.fieldCrossings, 0), 0, 100),
+        topologyEdges: Array.isArray(outcome.topologyEdges) ? outcome.topologyEdges.slice(0, 24).map((e) => String(e).slice(0, 32)) : [],
+        topologyNodes: Array.isArray(outcome.topologyNodes) ? outcome.topologyNodes.slice(0, 24).map((e) => String(e).slice(0, 32)) : [],
+        topologyHits: clamp(int(outcome.topologyHits, 0), 0, 100),
+        topologyOverloads: clamp(int(outcome.topologyOverloads, 0), 0, 100)
       }
     };
   }
@@ -1473,7 +1480,7 @@ button[data-cooldown] { opacity: .6; }
     out.market.prices=null;
     for(const k of ["decisions","interventions","failures","recoveries","epoch","trades","refused","manualBalls"])
       out.market[k]=clamp(int(mk[k],0),0,1000000000);
-    out.market.ballsLeft=clamp(int(mk.ballsLeft,35),1,35);
+    out.market.ballsLeft=clamp(int(mk.ballsLeft,35),0,35);
     out.market.tradesLeft=clamp(int(mk.tradesLeft,3),0,3);
     out.market.hedge=isObj(mk.hedge)?{price:clamp(int(mk.hedge.price,0),0,999),
       epoch:clamp(int(mk.hedge.epoch,0),0,1000000000)}:null;
@@ -1494,7 +1501,7 @@ button[data-cooldown] { opacity: .6; }
     out.weather.forecast=null;
     for(const k of ["decisions","interventions","failures","recoveries","epoch","refused","manualBalls"])
       out.weather[k]=clamp(int(wt[k],0),0,1000000000);
-    out.weather.ballsLeft=clamp(int(wt.ballsLeft,35),1,35);
+    out.weather.ballsLeft=clamp(int(wt.ballsLeft,35),0,35);
     out.weather.stance=out.weather.enabled&&own(WEATHER_STANCES,wt.stance)?wt.stance:"none";
     out.weather.epochFailed=!!wt.epochFailed;
     out.weather.manualBallsAtRefuse=clamp(int(wt.manualBallsAtRefuse,-999),-999,1000000000);
@@ -1911,7 +1918,7 @@ button[data-cooldown] { opacity: .6; }
         req.stance==="train"?(edges>=2||(outcome.fieldCrossings||0)>0||(context&&context.chainSuccess)):
         (heat>=15&&heat<=85&&(outcome.topologyOverloads||0)<=1&&!outcome.overheated);
       if(success)req.progress++;
-      req.ballsLeft--;
+      if(!outcome.reserved)req.ballsLeft--;
       if(req.progress>=req.target){
         const moodBefore=livingMood(state).mood.id;
         // Heal = tożsamość powrotu: więcej Więzi i naprawa, nie monety.
@@ -2427,7 +2434,7 @@ button[data-cooldown] { opacity: .6; }
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
     const events=[];let changed=false;
     for(const e of cc.active){
-      const def=(own(CONTRACT_CLAUSES,e.id)?CONTRACT_CLAUSES[e.id]:undefined);e.ballsSeen++;changed=true;
+      const def=(own(CONTRACT_CLAUSES,e.id)?CONTRACT_CLAUSES[e.id]:undefined);if(!outcome.reserved)e.ballsSeen++;changed=true;
       const wasBroken=e.broken,wasProgress=e.progress;
       if(!e.slots.includes(slot))e.slots.push(slot);
       for(const ev of outcome.events||[])if((own(MODULES,ev)?MODULES[ev]:undefined)&&!e.modules.includes(ev))e.modules.push(ev);
@@ -3199,12 +3206,12 @@ button[data-cooldown] { opacity: .6; }
       if(t.hits<t.target)return{ok:false,reason:`Hipoteza niepotwierdzona: ${t.hits}/${t.target}. Reinterpretuj za 1 Świadomość albo 2 części, albo porzuć bez straty buildu.`};
       const first=!dr.insights[t.kind];
       dr.insights[t.kind]=(dr.insights[t.kind]||0)+1;
-      dr.lucidity=clamp(dr.lucidity+3,0,12);state.parts+=2;
+      dr.lucidity=clamp(dr.lucidity+3,0,12);state.parts+=6;
       dr.decisions++;dr.confirmed++;dr.unlockedEver=true;
       let recovered=false;
       if(dr.awaitingRecovery){dr.recoveries++;dr.awaitingRecovery=false;recovered=true;}
       dr.lastOutcome=`Sen potwierdzony aktywną serią: ${(own(DREAM_KINDS,t.kind)?DREAM_KINDS[t.kind]:undefined).name} ${t.hits}/${t.target}. `+
-        `${first?"Trwały wgląd odblokowany: +1 slot reguły Kompilatora.":"Wgląd pogłębiony."} +3 Świadomości snu, +2 części.`+
+        `${first?"Trwały wgląd odblokowany: +1 slot reguły Kompilatora.":"Wgląd pogłębiony."} +3 Świadomości snu, +6 części.`+
         (recovered?" Powrót po porażce snu zaliczony.":"");
       emitEvent(state,"dreams.confirmed","player",dr.lastOutcome);
       const detail=dr.lastOutcome;dr.test=null;
@@ -3264,7 +3271,7 @@ button[data-cooldown] { opacity: .6; }
     return{ok:true,phase:"decision",hits:t.hits,target:t.target,detail:dr.lastOutcome};
   }
   function policyRuleCost(charges){
-    return{parts:3*charges,precedent:charges,biomass:charges>=3?1:0};
+    return{parts:2*charges,precedent:Math.ceil(charges/2),biomass:charges>=3?1:0};
   }
   function policyMaxRules(state){
     return clamp(2+Object.keys(ensureLayers(state).dreams.insights).length,2,5);
@@ -3391,7 +3398,7 @@ button[data-cooldown] { opacity: .6; }
     }
     const expired=[];
     for(const r of pc.rules){
-      r.ballsLeft--;
+      if(!outcome.reserved)r.ballsLeft--;
       if(r.charges<=0||r.ballsLeft<=0)expired.push(r);
     }
     if(expired.length){
@@ -3460,7 +3467,7 @@ button[data-cooldown] { opacity: .6; }
       detail:`${def.glyph} ${def.name}: WARUNEK ${def.condition}; cel ${def.target} trafień w 35 ręcznych kulkach, `+
         `naruszenie: ${def.breach} (maks. ${def.maxBreaches}). Prognoza spełnienia ok. ${forecast}%. `+
         `Koszt przyjęcia/zmiany: ${cost.parts} części, ${cost.precedent} Precedensów, ${cost.legitimacy} Legitymacji. `+
-        `Spełnienie: +3 Legitymacji i +6 części. Złamanie nie kasuje buildu ani offline nie łamie artykułu. `+
+        `Spełnienie: +3 Legitymacji, +12 części i zwrot 2 Precedensów (chłód +6 części i +2 Świadomości, trasy +6 części i +4 Spoiwa, krawędzie +4 części, łańcuch +2 Precedensy). Złamanie nie kasuje buildu ani offline nie łamie artykułu. `+
         `Brak artykułu i odmowa zostają strategią; nowelizacja w trakcie serii kosztuje jak zmiana.`};
   }
   function applyConstitutionRule(state,rule){
@@ -3508,8 +3515,8 @@ button[data-cooldown] { opacity: .6; }
     return{ok:true,action:"add",rule:preview.rule,cost:preview.cost,forecast:preview.forecast,detail:cn.lastOutcome};
   }
   function timeCost(mode){
-    return mode==="slow"?{parts:4,lucidity:1}:mode==="fast"?{parts:4,lucidity:0}:
-      mode==="rewind"?{parts:3,lucidity:2}:{parts:0,lucidity:0};
+    return mode==="slow"?{parts:2,lucidity:1}:mode==="fast"?{parts:2,lucidity:0}:
+      mode==="rewind"?{parts:2,lucidity:1}:{parts:0,lucidity:0};
   }
   function timeConfig(state){
     const tm=ensureLayers(state).time;
@@ -3569,8 +3576,8 @@ button[data-cooldown] { opacity: .6; }
     let detail=null;
     if(tm.enabled&&timeUnlocked(state)){
       tm.manualBalls++;
-      if(tm.mode!=="normal"&&tm.ballsLeft>0){
-        tm.ballsLeft--;
+      if(tm.mode!=="normal"&&(tm.ballsLeft>0||outcome.reserved)){
+        if(!outcome.reserved)tm.ballsLeft--;
         if(tm.mode==="slow"){state.heat=clamp(state.heat-2,0,100);tm.interventions++;}
         else if(tm.mode==="fast"){state.heat=clamp(state.heat+2,0,100);tm.interventions++;
           if(tm.manualBalls%7===0){state.parts+=1;tm.partsFromFast++;}}
@@ -3589,11 +3596,11 @@ button[data-cooldown] { opacity: .6; }
       if(!r.slots.includes(slot))r.slots.push(slot);
       let hit=false,breach=false;
       if(r.id==="cool_head"){hit=heat<60;breach=heat>=85;}
-      else if(r.id==="open_routes"){hit=(outcome.topologyEdges||[]).length>=2;breach=slot===3&&!hit;}
+      else if(r.id==="open_routes"){hit=(outcome.topologyEdges||[]).length>=2;breach=slot===3&&!hit&&heat>=75;}
       else if(r.id==="no_monoculture"){hit=false;breach=cn.lastSlotStreak>=4;}
       else if(r.id==="edge_rights"){hit=slot===0||slot===6;breach=slot===3&&heat>=75;}
-      else if(r.id==="chain_oath"){hit=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="success");
-        breach=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="break");}
+      else if(r.id==="edge_rights"){state.parts+=4;bonus=" Bonus krawędzi: +4 części.";}else if(r.id==="chain_oath"){hit=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="success");
+        breach=!!(ctx&&ctx.chainResult&&ctx.chainResult.result==="break"&&(ctx.chainResult.before||0)>=4);}
       if(hit)r.hits++;
       if(r.id==="no_monoculture")r.hits=r.slots.length;
       if(breach){
@@ -3612,11 +3619,11 @@ button[data-cooldown] { opacity: .6; }
       cn.rules=cn.rules.filter(x=>x!==r);
       const fulfilled=r.hits>=def.target&&r.breaches<=def.maxBreaches;
       if(fulfilled){
-        cn.fulfilled++;cn.legitimacy=clamp(cn.legitimacy+3,0,99);state.parts+=6;
+        cn.fulfilled++;cn.legitimacy=clamp(cn.legitimacy+3,0,99);state.parts+=12;layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);let bonus="";if(r.id==="cool_head"){layers.dreams.lucidity=clamp(layers.dreams.lucidity+2,0,12);state.parts+=6;bonus=" Bonus chłodu: +6 części, +2 Świadomości snu.";}else if(r.id==="open_routes"){layers.topology.binder=clamp((layers.topology.binder||0)+4,0,999);state.parts+=6;bonus=" Bonus tras: +6 części, +4 Spoiwa.";}else if(r.id==="edge_rights"){state.parts+=4;bonus=" Bonus krawędzi: +4 części.";}else if(r.id==="chain_oath"){layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);bonus=" Bonus łańcucha: +2 Precedensy.";}
         let recovered=false;
         if(cn.awaitingRecovery){cn.recoveries++;cn.awaitingRecovery=false;recovered=true;}
         cn.lastOutcome=`${def.name} spełniony: ${r.hits}/${def.target} trafień, naruszenia ${r.breaches}/${def.maxBreaches} `+
-          `(prognoza ${Math.round(r.forecast)}%). +3 Legitymacji, +6 części.${recovered?" Powrót po złamanym artykule zaliczony.":""}`;
+          `(prognoza ${Math.round(r.forecast)}%). +3 Legitymacji, +12 części, +2 Precedensy.${bonus}${recovered?" Powrót po złamanym artykule zaliczony.":""}`;
         emitEvent(state,"constitution.fulfilled","constitution",cn.lastOutcome);
       }else{
         cn.broken++;cn.failures++;cn.awaitingRecovery=true;
@@ -3992,7 +3999,7 @@ button[data-cooldown] { opacity: .6; }
         wt.lastOutcome=`Pogoda ${(own(WEATHER_KINDS,kind)?WEATHER_KINDS[kind]:undefined).name}: seria przegrzana przy postawie ${(own(WEATHER_STANCES,wt.stance)?WEATHER_STANCES[wt.stance]:undefined).name}. Build bez strat; powrót to schronienie/kotwica w kolejnej epoce.`;
         detail=wt.lastOutcome;emitEvent(state,"weather.failed","weather",detail);
       }
-      wt.ballsLeft--;
+      if(!outcome.reserved)wt.ballsLeft--;
       if(wt.ballsLeft<=0){
         const doneStance=wt.stance,wasFailed=wt.epochFailed;
         wt.epoch++;wt.ballsLeft=35;wt.stance="none";wt.epochFailed=false;
@@ -4005,7 +4012,7 @@ button[data-cooldown] { opacity: .6; }
       }
     }
     if(mk.enabled&&marketUnlocked(state)){
-      mk.manualBalls++;mk.ballsLeft--;
+      mk.manualBalls++;if(!outcome.reserved)mk.ballsLeft--;
       if(mk.ballsLeft<=0){
         const old=marketPriceAt(mk.epoch),next=marketPriceAt(mk.epoch+1);
         let hedgePay=0;
@@ -5444,13 +5451,14 @@ button[data-cooldown] { opacity: .6; }
     s.contractSeed = int(s.contractSeed, base.contractSeed);
     const validContract = (c) => {
       if (!isObj(c) || !["earn","precision","sequence","heat","material","bet"].includes(c.type)) return null;
-      const out = {}; for (const k of ["type","id","boss","stage","stake","totalBalls","ballsLeft","progress","target","edges","edgeLimit","rewardCoins","rewardParts","sequence","seqIndex","material","zone","title","desc","rule"]) if (k in c) out[k]=c[k];
+      const out = {}; for (const k of ["type","id","boss","stage","stake","totalBalls","ballsLeft","inFlight","progress","target","edges","edgeLimit","rewardCoins","rewardParts","sequence","seqIndex","material","zone","title","desc","rule"]) if (k in c) out[k]=c[k];
       out.id = typeof c.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(c.id) ? c.id : "c_restored";
       out.boss = !!c.boss;
       out.stage = clamp(int(c.stage, 1), 1, 999);
       out.stake = clamp(int(c.stake, 0), 0, 1e9);
       out.totalBalls = clamp(int(c.totalBalls, 7), 1, 99);
       out.ballsLeft = clamp(int(c.ballsLeft, out.totalBalls), 0, 99);
+      out.inFlight = 0; // kulki w locie sa runtime: po reloadzie rezerwacja zostaje, lot nie
       out.progress = clamp(num(c.progress, 0), 0, 1e12);
       out.target = clamp(num(c.target, 1), 1, 1e12);
       out.edges = clamp(int(c.edges, 0), 0, 999);
@@ -5935,7 +5943,7 @@ button[data-cooldown] { opacity: .6; }
             : route.id==="edge" ? edgeIds.length>=1 && (outcome.slotIndex<=1||outcome.slotIndex>=5)
             : left&&right&&edgeIds.length>=1;
           if (success) route.progress+=1;
-          route.ballsLeft-=1;
+          if(!outcome.reserved)route.ballsLeft-=1;
           if (route.progress>=def.target) {
             const lawBonus=layers.fields.law && layers.fields.law!=="sticky" ? 1 : 0;
             const outerEdges=edgeIds.filter(id=>{const e=(own(TOPOLOGY_EDGE_BY_ID,id)?TOPOLOGY_EDGE_BY_ID[id]:undefined);
@@ -5997,7 +6005,7 @@ button[data-cooldown] { opacity: .6; }
       }
     }
     if (!outcome.automated && outcome.countsForContract !== false &&
-        !outcome.recursionReturn && layers.recursion.seal > 0) {
+        !outcome.recursionReturn && !outcome.reserved && layers.recursion.seal > 0) {
       layers.recursion.seal -= 1;
     }
     const c = state.activeContract;
@@ -6009,7 +6017,8 @@ button[data-cooldown] { opacity: .6; }
     const countsForContract = c && outcome.countsForContract !== false &&
       outcome.contractId != null && outcome.contractId === c.id;
     if (c && countsForContract) {
-      c.ballsLeft -= 1;
+      if (!outcome.reserved) c.ballsLeft -= 1;
+      else c.inFlight = Math.max(0, (c.inFlight || 0) - 1);
       const isEdge = outcome.slotIndex === 0 || outcome.slotIndex === 6;
       if (isEdge) c.edges += 1;
       if (c.type === "earn") c.progress += coins;
@@ -6038,7 +6047,7 @@ button[data-cooldown] { opacity: .6; }
       if (outcome.overheated) contractResult = finishContract(state, false, "przegrzanie");
       else if (targetMet) contractResult = finishContract(state, true);
       else if (c.edges > c.edgeLimit && c.type === "precision") contractResult = finishContract(state, false, "za dużo krawędzi");
-      else if (c.ballsLeft <= 0) contractResult = finishContract(state, false, "skończyły się kulki kontraktu");
+      else if (c.ballsLeft <= 0 && (c.inFlight || 0) <= 0) contractResult = finishContract(state, false, "skończyły się kulki kontraktu");
     }
     const scaleResult=advancePrestigePack(state,{...outcome,
       topologyRouteDone:!!(topologyResult&&topologyResult.route&&topologyResult.route.done),
@@ -6166,7 +6175,7 @@ button[data-cooldown] { opacity: .6; }
     const opts = options || {};
     const blueprint = tableBlueprint(state, 1);
     pending.aimX = clamp(num(opts.aimX, pending.aimX || 210), 36, 384);
-    pending.phase = "innerFlying";
+    pending.phase = "innerFlying"; pending.innerAttempts = clamp(int(pending.innerAttempts, 0) + 1, 0, 9);
     const ball = createBall(state, {
       x: pending.aimX,
       material: pending.outcome.material || "standard",
@@ -6277,7 +6286,7 @@ button[data-cooldown] { opacity: .6; }
           overheated: !!outcome.overheated,
           contractId: outcome.contractId == null ? null : outcome.contractId,
           countsForContract: outcome.countsForContract !== false,
-          automated: false,
+          automated: false, reserved: !!outcome.reserved,
           fieldCrossings: outcome.fieldCrossings || 0,
           topologyEdges: Array.isArray(outcome.topologyEdges)?[...outcome.topologyEdges]:[],
           topologyNodes: Array.isArray(outcome.topologyNodes)?[...outcome.topologyNodes]:[],
@@ -6573,6 +6582,9 @@ button[data-cooldown] { opacity: .6; }
     }
     if (state.overheatLock > 0) return { ok: false, reason: "Reaktor jest zablokowany po przegrzaniu." };
     if (state.balls <= 0) return { ok: false, reason: "Brak kulek. Poczekaj na regenerację." };
+    if (state.activeContract && (state.activeContract.ballsLeft || 0) <= 0) {
+      return { ok: false, reason: "Kulki kontraktu w locie / limit wyczerpany. Poczekaj na rozliczenie albo porzuć kontrakt." };
+    }
     if (material !== "standard" && (state.materials[material] || 0) <= 0) {
       return { ok: false, reason: "Brak kulek: " + (own(MATERIALS,material)?MATERIALS[material]:undefined).name + ". Wytwórz je za części." };
     }
@@ -6598,7 +6610,27 @@ button[data-cooldown] { opacity: .6; }
     if (state.galaxy === "twin") heatGain *= 1.25;
     if (automated) heatGain *= 0.8;
     state.heat = clamp(state.heat + heatGain, 0, 100);
-    return { ok: true, heatGain, overheated: state.heat >= 100 };
+    // Rezerwacja scarce licznikow serii przy zrzucie (kill-before-settle):
+    // settle dopisuje wynik, nie zjada limitu drugi raz (flaga reserved).
+    let reserved = false;
+    if (!automated) {
+      reserved = true;
+      const layers = ensureLayers(state);
+      if (state.activeContract) {
+        state.activeContract.ballsLeft = Math.max(0, (state.activeContract.ballsLeft || 0) - 1);
+        state.activeContract.inFlight = (state.activeContract.inFlight || 0) + 1;
+        for (const e of layers.contractClauses.active || []) e.ballsSeen = (e.ballsSeen || 0) + 1;
+      }
+      if (layers.topology.route && layers.topology.route.ballsLeft > 0) layers.topology.route.ballsLeft -= 1;
+      if (layers.liveTable.request && layers.liveTable.request.ballsLeft > 0) layers.liveTable.request.ballsLeft -= 1;
+      for (const r of layers.policyCompiler.rules || []) if (r.ballsLeft > 0) r.ballsLeft -= 1;
+      if (layers.time.mode !== "normal" && layers.time.ballsLeft > 0) layers.time.ballsLeft -= 1;
+      if (layers.market.ballsLeft > 0) layers.market.ballsLeft -= 1;
+      if (layers.weather.ballsLeft > 0) layers.weather.ballsLeft -= 1;
+      if (layers.recursion.seal > 0) layers.recursion.seal -= 1;
+    }
+    return { ok: true, heatGain, overheated: state.heat >= 100, reserved,
+      contractId: state.activeContract ? state.activeContract.id : null };
   }
 
   function triggerOverheat(state) {
@@ -7779,8 +7811,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   // Plansza dopasowana do wolnego miejsca: sloty nigdy nie wychodzą poza ekran,
   // niezależnie od wysokości telefonu i paska statusu.
   function fitBoard() {
-    const availW = boardWrap.clientWidth || 360;
-    const availH = boardWrap.clientHeight || 480;
+    const availW = Math.max(0, (boardWrap.clientWidth || 360) - 2);
+    const availH = Math.max(0, (boardWrap.clientHeight || 480) - 2);
     const w = Math.max(120, Math.min(availW, availH * 420 / 640)); // bez min 180: max-height CSS sciskal plansze w elipsy na 360x640 (SS debug3)
     canvas.style.width = w + "px";
     canvas.style.height = (w * 640 / 420) + "px";
@@ -8105,7 +8137,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       x: automated && C.hasNode(state, "cores", "smart_auto") ? 210 + (Math.random() * 2 - 1) * 55 : aimX,
       material, power: usePower, automated, rng: Math.random
     });
-    ball.overheated = !!result.overheated;
+    ball.overheated = !!result.overheated; ball.reserved = !!result.reserved;
     balls.push(ball);
     const twin = state.galaxy === "twin" ? dropCounter % 3 === 0
       : C.hasNode(state, "cores", "twin_core") && dropCounter % 4 === 0;
@@ -8131,7 +8163,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       beep(automated ? 320 : 440 + usePower * 260, 0.07, 0.03);
     }
     power = 0;
-    save(false);
+    save(true); // rezerwacja limitu kontraktu musi przezyc force-kill
     refreshUI();
     return true;
   }
@@ -8172,7 +8204,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       coins, slotIndex: ball.slotIndex, events: ball.events,
       material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
       contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
-      automated: !!ball.automated, fieldCrossings: ball.fieldCrossings || 0,
+      automated: !!ball.automated, reserved: !!ball.reserved, fieldCrossings: ball.fieldCrossings || 0,
       topologyEdges: ball.topologyEdges || [], topologyNodes: ball.topologyNodes || [],
       topologyHits: ball.topologyHits || 0, topologyOverloads: ball.topologyOverloads || 0
     });
