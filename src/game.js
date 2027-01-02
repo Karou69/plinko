@@ -165,7 +165,7 @@
     if (!el._qWired && el.addEventListener) { el._qWired = true; el.addEventListener("click", () => _toastNext()); }
     toastTimer = setTimeout(_toastNext, _toastCur.ms);
   }
-  function toast(text, ms) {
+  function toast(text, ms, prio) {
     if (!text) return;
     text = String(text);
     if ((_toastCur && _toastCur.text === text) || _toastQ.some((q) => q.text === text)) return;
@@ -173,7 +173,9 @@
     // (wynik glebi + wiadomosci + kontrakt) pokazuje sie po kolei.
     // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
     if (_toastQ.length >= 6) _toastQ.shift();
-    _toastQ.push({ text, ms: Math.max(1600, Math.min(ms || 3400, text.length > 170 ? 12000 : 6200)) });
+    const item = { text, ms: Math.max(1600, Math.min(ms || 3400, text.length > 170 ? 12000 : 6200)) };
+    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); _toastCur = null; _toastNext(); return; }
+    _toastQ.push(item);
     if (!_toastCur) _toastNext();
   }
 
@@ -191,7 +193,7 @@
     save(true);
     clearTimeout(_unlockTimer);
     _unlockTimer = setTimeout(() => {
-      toast("Nowa warstwa odblokowana: " + fresh.map((l) => l.name).join(", ") + ". Cel na górze pokazuje następny krok.", 6200);
+      toast("Nowa warstwa odblokowana: " + fresh.map((l) => l.name).join(", ") + ". Cel na górze pokazuje następny krok.", 6200, true);
       beep(880, 0.16, 0.045);
     }, 650);
   }
