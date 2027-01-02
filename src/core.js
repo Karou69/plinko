@@ -2363,6 +2363,7 @@
   function advanceStatisticalReactor(state,outcome){
     const layers=ensureLayers(state),fa=layers.factions,r=fa.reactor;
     if(!fa.enabled||!r||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    if(outcome.reserved){if(!r.inFlight)return null;r.inFlight--;}
     const gate=reactorGate(state);
     if(gate&&!fa.gateBypass)return{ok:false,gate,detail:gate.reason,remaining:r.remaining};
     if(gate&&fa.gateBypass){fa.gateBypass=false;
@@ -2675,6 +2676,7 @@
   function advanceFactory(state,outcome){
     const layers=ensureLayers(state),fc=layers.factory,b=fc.batch;
     if(!fc.enabled||!b||b.phase!=="testing"||!outcome||outcome.automated||outcome.countsForContract===false)return null;
+    if(outcome.reserved){if(!b.inFlight)return null;b.inFlight--;}
     fc.manualBalls++;
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
     if(!b.slots.includes(slot))b.slots.push(slot);
@@ -2897,6 +2899,7 @@
     dr.manualBalls++;
     const t=dr.test;
     if(!t||t.phase!=="testing")return null;
+    if(outcome.reserved){if(!t.inFlight)return null;t.inFlight--;}
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
     if(!t.slots.includes(slot))t.slots.push(slot);
     let hit=false;
@@ -4092,6 +4095,7 @@
     if(!br.active)return null;
     const slot=clamp(int(outcome.slotIndex,3),0,6),heat=num(outcome.heatAtSettle,state.heat||0);
     const a=br.active,def=(own(REGULATOR_RULES,a.id)?REGULATOR_RULES[a.id]:undefined);
+    if(outcome.reserved){if(!a.inFlight)return null;a.inFlight--;}
     if(!a.slots.includes(slot))a.slots.push(slot);
     let hit=false;
     if(a.id==="narrow_center"){hit=slot===3;
@@ -6324,15 +6328,15 @@
       if (layers.recursion.seal > 0) layers.recursion.seal -= 1;
       // Debug16: postep serii rezerwowany przy zrzucie - kill przed settle
       // nie pozwala cherry-pickowac tylko trafien (settle nie podwaja).
-      for (const r of layers.constitution.rules || []) r.progress = (r.progress || 0) + 1;
-      if (layers.collapse.active) layers.collapse.active.progress = (layers.collapse.active.progress || 0) + 1;
-      if (layers.atlas.active) layers.atlas.active.progress = (layers.atlas.active.progress || 0) + 1;
-      if (layers.orbits.active) layers.orbits.active.progress = (layers.orbits.active.progress || 0) + 1;
-      if (layers.echoes.active) layers.echoes.active.progress = (layers.echoes.active.progress || 0) + 1;
-      if (layers.bossRegulator.active) layers.bossRegulator.active.progress = (layers.bossRegulator.active.progress || 0) + 1;
-      if (layers.factory.batch && layers.factory.batch.phase === "testing") { layers.factory.batch.progress = (layers.factory.batch.progress || 0) + 1; layers.factory.batch.perfBalls = (layers.factory.batch.perfBalls || 0) + 1; }
-      if (layers.dreams.test && layers.dreams.test.phase === "testing") layers.dreams.test.progress = (layers.dreams.test.progress || 0) + 1;
-      if (layers.factions.reactor) { layers.factions.reactor.progress = (layers.factions.reactor.progress || 0) + 1; layers.factions.reactor.perfBalls = (layers.factions.reactor.perfBalls || 0) + 1; }
+      for (const r of layers.constitution.rules || []) { r.progress = (r.progress || 0) + 1; r.inFlight = (r.inFlight || 0) + 1; }
+      if (layers.collapse.active) { layers.collapse.active.progress = (layers.collapse.active.progress || 0) + 1; layers.collapse.active.inFlight = (layers.collapse.active.inFlight || 0) + 1; }
+      if (layers.atlas.active) { layers.atlas.active.progress = (layers.atlas.active.progress || 0) + 1; layers.atlas.active.inFlight = (layers.atlas.active.inFlight || 0) + 1; }
+      if (layers.orbits.active) { layers.orbits.active.progress = (layers.orbits.active.progress || 0) + 1; layers.orbits.active.inFlight = (layers.orbits.active.inFlight || 0) + 1; }
+      if (layers.echoes.active) { layers.echoes.active.progress = (layers.echoes.active.progress || 0) + 1; layers.echoes.active.inFlight = (layers.echoes.active.inFlight || 0) + 1; }
+      if (layers.bossRegulator.active) { layers.bossRegulator.active.progress = (layers.bossRegulator.active.progress || 0) + 1; layers.bossRegulator.active.inFlight = (layers.bossRegulator.active.inFlight || 0) + 1; }
+      if (layers.factory.batch && layers.factory.batch.phase === "testing") { layers.factory.batch.progress = (layers.factory.batch.progress || 0) + 1; layers.factory.batch.perfBalls = (layers.factory.batch.perfBalls || 0) + 1; layers.factory.batch.inFlight = (layers.factory.batch.inFlight || 0) + 1; }
+      if (layers.dreams.test && layers.dreams.test.phase === "testing") { layers.dreams.test.progress = (layers.dreams.test.progress || 0) + 1; layers.dreams.test.inFlight = (layers.dreams.test.inFlight || 0) + 1; }
+      if (layers.factions.reactor) { layers.factions.reactor.progress = (layers.factions.reactor.progress || 0) + 1; layers.factions.reactor.perfBalls = (layers.factions.reactor.perfBalls || 0) + 1; layers.factions.reactor.inFlight = (layers.factions.reactor.inFlight || 0) + 1; }
     }
     return { ok: true, heatGain, overheated: state.heat >= 100, reserved,
       contractId: state.activeContract ? state.activeContract.id : null };
