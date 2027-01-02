@@ -174,6 +174,38 @@ test("fizyka: kulka spada do slotu i buduje wartość", () => {
   assert.ok(C.payoutForBall(s, ball) >= 0);
 });
 
+test("fizyka anti-stuck: balans na kolku i pionowe petle modulow nie zamieraja", () => {
+  const run = (setup, opts) => {
+    const s = C.defaultState(0);
+    if (setup) setup(s);
+    const board = C.createBoard(s);
+    const ball = C.createBall(s, { x: 210, material: "standard", power: 0, rng: () => 0.5, ...opts });
+    for (const k of ["x", "y", "vx", "vy"]) if (opts[k] !== undefined) ball[k] = opts[k];
+    let timeout = false;
+    while (!ball.settled && ball.age < 20) {
+      if (C.stepBall(s, board, ball, 1 / 120, { bubbles: {}, rng: C.mulberry32(1) }).includes("timeout_slot")) timeout = true;
+    }
+    assert.equal(ball.settled, true);
+    assert.equal(timeout, false, "bez timeoutu 18 s");
+    assert.ok(ball.age <= 10, "rozliczenie <=10 s, age=" + ball.age);
+    return ball;
+  };
+  // Etap 1, dokladna symetria nad kolkami pierwszego rzedu (screenshot Kamila).
+  for (const material of ["standard", "heavy", "copper"]) {
+    for (const x of [48, 104, 160, 272, 328]) run(null, { material, x, vx: 0, vy: 45 });
+  }
+  // Pionowa petla na module srodkowym kazdego typu.
+  for (const type of Object.keys(C.MODULES)) {
+    run((s) => { s.placedModules = { s1: { type, hp: 99 } }; }, { x: 210, y: 60, vx: 0, vy: 60 });
+  }
+  // Pola sticky/mirror/well w srodku, vx=0.
+  for (const law of Object.keys(C.FIELD_LAWS)) {
+    run((s) => {
+      s.layers.fields.enabled = true; s.layers.fields.law = law; s.layers.fields.zone = "center";
+    }, { x: 210, vx: 0, vy: 60 });
+  }
+});
+
 test("mutacje: oferta 1 z 3, wybór i odblokowanie po kontrakcie", () => {
   const state = C.defaultState(1700000000000);
   state.mutationOffers = C.generateMutationOffers(state);

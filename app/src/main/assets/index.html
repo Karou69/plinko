@@ -417,6 +417,31 @@ button[data-cooldown] { opacity: .6; }
   .controls .action-row{margin-top:2px}
   .secondary-btn,.drop-btn{min-height:48px}
 }
+
+/* Kamil: lekko wieksza plansza w bramce 170-200 (360x640 + insety bylo
+   171x260). Pusty toast nie rezerwuje 18px, heat w jednej linii z torem,
+   ciasniejsze odstepy chrome. Cele >=48px, toast w layoucie (nie overlay
+   nad slotami) i cap banneru mini-stolu bez zmian. Patch Puszka
+   65806aa3 zaadaptowany do main 6629a95. */
+@media (max-height:700px) and (max-width:400px){
+  #app{gap:2px}
+  .toast-slot{height:0;max-height:0;padding:0 8px;border:0;overflow:hidden}
+  .toast-slot.show{height:auto;max-height:64px;padding:4px 8px;overflow-y:auto;border:1px solid var(--line2)}
+  .heat-card{display:flex;align-items:center;gap:8px}
+  .heat-head{flex:0 0 auto}
+  .heat-track{flex:1 1 auto;margin-top:0}
+  .resources>div{padding:0 2px}
+  .controls .material-row{gap:4px}
+  .controls .action-row{margin-top:4px}
+}
+
+/* Kamil F5/F5P: wysuwane menu nachodzilo na notch. Panel startuje
+   ponizej safe-area/notcha (min 36px, env+12px gdy system raportuje
+   inset), dol nad gesture barem. */
+.panel{top:max(36px,calc(env(safe-area-inset-top,0px) + 12px));bottom:max(8px,calc(env(safe-area-inset-bottom,0px) + 8px))}
+@media (max-height:700px){
+  .panel{top:max(36px,calc(env(safe-area-inset-top,0px) + 12px))}
+}
 </style>
   </head>
 <body>
@@ -7300,6 +7325,7 @@ button[data-cooldown] { opacity: .6; }
       topologyEdges: [], topologyNodes: [], topologyHits: 0, topologyOverloads: 0, topologyCooldowns: {},
       contractId: state.activeContract ? state.activeContract.id : null,
       countsForContract: options.countsForContract !== false,
+      _verticalContacts: 0, _stuckEscapes: 0,
       settled: false,
       slotIndex: null
     };
@@ -7320,6 +7346,78 @@ button[data-cooldown] { opacity: .6; }
       ball.vx -= (1 + restitution) * dot * nx;
       ball.vy -= (1 + restitution) * dot * ny;
     }
+  }
+
+  // Anti-stuck: dokładna symetria (vx=0) potrafiła zostawić kulkę
+  // balansującą na kołku albo odbijającą się pionowo na module aż do
+  // timeoutu 18 s. Kierunek ucieczki jest deterministyczny: do środka,
+  // a na środku naprzemiennie, żeby symulacje pozostały powtarzalne.
+  function antiStuckSide(ball) {
+    if (ball.x < BOARD.width / 2 - 8) return 1;
+    if (ball.x > BOARD.width / 2 + 8) return -1;
+    return (ball._stuckEscapes || 0) % 2 === 0 ? 1 : -1;
+  }
+  function resetStuckWindow(ball) {
+    ball._stuckStartAge = ball.age || 0;
+    ball._stuckStartX = ball.x; ball._stuckStartY = ball.y;
+    ball._stuckMinX = ball.x; ball._stuckMaxX = ball.x;
+    ball._stuckMinY = ball.y; ball._stuckMaxY = ball.y;
+    ball._stuckReversals = 0;
+    ball._stuckPrevVy = ball.vy || 0;
+  }
+  function escapeStuck(ball, events, vyFloor) {
+    const side = antiStuckSide(ball);
+    // Eskalacja: dolina między dwoma kołkami (etap 4+) odbijała słaby
+    // impuls z powrotem. Powtórka w <2,5 s = mocniejszy wyrzut i podrzut
+    // w górę, żeby kulka wyszła z doliny zamiast oscylować w niej.
+    const recent = Number.isFinite(ball._lastEscapeAge) &&
+      (ball.age || 0) - ball._lastEscapeAge < 2.5;
+    ball._escapeStreak = recent ? (ball._escapeStreak || 0) + 1 : 0;
+    ball._lastEscapeAge = ball.age || 0;
+    ball._stuckEscapes = (ball._stuckEscapes || 0) + 1;
+    const boost = 1 + Math.min(3, ball._escapeStreak) * 0.75;
+    ball.vx = side * Math.max(84, Math.abs(ball.vx || 0) + 64) * boost;
+    if (ball._escapeStreak >= 1) ball.vy = Math.min(ball.vy || 0, -240);
+    else if (vyFloor) ball.vy = Math.max(ball.vy || 0, vyFloor);
+    ball._verticalContacts = 0;
+    resetStuckWindow(ball);
+    if (Array.isArray(ball.events)) ball.events.push("anti_stuck");
+    events.push("anti_stuck");
+  }
+  function noteVerticalContact(ball, ny, events) {
+    if (ny < -0.72 && Math.abs(ball.vx || 0) < 30) {
+      ball._verticalContacts = (ball._verticalContacts || 0) + 1;
+      if (ball._verticalContacts >= 2) escapeStuck(ball, events, 90);
+    } else if (Math.abs(ball.vx || 0) >= 45) {
+      ball._verticalContacts = 0;
+    }
+  }
+  // Watchdog dla ścieżki WASM (kołki liczy natywny rdzeń) i pułapek bez
+  // kontaktu fizycznego (magnes): zamrożenie albo pionowa pętla w oknie
+  // 1,6 s. Prosty pionowy spadek przez lukę nie ma nawrotów vy i nie
+  // jest ruszany.
+  function trackStuck(ball, events) {
+    if (ball.settled || ball.captured > 0) { resetStuckWindow(ball); return; }
+    if (!Number.isFinite(ball._stuckStartAge) || (ball.age || 0) < ball._stuckStartAge) {
+      resetStuckWindow(ball); return;
+    }
+    ball._stuckMinX = Math.min(ball._stuckMinX, ball.x);
+    ball._stuckMaxX = Math.max(ball._stuckMaxX, ball.x);
+    ball._stuckMinY = Math.min(ball._stuckMinY, ball.y);
+    ball._stuckMaxY = Math.max(ball._stuckMaxY, ball.y);
+    const prevVy = ball._stuckPrevVy || 0;
+    if ((prevVy > 25 && ball.vy < -25) || (prevVy < -25 && ball.vy > 25)) {
+      ball._stuckReversals = (ball._stuckReversals || 0) + 1;
+    }
+    if (Math.abs(ball.vy || 0) > 25) ball._stuckPrevVy = ball.vy;
+    if ((ball.age || 0) - ball._stuckStartAge < 1.6) return;
+    const net = Math.hypot(ball.x - ball._stuckStartX, ball.y - ball._stuckStartY);
+    const xRange = ball._stuckMaxX - ball._stuckMinX;
+    const yRange = ball._stuckMaxY - ball._stuckMinY;
+    const frozen = net < 28 && yRange < 70;
+    const verticalLoop = xRange < 14 && (ball._stuckReversals || 0) >= 2 && yRange > 70;
+    if (frozen || verticalLoop) escapeStuck(ball, events, 110);
+    else resetStuckWindow(ball);
   }
 
   function stickyChargeDelta(ball, dt, heat) {
@@ -7453,7 +7551,10 @@ button[data-cooldown] { opacity: .6; }
       ball.x += (ball.captureX - ball.x) * Math.min(1, dt * 8);
       if (ball.captured <= 0) {
         ball.vx = (BOARD.width / 2 - ball.x) * 0.55;
+        // Kieszeń na środku wyrzucała vx=0 prosto z powrotem w siebie.
+        if (Math.abs(ball.vx) < 64) ball.vx = antiStuckSide(ball) * 64;
         ball.vy = 90;
+        resetStuckWindow(ball);
         if (ball.captureSocket) ball.hitCooldowns[ball.captureSocket] = ball.age + 1.2;
         events.push("pocket_eject");
       }
@@ -7503,6 +7604,7 @@ button[data-cooldown] { opacity: .6; }
         ball.x = peg.x + nx * min;
         ball.y = peg.y + ny * min;
         reflect(ball, nx, ny, pegRestitution(state, ball.material, galaxy));
+        noteVerticalContact(ball, ny, events);
         ball.valueMult += (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
         events.push("peg");
       }
@@ -7575,6 +7677,7 @@ button[data-cooldown] { opacity: .6; }
       }
       if (dist >= mod.r + ball.r || dist === 0) continue;
       const nx = dx / dist, ny = dy / dist;
+      if (mod.type !== "pocket" && mod.type !== "portal") noteVerticalContact(ball, ny, events);
       if (onCooldown) {
         // Fizyczne odbicie bez nagrody: wypchnij na powierzchnię i odbij,
         // tylko jeśli kulka faktycznie leci w moduł.
@@ -7661,6 +7764,7 @@ button[data-cooldown] { opacity: .6; }
       }
     }
 
+    trackStuck(ball, events);
     const slotCount = ball.slotCount || (ball.tableDepth === 1 ? 5 : 7);
     if (ball.y >= BOARD.settleY) {
       ball.settled = true;
@@ -8360,8 +8464,8 @@ button[data-cooldown] { opacity: .6; }
 
 // Wygenerowane przez scripts/build-native.mjs z native/plinko_core.cpp (C++20 -> WASM).
 // Nie edytuj ręcznie. Brak tego pliku = gra używa fallbacku JS.
-// source-sha256: 628b762d9e217a173dd7f095d0565b718ff07e5268886f51bea80eb159c50cfc
-globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR9fX19AX8DCgkAAAAAAAABAgMFAwEAAgYIAX8BQbCCBQsHsgEKBm1lbW9yeQIAEHBsaW5rb19iYWxsc19wdHIAAA9wbGlua29fcGVnc19wdHIAARBwbGlua29fbWF4X2JhbGxzAAIPcGxpbmtvX21heF9wZWdzAAMScGxpbmtvX2JhbGxfc3RyaWRlAAQRcGxpbmtvX3BlZ19zdHJpZGUABRBwbGlua29fc2V0X2ZpZWxkAAYRcGxpbmtvX3NldF9jb3VudHMABwtwbGlua29fc3RlcAAICuULCQgAQZCIgIAACwgAQZDwgIAACwUAQYACCwUAQcABCwQAQTQLBABBDAtoAEEAIAE4ApSCgYAAQQAgAjgCmIKBgABBACADOAKcgoGAAEEAIAQ4AqCCgYAAQQAgBjgCpIKBgABBAEEAIAAgAEEDSxs2ApCCgYAAQQBDAACAv0MAAIA/IAVDAAAAAF0bOAKAiICAAAtAAEEAIAFBwAEgAUHAAUgbIgFBACABQQBKGzYCrIKBgABBACAAQYACIABBgAJIGyIBQQAgAUEAShs2AqiCgYAAC5AKCgJ/B30BfwV9BX8BfQF/B30BfwN9QQAhBAJAQQAoAqiCgYAAIgVBAUgNACAAQ4/Cdb2UQwAAgD+SIgZDZmZmPyAGQ2ZmZj9eGyEHQQAqAoCIgIAAIghDAAAAQZQhCUEAKgKUgoGAACIKQQAqApiCgYAAIguSQwAAAD+UIQxBACgCrIKBgAAhDUEAKgKkgoGAACEOQQAqAqCCgYAAIQ9BACoCnIKBgAAhECACIACUIREgCEMAAPBBlCAAlCESQQAoApCCgYAAIhNBAkchFEEAIQRBACEVA0AgFUE0bCIWQbiIgIAAakEANgIAIBZBsIiAgABqQQA2AgACQCAWQayIgIAAaigCAEUNACAWQZCIgIAAaiEXAkACQCATRQ0AAkACQCAXKgIAIgYgCmBFDQAgBiALX0UNACAXKgIEIgIgEGANAQsgF0MAAAAAIBcqAjAgAJMiAiACQwAAAABdGzgCMCAXQQA2AiQMAgsgF0MAAAAAIBcqAjAgAJMiGCAYQwAAAABdGyIYOAIwQQAhFgJAIAIgD19FDQACQAJAIBcoAiQNACAYQwAAAABfRQ0AIBdBATYCKCAXQc2Zs/wDNgIwIBQNACAXIBcqAiwgAJI4AiwgCSAXKgIIQ1K4Hr+UkiECDAELIBcgFyoCLCAAkiIYOAIsQQEhFgJAAkACQCATQX9qDgMAAgEECyAXIBcqAgxDAACAP0MzM7M+Q83MzD5DZmZmPyAYQ2ZmZj9eIhYbIA5DAACWQmAiGRsgAJSTIgJD16NwPyACQ9ejcD9eG5Q4AgwgF0MAANDBQwAAYEEgFhsgCJQgAJQgFyoCCEMAAIA/Q2Zm5j5DZmbmPkOamZk/IBYbIBkbIACUkyICQ2ZmZj8gAkNmZmY/XhuUkjgCCCAXQQE2AiQMBQsgFyAMIAaTQwAAgECUIAiUIACUIBcqAgiSOAIIIBcgCEMAgLBDIAKTQzMzsz6UlCAAlCAXKgIMkjgCDCAXQQE2AiQMBAsgFyoCCCECCyAXIBIgApI4AghBASEWCyAXIBY2AiQMAQsgF0EANgIkIBcqAgAhBgsgFyAHIBEgFyoCCJKUIho4AgggFyAXKgIYIAGUIACUIBcqAgySIhs4AgwgFyAbIACUIBcqAgSSIgI4AgQgAyAXKgIQIhyTQwAAAMGSIR0CQCAaIACUIAaSIh4gHEMAAABBkiIfXUUNACAXIB84AgAgFyAai0PsUTg/lCIaOAIIIB8hHgsCQCAeIB1eRQ0AIBcgGotD7FE4v5QiGjgCCCAdIR4LAkACQCACIBxDAAAIQpIiIF0NACACISAMAQsgFyAgOAIEIBcgG4tDAAAAP5QiGzgCDAsCQCANQQFIDQBBACEhQZDwgIAAIRYgDSEZA0ACQCAeIBYqAgAiIpMiAiAClCAgIBZBBGoqAgAiI5MiBiAGlJIiJEMAAAAAXw0AICQgHCAWQQhqKgIAkiIYIBiUYA0AIBcgBiAkkSIklSIGIBiUICOSIiA4AgQgFyACICSVIgIgGJQgIpIiHjgCAAJAIBogApQgBiAblJIiGEMAAAAAXUUNACAXIBggFyoCFEMAAIA/koyUIhggBpQgG5IiGzgCDCAXIBggApQgGpIiGjgCCAsgFyAhQQFqIiE2AiAgBEEBaiEECyAWQQxqIRYgGUF/aiIZDQALCyAXIB8gHSAeIB4gHV4bIB4gH10bOAIACyAVQQFqIhUgBUcNAAsLIAQLCwsBAEGACAsEAACAPwDZAQRuYW1lABEQcGxpbmtvX2NvcmUud2FzbQGgAQkAEHBsaW5rb19iYWxsc19wdHIBD3BsaW5rb19wZWdzX3B0cgIQcGxpbmtvX21heF9iYWxscwMPcGxpbmtvX21heF9wZWdzBBJwbGlua29fYmFsbF9zdHJpZGUFEXBsaW5rb19wZWdfc3RyaWRlBhBwbGlua29fc2V0X2ZpZWxkBxFwbGlua29fc2V0X2NvdW50cwgLcGxpbmtvX3N0ZXAHEgEAD19fc3RhY2tfcG9pbnRlcgkIAQAFLmRhdGEAyQEJcHJvZHVjZXJzAQxwcm9jZXNzZWQtYnkBRUFuZHJvaWQgKDEzNjI0ODY0LCArcGdvLCArYm9sdCwgK2x0bywgK21sZ28sIGJhc2VkIG9uIHI1MzA1NjdlKSBjbGFuZ2kxOS4wLjEgKGh0dHBzOi8vYW5kcm9pZC5nb29nbGVzb3VyY2UuY29tL3Rvb2xjaGFpbi9sbHZtLXByb2plY3QgOTdhNjk5YmY0ODEyYTE4ZmI2NTdjMjc3OWY1Mjk2YTRhYjI2OTRkMikALA90YXJnZXRfZmVhdHVyZXMCKw9tdXRhYmxlLWdsb2JhbHMrCHNpZ24tZXh0";
+// source-sha256: 0f9b1ffaebe99afd7c6326b8b32c811999cda7af649eabd71386fc97657ed18f
+globalThis.PlinkoNativeWasmBase64 = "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ADYCNAsgGCAiQQFqIiI2AiAgBEEBaiEECyAXQQxqIRcgGkF/aiIaDQALCyAYICAgHiAfIB8gHl4bIB8gIF0bOAIACyAWQQFqIhYgBUcNAAsLIAQLCwwBAEGAgAQLBAAAgD8AxQEEbmFtZQAREHBsaW5rb19jb3JlLndhc20BoAEJABBwbGlua29fYmFsbHNfcHRyAQ9wbGlua29fcGVnc19wdHICEHBsaW5rb19tYXhfYmFsbHMDD3BsaW5rb19tYXhfcGVncwQScGxpbmtvX2JhbGxfc3RyaWRlBRFwbGlua29fcGVnX3N0cmlkZQYQcGxpbmtvX3NldF9maWVsZAcRcGxpbmtvX3NldF9jb3VudHMIC3BsaW5rb19zdGVwCQgBAAUuZGF0YQBnCXByb2R1Y2VycwEMcHJvY2Vzc2VkLWJ5AQxVYnVudHUgY2xhbmdAMjMuMS44ICgrKzIwMjYxMjAxMDc0MDI1KzA3ZDFlZWQ3ODNmMy0xfmV4cDF+MjAyNjEyMDExOTQwMzYuMTA0KQCUAQ90YXJnZXRfZmVhdHVyZXMIKwtidWxrLW1lbW9yeSsPYnVsay1tZW1vcnktb3B0KxZjYWxsLWluZGlyZWN0LW92ZXJsb25nKwptdWx0aXZhbHVlKw9tdXRhYmxlLWdsb2JhbHMrE25vbnRyYXBwaW5nLWZwdG9pbnQrD3JlZmVyZW5jZS10eXBlcysIc2lnbi1leHQ=";
 </script>
   <script>"use strict";
 (function () {
@@ -8689,6 +8793,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       i32[off + 9] = ball.fieldInside ? 1 : 0; i32[off + 10] = 0;
       f32[off + 11] = ball.fieldTime || 0;
       f32[off + 12] = ball.fieldCooldown || 0;
+      if (stride > 13) i32[off + 13] = ball._verticalContacts || 0;
       ball._nativeIndex = n++;
     }
     ex.plinko_set_counts(n, Math.min(board.pegs.length, ex.plinko_max_pegs()));
@@ -8713,6 +8818,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       ball.fieldTime = newFieldTime;
       ball.fieldInside = i32[off + 9] !== 0;
       ball.fieldCooldown = f32[off + 12];
+      if (stride > 13) ball._verticalContacts = i32[off + 13];
       if (ball.material === "light") ball.vx += Math.sin(ball.age * 5.1) * 18 * dt;
       if (state.activeMutation === "gravity_well" && ball.y > 400) ball.vx += (210 - ball.x) * 1.1 * dt;
     }

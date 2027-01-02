@@ -6799,6 +6799,7 @@
       topologyEdges: [], topologyNodes: [], topologyHits: 0, topologyOverloads: 0, topologyCooldowns: {},
       contractId: state.activeContract ? state.activeContract.id : null,
       countsForContract: options.countsForContract !== false,
+      _verticalContacts: 0, _stuckEscapes: 0,
       settled: false,
       slotIndex: null
     };
@@ -6819,6 +6820,78 @@
       ball.vx -= (1 + restitution) * dot * nx;
       ball.vy -= (1 + restitution) * dot * ny;
     }
+  }
+
+  // Anti-stuck: dokładna symetria (vx=0) potrafiła zostawić kulkę
+  // balansującą na kołku albo odbijającą się pionowo na module aż do
+  // timeoutu 18 s. Kierunek ucieczki jest deterministyczny: do środka,
+  // a na środku naprzemiennie, żeby symulacje pozostały powtarzalne.
+  function antiStuckSide(ball) {
+    if (ball.x < BOARD.width / 2 - 8) return 1;
+    if (ball.x > BOARD.width / 2 + 8) return -1;
+    return (ball._stuckEscapes || 0) % 2 === 0 ? 1 : -1;
+  }
+  function resetStuckWindow(ball) {
+    ball._stuckStartAge = ball.age || 0;
+    ball._stuckStartX = ball.x; ball._stuckStartY = ball.y;
+    ball._stuckMinX = ball.x; ball._stuckMaxX = ball.x;
+    ball._stuckMinY = ball.y; ball._stuckMaxY = ball.y;
+    ball._stuckReversals = 0;
+    ball._stuckPrevVy = ball.vy || 0;
+  }
+  function escapeStuck(ball, events, vyFloor) {
+    const side = antiStuckSide(ball);
+    // Eskalacja: dolina między dwoma kołkami (etap 4+) odbijała słaby
+    // impuls z powrotem. Powtórka w <2,5 s = mocniejszy wyrzut i podrzut
+    // w górę, żeby kulka wyszła z doliny zamiast oscylować w niej.
+    const recent = Number.isFinite(ball._lastEscapeAge) &&
+      (ball.age || 0) - ball._lastEscapeAge < 2.5;
+    ball._escapeStreak = recent ? (ball._escapeStreak || 0) + 1 : 0;
+    ball._lastEscapeAge = ball.age || 0;
+    ball._stuckEscapes = (ball._stuckEscapes || 0) + 1;
+    const boost = 1 + Math.min(3, ball._escapeStreak) * 0.75;
+    ball.vx = side * Math.max(84, Math.abs(ball.vx || 0) + 64) * boost;
+    if (ball._escapeStreak >= 1) ball.vy = Math.min(ball.vy || 0, -240);
+    else if (vyFloor) ball.vy = Math.max(ball.vy || 0, vyFloor);
+    ball._verticalContacts = 0;
+    resetStuckWindow(ball);
+    if (Array.isArray(ball.events)) ball.events.push("anti_stuck");
+    events.push("anti_stuck");
+  }
+  function noteVerticalContact(ball, ny, events) {
+    if (ny < -0.72 && Math.abs(ball.vx || 0) < 30) {
+      ball._verticalContacts = (ball._verticalContacts || 0) + 1;
+      if (ball._verticalContacts >= 2) escapeStuck(ball, events, 90);
+    } else if (Math.abs(ball.vx || 0) >= 45) {
+      ball._verticalContacts = 0;
+    }
+  }
+  // Watchdog dla ścieżki WASM (kołki liczy natywny rdzeń) i pułapek bez
+  // kontaktu fizycznego (magnes): zamrożenie albo pionowa pętla w oknie
+  // 1,6 s. Prosty pionowy spadek przez lukę nie ma nawrotów vy i nie
+  // jest ruszany.
+  function trackStuck(ball, events) {
+    if (ball.settled || ball.captured > 0) { resetStuckWindow(ball); return; }
+    if (!Number.isFinite(ball._stuckStartAge) || (ball.age || 0) < ball._stuckStartAge) {
+      resetStuckWindow(ball); return;
+    }
+    ball._stuckMinX = Math.min(ball._stuckMinX, ball.x);
+    ball._stuckMaxX = Math.max(ball._stuckMaxX, ball.x);
+    ball._stuckMinY = Math.min(ball._stuckMinY, ball.y);
+    ball._stuckMaxY = Math.max(ball._stuckMaxY, ball.y);
+    const prevVy = ball._stuckPrevVy || 0;
+    if ((prevVy > 25 && ball.vy < -25) || (prevVy < -25 && ball.vy > 25)) {
+      ball._stuckReversals = (ball._stuckReversals || 0) + 1;
+    }
+    if (Math.abs(ball.vy || 0) > 25) ball._stuckPrevVy = ball.vy;
+    if ((ball.age || 0) - ball._stuckStartAge < 1.6) return;
+    const net = Math.hypot(ball.x - ball._stuckStartX, ball.y - ball._stuckStartY);
+    const xRange = ball._stuckMaxX - ball._stuckMinX;
+    const yRange = ball._stuckMaxY - ball._stuckMinY;
+    const frozen = net < 28 && yRange < 70;
+    const verticalLoop = xRange < 14 && (ball._stuckReversals || 0) >= 2 && yRange > 70;
+    if (frozen || verticalLoop) escapeStuck(ball, events, 110);
+    else resetStuckWindow(ball);
   }
 
   function stickyChargeDelta(ball, dt, heat) {
@@ -6952,7 +7025,10 @@
       ball.x += (ball.captureX - ball.x) * Math.min(1, dt * 8);
       if (ball.captured <= 0) {
         ball.vx = (BOARD.width / 2 - ball.x) * 0.55;
+        // Kieszeń na środku wyrzucała vx=0 prosto z powrotem w siebie.
+        if (Math.abs(ball.vx) < 64) ball.vx = antiStuckSide(ball) * 64;
         ball.vy = 90;
+        resetStuckWindow(ball);
         if (ball.captureSocket) ball.hitCooldowns[ball.captureSocket] = ball.age + 1.2;
         events.push("pocket_eject");
       }
@@ -7002,6 +7078,7 @@
         ball.x = peg.x + nx * min;
         ball.y = peg.y + ny * min;
         reflect(ball, nx, ny, pegRestitution(state, ball.material, galaxy));
+        noteVerticalContact(ball, ny, events);
         ball.valueMult += (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
         events.push("peg");
       }
@@ -7074,6 +7151,7 @@
       }
       if (dist >= mod.r + ball.r || dist === 0) continue;
       const nx = dx / dist, ny = dy / dist;
+      if (mod.type !== "pocket" && mod.type !== "portal") noteVerticalContact(ball, ny, events);
       if (onCooldown) {
         // Fizyczne odbicie bez nagrody: wypchnij na powierzchnię i odbij,
         // tylko jeśli kulka faktycznie leci w moduł.
@@ -7160,6 +7238,7 @@
       }
     }
 
+    trackStuck(ball, events);
     const slotCount = ball.slotCount || (ball.tableDepth === 1 ? 5 : 7);
     if (ball.y >= BOARD.settleY) {
       ball.settled = true;

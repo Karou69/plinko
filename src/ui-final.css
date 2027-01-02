@@ -129,3 +129,28 @@ button[data-cooldown] { opacity: .6; }
   .controls .action-row{margin-top:2px}
   .secondary-btn,.drop-btn{min-height:48px}
 }
+
+/* Kamil: lekko wieksza plansza w bramce 170-200 (360x640 + insety bylo
+   171x260). Pusty toast nie rezerwuje 18px, heat w jednej linii z torem,
+   ciasniejsze odstepy chrome. Cele >=48px, toast w layoucie (nie overlay
+   nad slotami) i cap banneru mini-stolu bez zmian. Patch Puszka
+   65806aa3 zaadaptowany do main 6629a95. */
+@media (max-height:700px) and (max-width:400px){
+  #app{gap:2px}
+  .toast-slot{height:0;max-height:0;padding:0 8px;border:0;overflow:hidden}
+  .toast-slot.show{height:auto;max-height:64px;padding:4px 8px;overflow-y:auto;border:1px solid var(--line2)}
+  .heat-card{display:flex;align-items:center;gap:8px}
+  .heat-head{flex:0 0 auto}
+  .heat-track{flex:1 1 auto;margin-top:0}
+  .resources>div{padding:0 2px}
+  .controls .material-row{gap:4px}
+  .controls .action-row{margin-top:4px}
+}
+
+/* Kamil F5/F5P: wysuwane menu nachodzilo na notch. Panel startuje
+   ponizej safe-area/notcha (min 36px, env+12px gdy system raportuje
+   inset), dol nad gesture barem. */
+.panel{top:max(36px,calc(env(safe-area-inset-top,0px) + 12px));bottom:max(8px,calc(env(safe-area-inset-bottom,0px) + 8px))}
+@media (max-height:700px){
+  .panel{top:max(36px,calc(env(safe-area-inset-top,0px) + 12px))}
+}

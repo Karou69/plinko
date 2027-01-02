@@ -324,6 +324,7 @@
       i32[off + 9] = ball.fieldInside ? 1 : 0; i32[off + 10] = 0;
       f32[off + 11] = ball.fieldTime || 0;
       f32[off + 12] = ball.fieldCooldown || 0;
+      if (stride > 13) i32[off + 13] = ball._verticalContacts || 0;
       ball._nativeIndex = n++;
     }
     ex.plinko_set_counts(n, Math.min(board.pegs.length, ex.plinko_max_pegs()));
@@ -348,6 +349,7 @@
       ball.fieldTime = newFieldTime;
       ball.fieldInside = i32[off + 9] !== 0;
       ball.fieldCooldown = f32[off + 12];
+      if (stride > 13) ball._verticalContacts = i32[off + 13];
       if (ball.material === "light") ball.vx += Math.sin(ball.age * 5.1) * 18 * dt;
       if (state.activeMutation === "gravity_well" && ball.y > 400) ball.vx += (210 - ball.x) * 1.1 * dt;
     }

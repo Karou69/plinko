@@ -26,6 +26,8 @@ struct Ball {
   int32_t field_hits;
   float field_time;
   float field_cooldown;
+  // Anti-stuck: pionowe kontakty z kołkiem przy vx~0 (balans na kołku).
+  int32_t vertical_contacts;
 };
 
 struct Peg {
@@ -146,6 +148,17 @@ __attribute__((visibility("default"))) int plinko_step(float dt, float gravity,
         const float k = (1.0f + b.restitution) * dot;
         b.vx -= k * nx;
         b.vy -= k * ny;
+      }
+      // Anti-stuck jak w JS: drugi pionowy kontakt przy vx~0 zrzuca
+      // kulkę z kołka w stronę środka (na środku deterministycznie w prawo).
+      if (ny < -0.72f && __builtin_fabsf(b.vx) < 30.0f) {
+        if (++b.vertical_contacts >= 2) {
+          b.vx = (b.x > width * 0.5f + 8.0f ? -84.0f : 84.0f);
+          if (b.vy < 90.0f) b.vy = 90.0f;
+          b.vertical_contacts = 0;
+        }
+      } else if (__builtin_fabsf(b.vx) >= 45.0f) {
+        b.vertical_contacts = 0;
       }
       b.peg_hits += 1;
       total_hits += 1;
