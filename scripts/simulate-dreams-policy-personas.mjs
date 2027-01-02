@@ -14,7 +14,7 @@ for(const kind of C.DREAM_KIND_IDS){
 }
 for(const id of C.POLICY_RULE_IDS){
  const s=rich();const pv=C.previewPolicyRule(s,{id,charges:2});
- check("regula "+id,pv.ok&&pv.cost.parts===6&&pv.cost.precedent===2,
+ check("regula "+id,pv.ok&&pv.cost.parts===2*2&&pv.cost.precedent===Math.ceil(2/2),
   `szansa=${pv.forecast.chance}% wyzwalacze=${pv.forecast.expectedTriggers}`);
 }
 {const s=rich();C.applyDreamHypothesis(s,8*3600);

@@ -3,6 +3,7 @@
 // powroty po złamaniu łańcucha, wariancja i dominacja jednej opcji.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const C = require("../src/core.js");
@@ -1347,7 +1348,7 @@ if(process.env.PLINKO_P9_SERIAL==="1"){
   const chunks=Array.from({length:workers},()=>[]);
   _p9Tasks.forEach((t,i)=>chunks[i%workers].push({i,...t}));
   const parts=await Promise.all(chunks.map(chunk=>new Promise((resolve,reject)=>{
-    const child=spawn(process.execPath,[new URL(import.meta.url).pathname,"p9"],
+    const child=spawn(process.execPath,[fileURLToPath(import.meta.url),"p9"],
       {env:{...process.env,PLINKO_P9_WORKER:"1"},stdio:["pipe","pipe","inherit"]});
     let out="";
     child.stdout.on("data",d=>out+=d);

@@ -88,3 +88,19 @@ button[data-cooldown] { opacity: .6; }
 #toast{pointer-events:none}
 #toast.show{pointer-events:auto;max-height:64%;overflow-y:auto;z-index:6}
 #toast.long{font-size:12px;line-height:1.35}
+
+/* Audyt ba25abd (font130 na 360x640): rem w zwiniętym bannerze i metrykach
+   chrome rosły wraz z textZoom 130% i zabierały planszy ~40 px wysokości
+   (143x218, z insetami 101x154). Stałe px wysokości paska/baneru przy
+   zachowanych min-height >=48px przycisków oddają tę przestrzeń planszy. */
+@media (max-height:700px) and (max-width:400px){
+  #app{gap:3px}
+  .contract-banner{height:54px;flex-basis:54px}
+  .contract-banner .banner-inner{max-height:54px}
+  .topbar h1{line-height:17px}
+  .topbar p{line-height:12px}
+  .resources strong{line-height:16px}
+  .resources small{line-height:12px}
+  .heat-head{line-height:14px}
+  .heat-track{margin-top:1px}
+}

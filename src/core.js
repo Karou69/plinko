@@ -5076,7 +5076,9 @@
       galaxy: "none",
       galaxiesDone: [],
       automation: { unlocked: false, on: false, heatCap: 45, reserve: 2 },
-      contractSeed: 1000 + Math.floor(Math.random() * 100000),
+      // Deterministyczny seed nowej gry z timestampu: identyczny stan startowy
+      // dla tego samego `now` (powtarzalne symulacje/workery, bez Math.random).
+      contractSeed: 1000 + (Math.imul((now || 0) | 0, 0x9e3779b1) >>> 0) % 100000,
       offers: [],
       activeContract: null,
       achievements: [],

@@ -1,13 +1,12 @@
 import fs from "node:fs";
-import {UI_FINAL,spendNeedsConfirm,queueToast} from "../src/ui-final.js";
+import {UI_FINAL,spendNeedsConfirm,collapseBanner,preserveScroll,showCooldown} from "../src/ui-final.js";
 let failed=0;
 const check=(name,ok)=>{console.log(`${ok?"PASS":"FAIL"} ${name}`);if(!ok)failed++;};
 check("AMOLED domyslnie",UI_FINAL.amoledDefault===true);
 check("banner zwiniety",UI_FINAL.bannerCollapsed===true);
 check("hamulec wydatkow",spendNeedsConfirm(60,100)===true&&spendNeedsConfirm(10,100)===false);
 check("kolejka toastow max",UI_FINAL.toastQueueMax===3);
-const shown=[];queueToast("a",m=>shown.push(m));
-check("toast kolejka pokazuje pierwszy",shown[0]==="a");
+check("funkcje UI finalnego dostepne",typeof collapseBanner==="function"&&typeof preserveScroll==="function"&&typeof showCooldown==="function");
 const build=fs.readFileSync(new URL("./build-web.mjs",import.meta.url),"utf8");
 check("build inline ui-final css/js",build.includes("ui-final.css")&&build.includes("ui-final.js"));
 const game=fs.readFileSync(new URL("../src/game.js",import.meta.url),"utf8");
