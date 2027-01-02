@@ -8574,7 +8574,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 
   function save(force) {
     const now = Date.now();
-    if (!force && now - saveTimer < 1500) return;
+    if (!force && now - saveTimer < 4000) return; // 120Hz: zapis okresowy bez hitcha
     saveTimer = now;
     state.lastSavedAt = Math.max(state.lastSavedAt || 0, now); // high-water: zegar wstecz nie cofa offline
     const text = JSON.stringify(C.sanitizeState(state, now));
@@ -8582,7 +8582,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
       // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
       const prev = localStorage.getItem(C.SAVE_KEY);
-      if (prev && prev !== text && !(_backupGuardDrops !== null && state.drops === _backupGuardDrops)) { try { if (C.isCompleteSave(JSON.parse(prev))) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      if (prev && prev !== text && prev !== save._lastText && !(_backupGuardDrops !== null && state.drops === _backupGuardDrops)) { try { if (C.isCompleteSave(JSON.parse(prev))) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      save._lastText = text;
       try { localStorage.setItem(C.SAVE_KEY, text); }
       catch (_) {
         // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
