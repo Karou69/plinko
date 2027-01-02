@@ -183,5 +183,52 @@ check("mini-stół banner cap", /100dvh - 470px/.test(css));
   check("rich brak undefined/NaN", !undef(), [...elements.entries()].filter(([,e])=>/undefined|NaN|Infinity|∞/.test(e.innerHTML+e.textContent)).map(([id,e])=>id+":"+(e.innerHTML+e.textContent).match(/.{0,40}(undefined|NaN|Infinity|∞).{0,40}/)?.[0]).join(" | "));
 }
 
+
+// --- Late: pozne mechaniki (P9-P14+boss) poklikane wirtualnym telefonem ---
+{
+  const C0 = (() => { const m = { exports: {} };
+    new Function("module", "exports", fs.readFileSync(new URL("../src/core.js", import.meta.url), "utf8"))(m, m.exports);
+    return m.exports; })();
+  const seed = C0.defaultState(Date.now());
+  Object.assign(seed, { coins: 5e6, parts: 5000, sparks: 8000, cores: 50, contractsDone: 80,
+    contractsFailed: 10, drops: 5000, stage: 5, highestStage: 5, bossesDone: 20, prestiges: 14,
+    signals: 3, runCoins: 1e6, lifetimeCoins: 1e7, balls: 6 });
+  seed.mutationOffers = C0.generateMutationOffers(seed);
+  seed.seenUnlocks = C0.layerUnlocks(seed).filter((l) => l.unlocked).map((l) => l.id);
+  const unlockedLate = seed.seenUnlocks.length;
+  const { T, elements, click, frames, undef } = boot(C0.sanitizeState(seed, Date.now()));
+  check("late warstwy odblokowane >=25", unlockedLate >= 25, String(unlockedLate));
+  let clicked = 0; const seenActions = new Set();
+  for (const tab of ["contracts", "idle", "table", "trees", "prestige"]) {
+    T.openPanel(tab); frames(2);
+    // klikaj kazda akcje z panelu raz (apply/choice/toggle), confirm zatwierdzaj
+    for (let round = 0; round < 3; round++) {
+      const html = T.panelHtml();
+      const acts = [...html.matchAll(/data-action="([^"]+)"(?:[^>]*data-id="([^"]*)")?/g)]
+        .map((m) => [m[1], m[2] || ""])
+        .filter(([a]) => !/reset-save|import-save|export-save|close-panel|abandon|prestige$/.test(a));
+      let progressed = false;
+      for (const [a, id] of acts) {
+        const key = tab + ":" + a + ":" + id;
+        if (seenActions.has(key)) continue;
+        seenActions.add(key); progressed = true;
+        try { click(a, id); } catch (e) { check("late klik " + key, false, String(e && e.message || e)); }
+        if (T.confirmOpen()) T.confirm(true);
+        frames(2); clicked++;
+        if (!T.panelOpen()) T.openPanel(tab);
+      }
+      if (!progressed) break;
+    }
+    check("late panel " + tab + " bez undefined/NaN", !undef());
+  }
+  check("late poklikano >=30 akcji", clicked >= 30, String(clicked));
+  // drop + frames 120Hz (8.33ms) z kulkami: fizyka nie zamiera
+  const drops0 = T.state.drops;
+  T.drop(); frames(1500, 8.33);
+  check("late drop rozlicza przy 120Hz", T.state.drops > drops0 && T.balls.length === 0,
+    `drops ${drops0}->${T.state.drops} balls=${T.balls.length}`);
+  check("late brak undefined/NaN po klikaniu", !undef());
+}
+
 console.log(failures ? `\nVPHONE FAIL ${failures}` : "\nVPHONE PASS");
 process.exit(failures ? 1 : 0);

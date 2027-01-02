@@ -98,7 +98,7 @@
 
   function save(force) {
     const now = Date.now();
-    if (!force && now - saveTimer < 1500) return;
+    if (!force && now - saveTimer < 4000) return; // 120Hz: okresowy zapis nie moze robic hitcha co 1,5s; force przy settle/drop/pagehide
     saveTimer = now;
     state.lastSavedAt = Math.max(state.lastSavedAt || 0, now); // high-water: zegar wstecz nie cofa offline
     const text = JSON.stringify(C.sanitizeState(state, now));
@@ -106,7 +106,7 @@
       // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
       // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
       const prev = localStorage.getItem(C.SAVE_KEY);
-      if (prev && prev !== text && !(_backupGuardDrops !== null && state.drops === _backupGuardDrops)) { try { if (C.isCompleteSave(JSON.parse(prev))) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      if (prev && prev !== text && prev !== save._lastText && !(_backupGuardDrops !== null && state.drops === _backupGuardDrops)) { try { if (C.isCompleteSave(JSON.parse(prev))) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
       try { localStorage.setItem(C.SAVE_KEY, text); }
       catch (_) {
         // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
@@ -114,6 +114,7 @@
           try { localStorage.removeItem(k); } catch (_) {}
         localStorage.setItem(C.SAVE_KEY, text);
       }
+      save._lastText = text;
       save._quotaToast = false;
     }
     catch (_) { if (typeof toast === "function" && !save._quotaToast) { save._quotaToast = true; toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w zakładce Prestiż.", 6000); } }
@@ -499,7 +500,7 @@
       }
     }
     if (nativeCore.ready) nativeStep(dt);
-    const spawned = [];
+    let spawned = null;
     for (const ball of balls) {
       if (ball.settled) continue;
       const events = C.stepBall(state, board, ball, dt, runtime, nativeCore.ready && ball.captured <= 0
@@ -520,12 +521,12 @@
         const child = { ...ball, x: ball.x + 14, vx: -ball.vx * 0.7 + 60, vy: Math.abs(ball.vy) * 0.5, valueMult: ball.valueMult, bonusCoins: 0, countsForContract: false, events: [...ball.events], hitCooldowns: {}, splitDone: true, settled: false,
           fieldInside: false, fieldCrossings: 0, fieldCharge: 0, fieldTime: 0, fieldCooldown: 0,
           topologyEdges: [], topologyNodes: [], topologyHits: 0, topologyOverloads: 0, topologyCooldowns: {} };
-        spawned.push(child);
+        (spawned || (spawned = [])).push(child);
       }
       if (ball.settled) settleBall(ball);
     }
-    balls.push(...spawned);
-    balls = balls.filter((b) => !b.settled);
+    if (spawned) for (const c of spawned) balls.push(c);
+    for (let i = balls.length - 1; i >= 0; i--) if (balls[i].settled) { balls[i] = balls[balls.length - 1]; balls.pop(); }
     if (state.heat >= 100 && state.overheatLock <= 0) {
       const over = C.triggerOverheat(state);
       toast(`PRZEGRZANIE! Reaktor zablokowany na ${over.lock} s, moduły uszkodzone.`, 4600);
@@ -567,9 +568,9 @@
         (z.x0 + z.x1) / 2, z.y0 + 13);
     }
     ctx.fillStyle = palette.peg;
-    for (const peg of innerBoard.pegs) {
-      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.beginPath();
+    for (const peg of innerBoard.pegs) { ctx.moveTo(peg.x + peg.r, peg.y); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); }
+    ctx.fill();
     // Emitter mini-stołu.
     ctx.strokeStyle = palette.aim;
     ctx.setLineDash([4, 7]);
@@ -595,18 +596,18 @@
     });
     if (innerBall) {
       const mat = ownCat(C.MATERIALS,innerBall.material);
+      if (palette.shadow) { ctx.globalAlpha = 0.18; ctx.fillStyle = mat.color;
+        ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r + 5, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
       ctx.fillStyle = mat.color;
-      ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
       ctx.strokeStyle = palette.accent; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r + 3, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 1;
     }
   }
   function draw() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cssW = canvas.clientWidth || 420;
+    const dpr = Math.min(1.75, window.devicePixelRatio || 1);
+    const cssW = canvas.__cw || canvas.clientWidth || 420; // bez clientWidth/frame (layout thrash)
     const targetW = Math.round(cssW * dpr);
     const targetH = Math.round(cssW * (640 / 420) * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -693,9 +694,9 @@
 
     // Kołki
     ctx.fillStyle = palette.peg;
-    for (const peg of board.pegs) {
-      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.beginPath();
+    for (const peg of board.pegs) { ctx.moveTo(peg.x + peg.r, peg.y); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); }
+    ctx.fill();
 
     // Gniazda i moduły
     for (const socket of C.SOCKETS) {
@@ -763,10 +764,10 @@
     // Kulki
     for (const ball of balls) {
       const mat = ownCat(C.MATERIALS,ball.material);
+      if (palette.shadow) { ctx.globalAlpha = 0.18; ctx.fillStyle = mat.color;
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r + 5, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
       ctx.fillStyle = mat.color;
-      ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,.75)";
       ctx.beginPath(); ctx.arc(ball.x - ball.r * 0.3, ball.y - ball.r * 0.3, ball.r * 0.28, 0, Math.PI * 2); ctx.fill();
       if ((ball.fieldCharge || 0) > 0.01) {
@@ -821,40 +822,48 @@
     if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(show).catch(()=>{el.hidden=true;});
     else el.hidden=true;
   }
+  const _elCache = {};
+  function el(id) { return _elCache[id] || (_elCache[id] = $(id)); }
+  function setText(id, v) { const e = el(id); if (e && e.textContent !== v) e.textContent = v; }
   function refreshHUD() { refreshBattery();
-    $("stageLabel").textContent = state.stage;
-    $("signalLabel").textContent = state.signals + "/3";
-    $("coinsLabel").textContent = fmt(state.coins);
-    $("partsLabel").textContent = fmt(state.parts);
-    $("ballsLabel").textContent = state.balls + "/" + C.maxBalls(state);
-    $("regenLabel").textContent = state.balls >= C.maxBalls(state) ? "kulki pełne" :
-      "kulka za " + Math.max(0, C.regenSeconds(state) - state.regenTimer).toFixed(0) + " s";
-    $("sparksLabel").textContent = fmt(state.sparks);
-    $("coresLabel").textContent = fmt(state.cores);
+    setText("stageLabel", String(state.stage));
+    setText("signalLabel", state.signals + "/3");
+    setText("coinsLabel", fmt(state.coins));
+    setText("partsLabel", fmt(state.parts));
+    const maxB = C.maxBalls(state);
+    setText("ballsLabel", state.balls + "/" + maxB);
+    setText("regenLabel", state.balls >= maxB ? "kulki pełne" :
+      "kulka za " + Math.max(0, C.regenSeconds(state) - state.regenTimer).toFixed(0) + " s");
+    setText("sparksLabel", fmt(state.sparks));
+    setText("coresLabel", fmt(state.cores));
     const showSparks = unlocked("sparksTree") || unlocked("doctrines");
     const showCores = unlocked("galaxies") || unlocked("coresTree");
-    if ($("sparksWrap")) $("sparksWrap").hidden = !showSparks;
-    if ($("coresWrap")) $("coresWrap").hidden = !showCores;
-    const resEl = document.querySelector ? document.querySelector(".resources") : null;
-    if (resEl && resEl.style) resEl.style.gridTemplateColumns = `repeat(${3 + (showSparks ? 1 : 0) + (showCores ? 1 : 0)},1fr)`;
+    if (el("sparksWrap") && el("sparksWrap").hidden === showSparks) el("sparksWrap").hidden = !showSparks;
+    if (el("coresWrap") && el("coresWrap").hidden === showCores) el("coresWrap").hidden = !showCores;
+    const cols = 3 + (showSparks ? 1 : 0) + (showCores ? 1 : 0);
+    if (refreshHUD._cols !== cols) { refreshHUD._cols = cols;
+      const resEl = document.querySelector ? document.querySelector(".resources") : null;
+      if (resEl && resEl.style) resEl.style.gridTemplateColumns = "repeat(" + cols + ",1fr)"; }
     refreshTabs();
-    $("heatLabel").textContent = Math.round(state.heat) + "% · " +
-      (state.overheatLock > 0 ? "blokada" : state.heat >= 75 ? "niebezpiecznie" : state.heat >= 45 ? "ryzyko" : "bezpiecznie");
-    $("heatFill").style.width = state.heat + "%";
-    $("heatBonus").textContent = "premia ×" + C.heatPayoutMultiplier(state, state.heat).toFixed(2);
-    $("heatHint").textContent = state.overheatLock > 0
+    setText("heatLabel", Math.round(state.heat) + "% · " +
+      (state.overheatLock > 0 ? "blokada" : state.heat >= 75 ? "niebezpiecznie" : state.heat >= 45 ? "ryzyko" : "bezpiecznie"));
+    const heatW = Math.round(state.heat * 2) / 2 + "%";
+    if (el("heatFill") && el("heatFill").style.width !== heatW) el("heatFill").style.width = heatW;
+    setText("heatBonus", "premia ×" + C.heatPayoutMultiplier(state, state.heat).toFixed(2));
+    setText("heatHint", state.overheatLock > 0
       ? "Reaktor zablokowany po przegrzaniu. Chłodnice i czas pomagają."
       : state.heat >= 75 ? "Uwaga: rozrzut jest duży, przegrzanie blisko."
       : state.heat >= 45 ? "Strefa ryzyka: dobra premia, ale celowanie trudniejsze."
-      : "Gorący reaktor płaci więcej, ale rozrzuca kulki. 100% = przegrzanie.";
-    $("soundBtn").textContent = muted ? "—" : "♪";
-    const dropBtn = $("dropBtn");
-    dropBtn.disabled = state.balls <= 0 || state.overheatLock > 0 ||
-      !!C.ensureLayers(state).recursion.pending || !!innerBall;
-    $("powerLabel").textContent = charging ? "moc " + Math.round(power * 100) + "% — puść!" :
+      : "Gorący reaktor płaci więcej, ale rozrzuca kulki. 100% = przegrzanie.");
+    setText("soundBtn", muted ? "—" : "♪");
+    const pending = !!C.ensureLayers(state).recursion.pending;
+    const dropBtn = el("dropBtn");
+    const dis = state.balls <= 0 || state.overheatLock > 0 || pending || !!innerBall;
+    if (dropBtn && dropBtn.disabled !== dis) dropBtn.disabled = dis;
+    setText("powerLabel", charging ? "moc " + Math.round(power * 100) + "% — puść!" :
       state.overheatLock > 0 ? "blokada " + state.overheatLock.toFixed(1) + " s" :
-      C.ensureLayers(state).recursion.pending ? "decyzja głębi" :
-      dropCooldown > 0 ? "podajnik…" : "moc 0%";
+      pending ? "decyzja głębi" :
+      dropCooldown > 0 ? "podajnik…" : "moc 0%");
     renderMaterials();
     renderContractBanner();
   }
@@ -2392,8 +2401,8 @@
     if (charging) { const t = Math.min(1, (now - chargeStarted) / 2200); power = t < 0.4 ? t * 1.25 : t < 0.7 ? 0.5 + (t - 0.4) * (0.35 / 0.3) : 0.85 + (t - 0.7) * 0.5; power = Math.min(1, power); }
     if (dropCooldown > 0) dropCooldown -= dt;
     C.tick(state, dt);
-    for (const key of Object.keys(runtime.bubbles)) {
-      runtime.bubbles[key] = Math.max(0, runtime.bubbles[key] - dt);
+    for (const key in runtime.bubbles) {
+      if (runtime.bubbles[key] > 0) runtime.bubbles[key] = Math.max(0, runtime.bubbles[key] - dt);
     }
     if (state.automation.unlocked && state.automation.on) {
       autoTimer -= dt;
@@ -2411,10 +2420,12 @@
       steps++;
     }
     if (steps >= 10) accumulator = 0;
-    particles = particles.filter((p) => (p.life -= dt) > 0);
-    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; }
-    floats = floats.filter((f) => (f.life -= dt) > 0);
-    for (const f of floats) f.y -= 34 * dt;
+    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i];
+      p.life -= dt; if (p.life <= 0) { particles[i] = particles[particles.length - 1]; particles.pop(); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; }
+    for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i];
+      f.life -= dt; if (f.life <= 0) { floats[i] = floats[floats.length - 1]; floats.pop(); continue; }
+      f.y -= 34 * dt; }
     draw();
     uiTimer -= dt;
     if (uiTimer <= 0) { uiTimer = 0.25; refreshHUD(); save(false); }
