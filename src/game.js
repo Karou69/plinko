@@ -2255,7 +2255,7 @@
     askConfirm("Zresetować zapis przebudowy?",
       "<p>Stracisz cały postęp przebudowy: etapy, waluty, drzewa, moduły i odblokowania. Motyw zostanie. Stary zapis sprzed przebudowy nie zostanie skasowany. Tego nie da się cofnąć.</p>",
       "Resetuj zapis", () => {
-    for (const k of [C.SAVE_KEY, C.SAVE_KEY + "_backup", C.SAVE_KEY + "_corrupt_backup", C.SAVE_KEY + "_oversize_backup"])
+    for (const k of [C.SAVE_KEY, C.SAVE_KEY + "_backup", C.SAVE_KEY + "_corrupt_backup", C.SAVE_KEY + "_oversize_backup", C.SAVE_KEY + "_pre_import"])
       try { localStorage.removeItem(k); } catch (_) {}
     const keepTheme = state.theme;
     state = C.defaultState(Date.now());

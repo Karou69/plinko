@@ -322,7 +322,7 @@
       need:7,volume:1,defect:0.15,quality:4,costMult:1,spread:11,
       desc:"Stałe tempo i standardowa kontrola: punkt odniesienia fabryki."},
     fast:{id:"fast",name:"Szybka",glyph:"»",tempo:"szybkie",material:"light",qc:"luźna",
-      need:5,volume:1.26,defect:0.27,quality:-4,costMult:0.95,spread:16,
+      need:5,volume:1.45,defect:0.22,quality:0,costMult:0.9,spread:16,
       desc:"Szybka taśma, lekki materiał, luźna kontrola: dużo stołów, realne wady i reklamacje."},
     route:{id:"route",name:"Tkacka",glyph:"⌁",tempo:"trasowe",material:"copper",qc:"trasowa",
       need:7,volume:1.08,defect:0.19,quality:2,costMult:1.02,spread:12,
@@ -958,7 +958,7 @@
       size:int(b.size,10),profile:own(FACTORY_PROFILES,b.profile)?b.profile:"balanced",
       blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
       phase:b.phase==="decision"&&int(b.progress,0)>=(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)?"decision":"testing",
-      progress:clamp(int(b.progress,0),0,20),need:clamp(int(b.need,own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7),3,20),
+      progress:clamp(int(b.progress,0),0,20),need:(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0),
       perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),
       routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
       hotBalls:clamp(int(b.hotBalls,0),0,20),centerBalls:clamp(int(b.centerBalls,0),0,20),
@@ -2494,7 +2494,7 @@
       qualityMean,qualityP10:clamp(qualityMean-prof.spread*1.28,0,100),
       qualityP90:clamp(qualityMean+prof.spread*1.28,0,100),
       defectChance,shipCoins,shipParts:Math.max(1,Math.round(tables/14)),
-      brandGain:qualityMean>=65?2:1,need:prof.need,
+      brandGain:qualityMean>=65?2:1,need:prof.need+(size>=200?7:size<=10?-2:0),
       cause:dist.edgeRate>0.34?"blueprint jest krawędziowy: wady będą z krawędzi stołu":
         dist.routeRate<0.12&&prof.id==="route"?"blueprint ma słabe trasy: linia tkacka nie ma czego certyfikować":
         (state.heat||0)>85?"stół jest gorący: wady termiczne":
@@ -7168,7 +7168,7 @@
     if (hasNode(state, "research", "overclock")) mult *= 1.8;
     if (hasNode(state, "research", "heat_battery")) mult *= 1 + clamp(state.heat || 0, 0, 100) / 160;
     if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
-    const partsCap=3+state.stage*0.5;return { coinsPerSec: coins * mult, partsPerMin: Math.min(parts*mult,partsCap) };
+    const partsCap=3+state.stage*0.5;return { coinsPerSec: Math.min(coins*mult,30+state.stage*20), partsPerMin: Math.min(parts*mult,partsCap) };
   }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };

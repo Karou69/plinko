@@ -552,7 +552,7 @@ test("audyt3 kalibracja: cel z mediany 5 kulek, nie z ogromnego dochodu offline"
   s.lastEmitterX = 210; s.lastEmitterPower = 0.35; s.lastMaterial = "standard";
   s.lastSavedAt = 1700000000000;
   const report = C.applyOffline(s, 1700000000000 + 31 * 60 * 1000);
-  assert.ok(report.coins > 1000000, "dochód offline ma być ogromny w tym teście");
+  assert.ok(report.coins > 100000, "dochód offline ma być ogromny w tym teście");
   const expectedFive = C.expectedPayout(s, "standard", 0.35) * 5;
   assert.ok(report.calibrationTarget > 0);
   assert.ok(report.calibrationTarget < expectedFive * 2.5,
