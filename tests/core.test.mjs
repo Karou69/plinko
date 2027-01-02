@@ -2848,3 +2848,11 @@ test("Debug28 review: generatorIncome cap-aware, settle ids przezywaja sanitize"
   const clean = C.sanitizeState({ _settledBallIds: ["a", "a", 5, "b"] }, 1000);
   assert.deepEqual(clean._settledBallIds, ["a", "b"]);
 });
+
+test("Debug28 audit: onboarding nie przykrywa aktywnego kontraktu", () => {
+  const s = C.defaultState(0); s.coins = 10000;
+  assert.equal(C.startContract(s, s.offers[0].id).ok, true);
+  const g = C.currentGoal(s);
+  assert.match(g.kicker, /Pierwszy kontrakt/);
+  assert.doesNotMatch(g.title, /pierwszą kulkę/);
+});

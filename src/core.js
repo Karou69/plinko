@@ -7396,8 +7396,8 @@
       action: { tab, label: actionLabel }
     });
     const drops=state.drops||0;
-    if(drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
-    if(drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
+    if(!state.activeContract && drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
+    if(!state.activeContract && drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
     const recursion = ensureLayers(state).recursion;
     if (recursion.pending) {
       const p = recursion.pending;

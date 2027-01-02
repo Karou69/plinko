@@ -111,7 +111,7 @@ check("kontrakt: podgląd pokazuje koszt, wygraną i porażkę bez modala",
 click("start-contract", offer.id);
 check("zwykły kontrakt: przyjęty od razu bez potwierdzenia", !T.confirmOpen() && !!T.state.activeContract);
 check("kontrakt: stawka zapłacona", T.state.coins === coinsBefore - offer.stake);
-check("pierwszy kontrakt: onboarding pierwsza kulka", /Upuść pierwszą kulkę/.test(T.bannerHtml()));
+check("pierwszy kontrakt: banner pokazuje kontrakt, nie onboarding", /aktywny kontrakt/.test(T.bannerHtml()) && /stawka \d+ monet/.test(T.bannerHtml()));
 
 // --- Po pierwszym kontrakcie: stół i kulki specjalne ---
 C.finishContract(T.state, true);

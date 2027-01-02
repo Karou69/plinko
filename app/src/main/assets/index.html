@@ -279,10 +279,12 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   .material-row{gap:4px}
 }
 
-.battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:100%;height:64px;max-height:64px;overflow-y:auto;flex:0 0 auto;margin:2px 0;padding:7px 10px;font-size:12px}.toast-slot:empty{display:block;visibility:hidden}
+.battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:100%;height:36px;max-height:36px;overflow-y:auto;flex:0 0 auto;margin:0;padding:4px 8px;font-size:11px;line-height:1.25}.toast-slot:empty{display:block;visibility:hidden}
 
 /* Cheat/maska kosztów: długi tekst kosztu nie robi ściany liczb na cały ekran */
 .card button,.policy-btn,.primary-btn,.ghost-btn,.danger-btn{max-height:72px;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;line-height:1.3}
+
+@media (max-height:700px){.topbar h1{font-size:14px}.resources strong{font-size:12px}.heat-head{font-size:10px}.contract-banner h2{font-size:13px}.contract-banner p{-webkit-line-clamp:1}.aim-row{margin-top:0}.aim-row input{height:20px}.material-btn{min-height:48px;padding:2px}.tabs button{min-height:48px}}
 
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
 :root { --ui-bg: #000; }
@@ -7854,8 +7856,8 @@ button[data-cooldown] { opacity: .6; }
       action: { tab, label: actionLabel }
     });
     const drops=state.drops||0;
-    if(drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
-    if(drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
+    if(!state.activeContract && drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
+    if(!state.activeContract && drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
     const recursion = ensureLayers(state).recursion;
     if (recursion.pending) {
       const p = recursion.pending;
