@@ -702,6 +702,15 @@ T.openPanel("contracts"); click("reset-save"); T.confirm(false);
 check("Back: anulowanie modala zdejmuje tylko wpis modala", !T.confirmOpen() && T.panelOpen() && hist._stack.length === 1);
 back();
 check("Back: po anulowaniu Back zamyka panel", !T.panelOpen() && hist._stack.length === 0);
+// Async history.back(): callback/zamkniecie panelu przed popstate nie zostawia stale wpisu.
+T.openPanel("contracts"); click("reset-save");
+const syncBack = hist.back; let queuedPops = 0;
+hist.back = () => { queuedPops++; };
+T.confirm(false); click("close-panel");
+check("Back async: modal+panel zdjete synchronicznie ze stosu", !T.confirmOpen() && !T.panelOpen() && T.histDepth() === 0 && queuedPops === 2);
+hist.back = syncBack;
+for (let i = 0; i < queuedPops; i++) back();
+check("Back async: opoznione popstate nie otwieraja/zamykaja nic", !T.confirmOpen() && !T.panelOpen() && T.histDepth() === 0 && hist._stack.length === 0);
 
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));

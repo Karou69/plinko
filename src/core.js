@@ -1606,17 +1606,21 @@
     return {mood:m.mood,causes:m.causes,prediction:m.prediction,satiety:Math.round(lv.satiety),burn:Math.round(lv.burn),
       bond:lv.bond,bondGained,bonusCoins,request:requestResult,detail:lv.lastOutcome};
   }
-  function applyLivingSleep(state,elapsed){
+  function applyLivingSleep(state,elapsed,period){
     const lv=ensureLayers(state).liveTable;
     if(!lv.enabled||!livingUnlocked(state)||elapsed<=5)return null;
     lv.unlockedEver=true;lv.sleepReports++;
-    const hours=elapsed/3600;
-    lv.burn=clamp(lv.burn-Math.min(35,hours*8),0,100);
-    lv.satiety=clamp(lv.satiety+(50-lv.satiety)*Math.min(0.5,hours*0.08),0,100);
-    if(elapsed>=1800){lv.sleepDebt=1;lv.manualBalls=0;}
+    // Split-invariance: burn/satiety liczone od lacznego okresu, nie rozliczenia
+    // (cap 35 per rozliczenie dawal 12x30min > 1x6h).
+    const before=period?period.before:0, cum=period?period.cumulative:elapsed;
+    const burnTotal=Math.min(35,cum/3600*8), burnBefore=Math.min(35,before/3600*8);
+    lv.burn=clamp(lv.burn-(burnTotal-burnBefore),0,100);
+    const fCum=Math.min(0.5,cum/3600*0.08), fBefore=Math.min(0.5,before/3600*0.08);
+    if(fCum>fBefore)lv.satiety=clamp(lv.satiety+(50-lv.satiety)*((fCum-fBefore)/(1-fBefore)),0,100);
+    if(cum>=1800){lv.sleepDebt=1;lv.manualBalls=0;}
     let shifted=null;
     const plan=lv.dreamPlan;
-    if(elapsed>=1800&&plan&&plan.allowed&&!(state.activeContract&&state.activeContract.boss)){
+    if(cum>=1800&&plan&&plan.allowed&&!(state.activeContract&&state.activeContract.boss)){
       const fromMod=state.placedModules&&state.placedModules[plan.from];
       if(fromMod&&(!plan.moduleType||fromMod.type===plan.moduleType)){
         const toMod=state.placedModules[plan.to]||null;
@@ -1864,9 +1868,9 @@
     return {bonusCoins:0,bonusPct:0,triggered:[],pendingChoice:ev.pendingChoice,generation:ev.generation,
       diversity:evolutionDiversity(ev),detail:ev.lastOutcome};
   }
-  function applyEvolutionHypothesis(state,elapsed){
+  function applyEvolutionHypothesis(state,elapsed,period){
     const ev=ensureLayers(state).evolution;
-    if(!ev.enabled||!evolutionUnlocked(state)||elapsed<=1800)return null;
+    if(!ev.enabled||!evolutionUnlocked(state)||(period?!period.crossed1800:elapsed<=1800))return null;
     ev.unlockedEver=true;
     let best=null;
     for(const id of EVOLUTION_TRAIT_IDS){const e=ev.evidence[id]||0;
@@ -2748,9 +2752,9 @@
     emitEvent(state,defect?"factory.batch_defect":"factory.batch_tested","factory",fc.lastOutcome);
     return{ok:true,phase:"decision",quality,defect,defectCause:b.defectCause,detail:fc.lastOutcome};
   }
-  function applyFactoryHypothesis(state,elapsed){
+  function applyFactoryHypothesis(state,elapsed,period){
     const layers=ensureLayers(state),fc=layers.factory;
-    if(!fc.enabled||!factoryUnlocked(state)||elapsed<=1800)return null;
+    if(!fc.enabled||!factoryUnlocked(state)||(period?!period.crossed1800:elapsed<=1800))return null;
     const prof=FACTORY_PROFILES[fc.lines[0]?fc.lines[0].profile:"balanced"];
     const forecast=factoryForecast(state,prof.id,50);
     fc.hypothesis=`Hipoteza nocnej taśmy (${prof.name}): ${forecast.cause}; prognoza jakości ${Math.round(forecast.qualityMean)}, `+
@@ -2828,9 +2832,9 @@
         dr.proposals.length?"Wybierz hipotezę do aktywnego testu albo odmów snu bez kary.":
         "Brak raportu snu: wróć po co najmniej 30 minutach offline. Sen nie farmi nagród, daje tylko hipotezy."};
   }
-  function applyDreamHypothesis(state,elapsed,histogram){
+  function applyDreamHypothesis(state,elapsed,histogram,period){
     const layers=ensureLayers(state),dr=layers.dreams;
-    if(!dr.enabled||!dreamsUnlocked(state)||elapsed<=1800)return null;
+    if(!dr.enabled||!dreamsUnlocked(state)||(period?!period.crossed1800:elapsed<=1800))return null;
     if(dr.test||dr.proposals.length)return null;
     if(dr.manualBalls-dr.manualBallsAtRefuse<35)return null;
     dr.unlockedEver=true;
@@ -3567,7 +3571,7 @@
     return{enabled:mk.enabled,unlocked:marketUnlocked(state),prices:mk.prices,
       epoch:mk.epoch,ballsLeft:mk.ballsLeft,tradesLeft:mk.tradesLeft,trades:mk.trades,
       hedge:mk.hedge?{...mk.hedge}:null,decisions:mk.decisions,interventions:mk.interventions,
-      failures:mk.failures,recoveries:mk.recoveries,refused:mk.refused,
+      failures:mk.failures,recoveries:mk.recoveries,refused:mk.refused,refusedEpoch:mk.refusedEpoch,tradedEpoch:mk.tradedEpoch,
       awaitingRecovery:mk.awaitingRecovery,lastOutcome:mk.lastOutcome};
   }
   function previewMarket(state){
@@ -3575,8 +3579,11 @@
     if(!mk.enabled)return{ok:false,reason:"Warstwa rynku jest wyłączona w prototypie."};
     if(!marketUnlocked(state))return{ok:false,reason:"Rynek otworzy się po kolapsie, wpisie atlasu, po 11 prestiżach albo przy 3200 Iskrach."};
     const pr=marketPrices(state);mk.prices=pr;
-    return{ok:true,prices:pr,canSell:mk.tradesLeft>0&&state.parts>=5,
-      canBuy:mk.tradesLeft>0&&state.coins>=pr.partsBuy*5,
+    const refused=mk.refusedEpoch===mk.epoch;
+    return{ok:true,prices:pr,refused,refusedEpoch:mk.refusedEpoch,tradedEpoch:mk.tradedEpoch,
+      canSell:!refused&&mk.tradesLeft>0&&state.parts>=5,
+      canBuy:!refused&&mk.tradesLeft>0&&state.coins>=pr.partsBuy*5,
+      canHedge:!refused&&!mk.hedge&&mk.tradesLeft>0&&state.parts>=1,
       detail:`Rynek epoki ${pr.epoch}: sprzedaż części ${pr.partsSell} monet/szt., kupno ${pr.partsBuy} monet/szt. `+
         `(spread ${pr.partsBuy-pr.partsSell}), paczka 5 części, transakcji w epoce zostało ${pr.tradesLeft}/3, `+
         `epoka kończy się za ${pr.ballsLeft} ręcznych kulek. Następna epoka (prognoza ±6, nie pewnik): sprzedaż ~${pr.nextSell}, kupno ~${pr.nextBuy} (trend: ${pr.trend}). `+
@@ -5105,6 +5112,9 @@
       offlinePeriodSeconds: 0,
       coinSources: { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, market: 0, other: 0 },
       offlineCoinAcc: 0,
+      offlineHistogramAcc: 0,
+      offlineHistogramPeriodSamples: 0,
+      offlineAnomalyAcc: 0,
       offlinePartAcc: 0,
       offlineDataAcc: 0,
       lastEmitterX: 210,
@@ -5263,6 +5273,9 @@
     for (const k of Object.keys(s.coinSources))
       if (!["ball", "autoBall", "contract", "idle", "offline", "factory", "market", "other"].includes(k)) delete s.coinSources[k];
     s.offlineCoinAcc = clamp(num(s.offlineCoinAcc, 0), 0, 0.999999);
+    s.offlineHistogramAcc = clamp(num(s.offlineHistogramAcc, 0), 0, 0.999999);
+    s.offlineHistogramPeriodSamples = clamp(int(s.offlineHistogramPeriodSamples, 0), 0, 180);
+    s.offlineAnomalyAcc = clamp(num(s.offlineAnomalyAcc, 0), 0, 0.999999);
     s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 0.999999);
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 0.999999);
     s.schemaVersion = clamp(int(s.schemaVersion, 1), 1, 999);
@@ -6325,7 +6338,11 @@
       // mocy i materiału gracza, ale to nadal estymacja, nie gwarancja
       // rozkładu aktywnej gry. Symulacja nie zużywa modułów ani reaktora.
       const rng = mulberry32(Math.floor(last / 1000) + (state.stage || 1) * 101);
-      const samples = clamp(Math.floor(elapsed / 240), 0, 180);
+      state.offlineHistogramAcc = (state.offlineHistogramAcc || 0) + elapsed / 240;
+      const samples = clamp(Math.min(Math.floor(state.offlineHistogramAcc),
+        180 - (state.offlineHistogramPeriodSamples || 0)), 0, 180);
+      state.offlineHistogramAcc -= samples;
+      state.offlineHistogramPeriodSamples = (state.offlineHistogramPeriodSamples || 0) + samples;
       const simState = JSON.parse(JSON.stringify(state));
       const simBoard = createBoard(simState);
       const simRuntime = { bubbles: {}, rng };
@@ -6356,18 +6373,22 @@
       }
       histogramSamples = samples;
       // Anomalia skalowana efektywnym czasem, nie liczbą otwarć gry.
-      const anomalyChance = (mode.id === "experimental" ? 0.55 : mode.id === "risky" ? 0.4 : 0) *
-        (1 - Math.exp(-effectiveSeconds / (8 * 3600)));
-      if (anomalyChance > 0 && rng() < anomalyChance) {
-        anomaly = ["dryf magnetyczny", "gorący środek", "kruche kołki", "echo podziału"][Math.floor(rng() * 4)];
+      // Akumulator zamiast rzutu per rozliczenie: split nie farmi anomalii.
+      const anomalyRate = (mode.id === "experimental" ? 0.55 : mode.id === "risky" ? 0.4 : 0) / (8 * 3600);
+      state.offlineAnomalyAcc = (state.offlineAnomalyAcc || 0) + anomalyRate * effectiveSeconds;
+      if (state.offlineAnomalyAcc >= 1) {
+        state.offlineAnomalyAcc -= 1;
+        anomaly = ["dryf magnetyczny", "gorący środek", "kruche kołki", "echo podziału"][Math.floor(periodBefore / 1800) % 4];
         state.researchData += 2;
         researchData += 2;
       }
-      livingSleep = applyLivingSleep(state, elapsed);
-      evolutionHypothesis = applyEvolutionHypothesis(state, elapsed);
-      factoryHypothesis = applyFactoryHypothesis(state, elapsed);
-      dreamReport = applyDreamHypothesis(state, elapsed, histogram);
-      if (elapsed > 1800) {
+      const period = { before: periodBefore, cumulative: periodBefore + elapsed,
+        crossed1800: periodBefore <= 1800 && periodBefore + elapsed > 1800 };
+      livingSleep = applyLivingSleep(state, elapsed, period);
+      evolutionHypothesis = applyEvolutionHypothesis(state, elapsed, period);
+      factoryHypothesis = applyFactoryHypothesis(state, elapsed, period);
+      dreamReport = applyDreamHypothesis(state, elapsed, histogram, period);
+      if (period.crossed1800) {
         calibration = calibrationEstimate(state, Math.floor(last / 1000));
         if (!state.mutationOffers || state.mutationOffers.length === 0) {
           state.mutationOffers = generateMutationOffers(state);
@@ -6422,6 +6443,7 @@
       // offline o 2 min (proporcjonalnie do aktywnej gry, audyt P8). Auto-zrzut i samo odebranie raportu nie.
       state.offlineAgeSeconds = Math.max(0, (state.offlineAgeSeconds || 0) - 120);
       state.offlinePeriodSeconds = 0; // Debug29: aktywna gra = nowy okres offline
+      state.offlineHistogramPeriodSamples = 0;
       state.lastMaterial = (own(MATERIALS,material)?MATERIALS[material]:undefined) ? material : "standard";
       state.lastEmitterPower = clamp(power, 0, 1);
     }

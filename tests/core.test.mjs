@@ -3089,3 +3089,42 @@ test("Audyt agentow: forecast cache exact heat/satiety, coin sources contract/ma
   assert.equal(m.coinSources.market, sell.coinsDelta);
   assert.ok(C.coinSourceShares(m).market > 0);
 });
+
+test("Offline split-invariance: 1x6h = 12x30min = 6x1h (burn/histogram/kalibracja/anomalia)", () => {
+  const base = () => {
+    const s = C.defaultState(0);
+    s.stage = 6; s.highestStage = 6; s.contractsDone = 100; s.prestiges = 5;
+    s.generators = { feeder: 20, sorter: 10, refinery: 5, laboratory: 2 };
+    s.trees.cores = ["deep_offline"]; s.dutyMode = "experimental";
+    s.layers.liveTable.unlockedEver = true;
+    s.layers.liveTable.burn = 90; s.layers.liveTable.satiety = 90;
+    s.lastSavedAt = 0; s.coins = 0; s.parts = 0; s.researchData = 0;
+    return s;
+  };
+  const run = (chunks) => {
+    const s = base(); let t = 0, samples = 0, calibrations = 0, anomalies = 0;
+    for (const h of chunks) {
+      t += h * 3600 * 1000;
+      const r = C.applyOffline(s, t);
+      samples += r.histogramSamples;
+      if (r.calibrationTarget > 0) calibrations++;
+      if (r.anomaly) anomalies++;
+    }
+    return { coins: s.coins, parts: s.parts, data: s.researchData, samples, calibrations, anomalies,
+      burn: Math.round(s.layers.liveTable.burn * 100), satiety: Math.round(s.layers.liveTable.satiety * 100) };
+  };
+  const one = run([6]), split30 = run(Array(12).fill(0.5)), split1 = run(Array(6).fill(1));
+  assert.deepEqual(split30, one, `12x30min ${JSON.stringify(split30)} vs 1x6h ${JSON.stringify(one)}`);
+  assert.deepEqual(split1, one, `6x1h ${JSON.stringify(split1)} vs 1x6h ${JSON.stringify(one)}`);
+  assert.equal(one.calibrations, 1, "kalibracja raz na okres, nie per rozliczenie");
+});
+
+test("P13 refuse preview: canSell/canBuy/canHedge zgodne z blokada (patch Puszka)", () => {
+  const s = C.defaultState(0);
+  s.prestiges = 20; s.parts = 20; s.coins = 10000;
+  assert.equal(C.applyMarketChoice(s, "refuse").ok, true);
+  const pv = C.previewMarket(s);
+  assert.equal(pv.refused, true);
+  assert.equal(pv.canSell, false); assert.equal(pv.canBuy, false); assert.equal(pv.canHedge, false);
+  assert.equal(C.marketConfig(s).refusedEpoch, s.layers.market.epoch);
+});

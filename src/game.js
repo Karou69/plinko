@@ -207,15 +207,18 @@
     for (let i = _histStack.length - 1; i >= 0; i--) {
       if (_histStack[i].kind !== kind || _histStack[i].stale) continue;
       if (i === _histStack.length - 1) {
-        _histSyncPops++;
-        try { history.back(); } catch (e) { _histSyncPops--; _histStack.pop(); }
+        // Zdejmij wpis od razu: history.back() jest async, a callback modala
+        // moze synchronicznie zamknac panel pod nim (race: panel robil sie
+        // stale i pierwszy Back uzytkownika byl no-op).
+        _histStack.pop(); _histSyncPops++;
+        try { history.back(); } catch (e) { _histSyncPops--; }
       } else _histStack[i].stale = true; // wpis pod modalem: popstate go pominie
       return;
     }
   }
   function _onPopState() {
+    if (_histSyncPops > 0) { _histSyncPops--; return; } // wpis juz zdjety w _histConsume
     const entry = _histStack.pop();
-    if (_histSyncPops > 0) { _histSyncPops--; return; }
     if (!entry) return;
     if (entry.stale) return; // wpis już skonsumowany przez ten Back: drugi back() wyszedłby z gry
     if (entry.kind === "modal") closeConfirm(false, true);
