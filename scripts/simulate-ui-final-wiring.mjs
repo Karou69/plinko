@@ -18,6 +18,7 @@ const css=fs.readFileSync(new URL("../src/ui-final.css",import.meta.url),"utf8")
 check("toast nie overlay nad slotami",!css.includes("bottom:150px")&&css.includes(".toast-slot.show{position:relative"));
 check("banner mini-stolu cap pod plansze 170",css.includes("calc(100dvh - 470px)"));
 check("wieksza plansza pusty toast zwiniety",css.includes(".toast-slot{height:0"));
+check("toast cap26 z ID",css.includes("#toast.toast-slot.show{height:auto;max-height:26px"));
 check("menu pod notchem safe-area",css.includes("env(safe-area-inset-top,0px) + 12px"));
 if(failed)process.exit(1);
 console.log("UI FINAL WIRING OK");

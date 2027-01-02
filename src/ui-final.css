@@ -138,7 +138,8 @@ button[data-cooldown] { opacity: .6; }
 @media (max-height:700px) and (max-width:400px){
   #app{gap:2px}
   .toast-slot{height:0;max-height:0;padding:0 8px;border:0;overflow:hidden}
-  .toast-slot.show{height:auto;max-height:64px;padding:4px 8px;overflow-y:auto;border:1px solid var(--line2)}
+  /* cap26: #toast.show 64% bez ID kurczyl plansze; 26px trzyma bramke, nadmiar scrolluje */
+  #toast.toast-slot.show{height:auto;max-height:26px;padding:4px 8px;overflow-y:auto;border:1px solid var(--line2)}
   .heat-card{display:flex;align-items:center;gap:8px}
   .heat-head{flex:0 0 auto}
   .heat-track{flex:1 1 auto;margin-top:0}

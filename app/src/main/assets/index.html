@@ -426,7 +426,8 @@ button[data-cooldown] { opacity: .6; }
 @media (max-height:700px) and (max-width:400px){
   #app{gap:2px}
   .toast-slot{height:0;max-height:0;padding:0 8px;border:0;overflow:hidden}
-  .toast-slot.show{height:auto;max-height:64px;padding:4px 8px;overflow-y:auto;border:1px solid var(--line2)}
+  /* cap26: #toast.show 64% bez ID kurczyl plansze; 26px trzyma bramke, nadmiar scrolluje */
+  #toast.toast-slot.show{height:auto;max-height:26px;padding:4px 8px;overflow-y:auto;border:1px solid var(--line2)}
   .heat-card{display:flex;align-items:center;gap:8px}
   .heat-head{flex:0 0 auto}
   .heat-track{flex:1 1 auto;margin-top:0}
@@ -8471,7 +8472,10 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 (function () {
   const C = globalThis.PlinkoCore;
   const ownCat=(o,k)=>typeof k==="string"&&Object.hasOwn(o,k)?o[k]:undefined;
-  const $ = (id) => document.getElementById(id);
+  const _elCache = new Map();
+  const $ = (id) => { let el = _elCache.get(id); if (!el) { el = document.getElementById(id); if (el) _elCache.set(id, el); } return el; };
+  // 120 Hz: textContent tylko przy zmianie (brak layout/style invalidation co HUD tick).
+  const _setText = (el, v) => { v = String(v); if (el && el.textContent !== v) el.textContent = v; };
   const canvas = $("board");
   const ctx = canvas.getContext("2d");
   const boardWrap = canvas.parentElement || canvas;
@@ -8483,7 +8487,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const w = Math.min(availW, availH * 420 / 640); // bez dolnego min: przy duzych insetach plansza ma sie zmniejszyc, nie wyjsc poza wrap
     canvas.style.width = w + "px";
     canvas.style.height = (w * 640 / 420) + "px";
-    canvas.__cw = w; canvas.__ch = w * 640 / 420;
+    canvas.__cw = w; canvas.__ch = w * 640 / 420; _canvasRect = null;
   }
   window.addEventListener("resize", fitBoard);
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitBoard).observe(boardWrap);
@@ -8564,6 +8568,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   let topologyPreview = "funnel"; let _topoHistSig=""; let _topoBefore=null; let _topoAfter=null;
   let _histSig = "", _histBefore = null, _histAfter = null;
   let innerBall = null, innerBoard = null, innerAimX = 315, recursionZoomAt = 0;
+  let _canvasRect = null, _drawNow = 0, _resEl = null, _resCols = -1;
+  const _socketById = {}; for (const s of C.SOCKETS) _socketById[s.id] = s;
+  const _topoEdgeById = {}; for (const e of C.TOPOLOGY_EDGES || []) _topoEdgeById[e.id] = e;
 
   function save(force) {
     const now = Date.now();
@@ -8649,12 +8656,21 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   // ---------- Stopniowe odblokowywanie i potwierdzenia ----------
   const TAB_LAYERS = { contracts: "contracts", idle: "idle", table: "table", trees: "research", prestige: "prestige" };
   const TAB_LABELS = { contracts: "Kontrakty", idle: "Generatory", table: "Stół", trees: "Drzewa", prestige: "Prestiż" };
-  function layer(id) { return C.layerUnlocks(state).find((l) => l.id === id); }
+  // layerUnlocks buduje ~35 obiektów; draw() pytał o "fields" co klatkę.
+  // Cache 200 ms, unieważniany w refreshUI (akcje gracza) — puls slotu może
+  // spóźnić się o 200 ms, decyzje UI zawsze widzą świeży stan po akcji.
+  let _unlockCache = null, _unlockCacheAt = -1e9;
+  function _unlocks() {
+    const now = performance.now();
+    if (!_unlockCache || now - _unlockCacheAt > 200) { _unlockCache = C.layerUnlocks(state); _unlockCacheAt = now; }
+    return _unlockCache;
+  }
+  function layer(id) { return _unlocks().find((l) => l.id === id); }
   function unlocked(id) { const l = layer(id); return !!(l && l.unlocked); }
   let _unlockTimer = 0;
   function checkUnlocks() {
     if (!Array.isArray(state.seenUnlocks)) state.seenUnlocks = ["contracts"];
-    const fresh = C.layerUnlocks(state).filter((l) => l.unlocked && !state.seenUnlocks.includes(l.id));
+    const fresh = _unlocks().filter((l) => l.unlocked && !state.seenUnlocks.includes(l.id));
     if (!fresh.length) return;
     for (const l of fresh) state.seenUnlocks.push(l.id);
     save(true);
@@ -9035,10 +9051,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       ctx.fillText(law.glyph + " " + law.name.toUpperCase() + " " + (bp.field.direction > 0 ? "←" : "→"),
         (z.x0 + z.x1) / 2, z.y0 + 13);
     }
-    ctx.fillStyle = palette.peg;
-    for (const peg of innerBoard.pegs) {
-      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.fillStyle = palette.peg; ctx.beginPath();
+    for (const peg of innerBoard.pegs) { ctx.moveTo(peg.x + peg.r, peg.y); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); }
+    ctx.fill();
     // Emitter mini-stołu.
     ctx.strokeStyle = palette.aim;
     ctx.setLineDash([4, 7]);
@@ -9064,18 +9079,20 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     });
     if (innerBall) {
       const mat = ownCat(C.MATERIALS,innerBall.material);
+      if (palette.shadow) { ctx.globalAlpha = 0.28; ctx.fillStyle = mat.color;
+        ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r + 4, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
       ctx.fillStyle = mat.color;
-      ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
       ctx.strokeStyle = palette.accent; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(innerBall.x, innerBall.y, innerBall.r + 3, 0, Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 1;
     }
   }
   function draw() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cssW = canvas.clientWidth || 420;
+    // Bez clientWidth co klatkę (layout read); fitBoard cache'uje __cw.
+    // DPR cap 1.75: plansza ~187 css px, fill-rate -23% vs 2.0 bez widocznej straty.
+    const dpr = Math.min(1.75, window.devicePixelRatio || 1);
+    const cssW = canvas.__cw || canvas.clientWidth || 420;
     const targetW = Math.round(cssW * dpr);
     const targetH = Math.round(cssW * (640 / 420) * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -9141,8 +9158,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const topoCfg = C.topologyConfig(state);
     if (topoCfg.enabled && topoCfg.unlocked && topoCfg.edges.length) {
       for (const edgeId of topoCfg.edges) {
-        const edge = C.TOPOLOGY_EDGES.find((e) => e.id === edgeId);
-        const a = C.SOCKETS.find((x) => x.id === edge.from), b = C.SOCKETS.find((x) => x.id === edge.to);
+        const edge = _topoEdgeById[edgeId]; if (!edge) continue;
+        const a = _socketById[edge.from], b = _socketById[edge.to]; if (!a || !b) continue;
         const load = topoCfg.loads[edgeId] || 0;
         ctx.strokeStyle = load >= 4 ? "#fb7185" : palette.accent;
         ctx.globalAlpha = load >= 4 ? 0.95 : 0.62;
@@ -9161,10 +9178,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     }
 
     // Kołki
-    ctx.fillStyle = palette.peg;
-    for (const peg of board.pegs) {
-      ctx.beginPath(); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.fillStyle = palette.peg; ctx.beginPath();
+    for (const peg of board.pegs) { ctx.moveTo(peg.x + peg.r, peg.y); ctx.arc(peg.x, peg.y, peg.r, 0, Math.PI * 2); }
+    ctx.fill();
 
     // Gniazda i moduły
     for (const socket of C.SOCKETS) {
@@ -9214,7 +9230,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       const isDeep = recursionCfg.enabled && recursionCfg.unlocked && recursionCfg.slotChosen && recursionCfg.deepSlot === i;
       const isPulse = !recursionCfg.unlocked && unlocked("fields") && i === 3;
       if (isDeep || isPulse) {
-        const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 280);
+        const pulse = 0.55 + 0.45 * Math.sin(_drawNow / 280);
         ctx.globalAlpha = isPulse ? pulse : 1;
         ctx.strokeStyle = palette.accent;
         ctx.lineWidth = 2;
@@ -9232,10 +9248,11 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     // Kulki
     for (const ball of balls) {
       const mat = ownCat(C.MATERIALS,ball.material);
+      // Glow bez shadowBlur (najdroższa operacja canvas na mobile GPU).
+      if (palette.shadow) { ctx.globalAlpha = 0.28; ctx.fillStyle = mat.color;
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r + 4, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
       ctx.fillStyle = mat.color;
-      ctx.shadowColor = mat.color; ctx.shadowBlur = palette.shadow;
       ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
       ctx.fillStyle = "rgba(255,255,255,.75)";
       ctx.beginPath(); ctx.arc(ball.x - ball.r * 0.3, ball.y - ball.r * 0.3, ball.r * 0.28, 0, Math.PI * 2); ctx.fill();
       if ((ball.fieldCharge || 0) > 0.01) {
@@ -9291,39 +9308,45 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     else el.hidden=true;
   }
   function refreshHUD() { refreshBattery();
-    $("stageLabel").textContent = state.stage;
-    $("signalLabel").textContent = state.signals + "/3";
-    $("coinsLabel").textContent = fmt(state.coins);
-    $("partsLabel").textContent = fmt(state.parts);
-    $("ballsLabel").textContent = state.balls + "/" + C.maxBalls(state);
-    $("regenLabel").textContent = state.balls >= C.maxBalls(state) ? "kulki pełne" :
-      "kulka za " + Math.max(0, C.regenSeconds(state) - state.regenTimer).toFixed(0) + " s";
-    $("sparksLabel").textContent = fmt(state.sparks);
-    $("coresLabel").textContent = fmt(state.cores);
+    _setText($("stageLabel"), state.stage);
+    _setText($("signalLabel"), state.signals + "/3");
+    _setText($("coinsLabel"), fmt(state.coins));
+    _setText($("partsLabel"), fmt(state.parts));
+    const _maxB = C.maxBalls(state);
+    _setText($("ballsLabel"), state.balls + "/" + _maxB);
+    _setText($("regenLabel"), state.balls >= _maxB ? "kulki pełne" :
+      "kulka za " + Math.max(0, C.regenSeconds(state) - state.regenTimer).toFixed(0) + " s");
+    _setText($("sparksLabel"), fmt(state.sparks));
+    _setText($("coresLabel"), fmt(state.cores));
     const showSparks = unlocked("sparksTree") || unlocked("doctrines");
     const showCores = unlocked("galaxies") || unlocked("coresTree");
-    if ($("sparksWrap")) $("sparksWrap").hidden = !showSparks;
-    if ($("coresWrap")) $("coresWrap").hidden = !showCores;
-    const resEl = document.querySelector ? document.querySelector(".resources") : null;
-    if (resEl && resEl.style) resEl.style.gridTemplateColumns = `repeat(${3 + (showSparks ? 1 : 0) + (showCores ? 1 : 0)},1fr)`;
+    if ($("sparksWrap") && $("sparksWrap").hidden === showSparks) $("sparksWrap").hidden = !showSparks;
+    if ($("coresWrap") && $("coresWrap").hidden === showCores) $("coresWrap").hidden = !showCores;
+    const _cols = 3 + (showSparks ? 1 : 0) + (showCores ? 1 : 0);
+    if (_cols !== _resCols) { _resCols = _cols;
+      if (!_resEl && document.querySelector) _resEl = document.querySelector(".resources");
+      if (_resEl && _resEl.style) _resEl.style.gridTemplateColumns = "repeat(" + _cols + ",1fr)"; }
     refreshTabs();
-    $("heatLabel").textContent = Math.round(state.heat) + "% · " +
-      (state.overheatLock > 0 ? "blokada" : state.heat >= 75 ? "niebezpiecznie" : state.heat >= 45 ? "ryzyko" : "bezpiecznie");
-    $("heatFill").style.width = state.heat + "%";
-    $("heatBonus").textContent = "premia ×" + C.heatPayoutMultiplier(state, state.heat).toFixed(2);
-    $("heatHint").textContent = state.overheatLock > 0
+    const _heat = Math.round(state.heat);
+    _setText($("heatLabel"), _heat + "% · " +
+      (state.overheatLock > 0 ? "blokada" : state.heat >= 75 ? "niebezpiecznie" : state.heat >= 45 ? "ryzyko" : "bezpiecznie"));
+    const _heatW = _heat + "%";
+    if ($("heatFill").style.width !== _heatW) $("heatFill").style.width = _heatW;
+    _setText($("heatBonus"), "premia ×" + C.heatPayoutMultiplier(state, state.heat).toFixed(2));
+    _setText($("heatHint"), state.overheatLock > 0
       ? "Reaktor zablokowany po przegrzaniu. Chłodnice i czas pomagają."
       : state.heat >= 75 ? "Uwaga: rozrzut jest duży, przegrzanie blisko."
       : state.heat >= 45 ? "Strefa ryzyka: dobra premia, ale celowanie trudniejsze."
-      : "Gorący reaktor płaci więcej, ale rozrzuca kulki. 100% = przegrzanie.";
-    $("soundBtn").textContent = muted ? "—" : "♪";
+      : "Gorący reaktor płaci więcej, ale rozrzuca kulki. 100% = przegrzanie.");
+    _setText($("soundBtn"), muted ? "—" : "♪");
     const dropBtn = $("dropBtn");
-    dropBtn.disabled = state.balls <= 0 || state.overheatLock > 0 ||
+    const _dropDis = state.balls <= 0 || state.overheatLock > 0 ||
       !!C.ensureLayers(state).recursion.pending || !!innerBall;
-    $("powerLabel").textContent = charging ? "moc " + Math.round(power * 100) + "% — puść!" :
+    if (dropBtn.disabled !== _dropDis) dropBtn.disabled = _dropDis;
+    _setText($("powerLabel"), charging ? "moc " + Math.round(power * 100) + "% — puść!" :
       state.overheatLock > 0 ? "blokada " + state.overheatLock.toFixed(1) + " s" :
       C.ensureLayers(state).recursion.pending ? "decyzja głębi" :
-      dropCooldown > 0 ? "podajnik…" : "moc 0%";
+      dropCooldown > 0 ? "podajnik…" : "moc 0%");
     renderMaterials();
     renderContractBanner();
   }
@@ -10316,12 +10339,12 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const scrollTop = panel.scrollTop || 0;
     const openSections = new Set();
     if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()));
-    if (activeTab === "contracts") panel.innerHTML = panelContracts();
-    else if (activeTab === "idle") panel.innerHTML = panelIdle();
-    else if (activeTab === "table") panel.innerHTML = panelTable();
-    else if (activeTab === "trees") panel.innerHTML = panelTrees();
-    else panel.innerHTML = panelPrestige();
-    panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
+    // Jeden parse innerHTML (wcześniej panel.innerHTML czytany i parsowany drugi raz).
+    const _panelHtml = activeTab === "contracts" ? panelContracts()
+      : activeTab === "idle" ? panelIdle()
+      : activeTab === "table" ? panelTable()
+      : activeTab === "trees" ? panelTrees() : panelPrestige();
+    panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + _panelHtml;
     if (panel.querySelectorAll) panel.querySelectorAll("details > summary").forEach((el) => {
       if (openSections.has((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()) && el.parentElement) el.parentElement.open = true;
     });
@@ -10331,6 +10354,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   }
 
   function refreshUI() {
+    _unlockCache = null;
     checkUnlocks();
     refreshHUD();
     if (panelOpen) renderPanel();
@@ -10741,7 +10765,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 
   // ---------- Wejście ----------
   function canvasPos(event) {
-    const rect = canvas.getBoundingClientRect();
+    // Rect cache'owany na czas draga; fitBoard/scroll go unieważniają.
+    const rect = _canvasRect || (_canvasRect = canvas.getBoundingClientRect());
     return {
       x: (event.clientX - rect.left) / rect.width * 420,
       y: (event.clientY - rect.top) / rect.height * 640
@@ -10775,10 +10800,11 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       updateAimLabel();
     }
   });
-  canvas.addEventListener("pointerup", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
-  canvas.addEventListener("pointercancel", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
+  canvas.addEventListener("pointerup", (event) => { _canvasRect = null; try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
+  canvas.addEventListener("pointercancel", (event) => { _canvasRect = null; try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("scroll", () => { _canvasRect = null; }, { passive: true });
   function updateAimLabel() {
-    $("aimLabel").textContent = aimX < 150 ? "lewa" : aimX > 270 ? "prawa" : "środek";
+    _setText($("aimLabel"), aimX < 150 ? "lewa" : aimX > 270 ? "prawa" : "środek");
   }
   $("aimSlider").addEventListener("input", (e) => { aimX = Number(e.target.value); updateAimLabel(); });
 
@@ -10861,8 +10887,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     if (charging) { const t = Math.min(1, (now - chargeStarted) / 2200); power = t < 0.4 ? t * 1.25 : t < 0.7 ? 0.5 + (t - 0.4) * (0.35 / 0.3) : 0.85 + (t - 0.7) * 0.5; power = Math.min(1, power); }
     if (dropCooldown > 0) dropCooldown -= dt;
     C.tick(state, dt);
-    for (const key of Object.keys(runtime.bubbles)) {
-      runtime.bubbles[key] = Math.max(0, runtime.bubbles[key] - dt);
+    for (const key in runtime.bubbles) {
+      if (runtime.bubbles[key] > 0) runtime.bubbles[key] = Math.max(0, runtime.bubbles[key] - dt);
     }
     if (state.automation.unlocked && state.automation.on) {
       autoTimer -= dt;
@@ -10880,10 +10906,17 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       steps++;
     }
     if (steps >= 10) accumulator = 0;
-    particles = particles.filter((p) => (p.life -= dt) > 0);
-    for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; }
-    floats = floats.filter((f) => (f.life -= dt) > 0);
-    for (const f of floats) f.y -= 34 * dt;
+    // Kompakcja w miejscu: zero alokacji tablic co klatkę.
+    let _pw = 0;
+    for (let i = 0; i < particles.length; i++) { const p = particles[i];
+      if ((p.life -= dt) > 0) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; particles[_pw++] = p; } }
+    particles.length = _pw;
+    let _fw = 0;
+    for (let i = 0; i < floats.length; i++) { const f = floats[i];
+      if ((f.life -= dt) > 0) { f.y -= 34 * dt; floats[_fw++] = f; } }
+    floats.length = _fw;
+    if (charging) _setText($("powerLabel"), "moc " + Math.round(power * 100) + "% — puść!");
+    _drawNow = now;
     draw();
     uiTimer -= dt;
     if (uiTimer <= 0) { uiTimer = 0.25; refreshHUD(); save(false); }
