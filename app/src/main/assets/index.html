@@ -1066,7 +1066,7 @@ button[data-cooldown] { opacity: .6; }
         batch:null,brand:0,decisions:0,interventions:0,failures:0,recoveries:0,
         lastOutcome:"Fabryka otworzy się po 100 cyklach reaktora, 2 paczkach reaktora, po 6 prestiżach, przy 900 Iskrach albo 36 kontraktach.",
         archived:null,refused:0,batchesDone:0,shipped:0,scrapped:0,reworked:0,tablesShipped:0,
-        coinsFromFactory:0,partsSpent:0,precedentSpent:0,biomassSpent:0,awaitingRecovery:false,
+        coinsFromFactory:0,partsSpent:0,precedentSpent:0,biomassSpent:0,brandSpent:0,brandReworks:0,awaitingRecovery:false,
         hypothesis:null,offlineReports:0,manualBalls:0,manualBallsAtRefuse:-999},
       dreams:{enabled:true,unlockedEver:false,report:null,proposals:[],test:null,
         insights:{},lucidity:0,decisions:0,interventions:0,failures:0,recoveries:0,
@@ -1442,7 +1442,7 @@ button[data-cooldown] { opacity: .6; }
     out.factory.batch=out.factory.enabled?cleanBatch(fc.batch):null;
     out.factory.brand=clamp(int(fc.brand,0),0,99);
     for(const k of ["decisions","interventions","failures","recoveries","refused","batchesDone","shipped",
-      "scrapped","reworked","tablesShipped","coinsFromFactory","partsSpent","precedentSpent","biomassSpent",
+      "scrapped","reworked","tablesShipped","coinsFromFactory","partsSpent","precedentSpent","biomassSpent","brandSpent","brandReworks",
       "offlineReports","manualBalls"])
       out.factory[k]=clamp(int(fc[k],0),0,1000000000);
     out.factory.manualBallsAtRefuse=clamp(int(fc.manualBallsAtRefuse,-999),-999,1000000000);
@@ -3004,6 +3004,7 @@ button[data-cooldown] { opacity: .6; }
       decisions:fc.decisions,interventions:fc.interventions,failures:fc.failures,recoveries:fc.recoveries,
       refused:fc.refused,batchesDone:fc.batchesDone,shipped:fc.shipped,scrapped:fc.scrapped,
       reworked:fc.reworked,tablesShipped:fc.tablesShipped,coinsFromFactory:fc.coinsFromFactory,
+      brandSpent:fc.brandSpent||0,brandReworks:fc.brandReworks||0,brandReworkCost:5,
       awaitingRecovery:fc.awaitingRecovery,hypothesis:fc.hypothesis,lastOutcome:fc.lastOutcome,
       catalog:FACTORY_PROFILE_IDS.map(id=>({...FACTORY_PROFILES[id],
         active:fc.lines[0]&&fc.lines[0].profile===id}))};
@@ -3029,7 +3030,8 @@ button[data-cooldown] { opacity: .6; }
         `Test widmowy: ${forecast.need} ręcznych kulek aktywnej serii; automatyka i offline nie farmią partii. `+
         `Koszt: ${cost.parts} części, ${cost.precedent} Precedensów, ${cost.biomass} biomasy, ${cost.coins} monet i ${cost.sparks} Iskier (ujście skali). `+
         `Wysyłka dobrej partii: ok. ${forecast.shipCoins} monet, +${forecast.shipParts} części i +${forecast.brandGain} Marki. `+
-        `Odmowa fabryki i ręczna gra zostają realną strategią.`};
+        `Marka (masz ${fc.brand}): wadliwą partię przerobisz za 5 Marki (decyzja brand:rework) zamiast części i biomasy; `+
+        `odmowa, złom i ręczna gra zostają realną strategią bez kary.`};
   }
   function applyFactoryChoice(state,choice){
     const layers=ensureLayers(state),fc=layers.factory;
@@ -3081,24 +3083,34 @@ button[data-cooldown] { opacity: .6; }
       emitEvent(state,"factory.batch_started","player",fc.lastOutcome);
       return{ok:true,action:"batch",size,profile:prof.id,cost:preview.cost,forecast:preview.forecast,detail:fc.lastOutcome};
     }
-    if(raw==="ship"||raw==="scrap"||raw==="rework"){
+    if(raw==="ship"||raw==="scrap"||raw==="rework"||raw==="brand:rework"){
       const b=fc.batch;
       if(!b||b.phase!=="decision")return{ok:false,reason:"Brak partii po teście widmowym: najpierw aktywna seria testowa."};
       const prof=(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile]:undefined),
         forecast=(b.snapshot&&b.snapshot.forecast)?b.snapshot.forecast:factoryForecast(state,b.profile,b.size);
-      if(raw==="rework"){
+      if(raw==="rework"||raw==="brand:rework"){
         if(b.reworked)return{ok:false,reason:"Partia była już przerabiana: teraz wysyłka albo złom."};
-        const cost={parts:Math.max(1,Math.ceil(b.cost.parts*0.4)),biomass:1};
-        if(state.parts<cost.parts||layers.evolution.biomass<cost.biomass)
+        // Debug29 sink Marki: decyzja brand:rework placi 5 Marki zamiast
+        // czesci+biomasy. Marka rosla tylko z wysylki, prog snow >=2 byl
+        // redundantny, a jedyny sink to disable 5=1 czesc. Odmowa/zlom/wysylka
+        // wadliwej zostaja bez kary, wiec wydanie Marki jest wyborem, nie musem.
+        const payBrand=raw==="brand:rework";
+        const cost=payBrand?{brand:5}:{parts:Math.max(1,Math.ceil(b.cost.parts*0.4)),biomass:1};
+        if(payBrand&&(fc.brand||0)<5)
+          return{ok:false,reason:`Przeróbka za Markę kosztuje 5 Marki. Masz ${fc.brand||0}. Zostaje przeróbka za części i biomasę, złom albo wysyłka.`};
+        if(!payBrand&&(state.parts<cost.parts||layers.evolution.biomass<cost.biomass))
           return{ok:false,reason:`Przeróbka kosztuje ${cost.parts} części i 1 biomasę. Masz ${state.parts} i ${layers.evolution.biomass}.`};
-        state.parts-=cost.parts;layers.evolution.biomass-=cost.biomass;
-        fc.partsSpent+=cost.parts;fc.biomassSpent+=cost.biomass;
+        if(payBrand){const paid=Math.min(5,Math.max(0,fc.brand||0));fc.brand=Math.max(0,(fc.brand||0)-paid);
+          fc.brandSpent=(fc.brandSpent||0)+paid;fc.brandReworks=(fc.brandReworks||0)+1;}
+        else{state.parts-=cost.parts;layers.evolution.biomass-=cost.biomass;
+          fc.partsSpent+=cost.parts;fc.biomassSpent+=cost.biomass;}
         b.reworked=true;b.phase="testing";b.progress=0;b.need=3;b.perf=0;b.perfBalls=0;b.perfSamples=0;b.hotBalls=0;b.routeBalls=0;b.coolBalls=0;b.centerBalls=0;b.edgeBalls=0;b.slots=[];
         fc.decisions++;fc.interventions++;fc.reworked++;
-        fc.lastOutcome=`Przeróbka partii za ${cost.parts} części i 1 biomasę: przyczyna wady (${b.defectCause||"jakość poniżej progu"}) idzie na warsztat, `+
+        fc.lastOutcome=(payBrand?`Przeróbka partii za 5 Marki (zostało ${fc.brand}): reputacja płaci za warsztat, części i biomasa zostają. `
+          :`Przeróbka partii za ${cost.parts} części i 1 biomasę: `)+`przyczyna wady (${b.defectCause||"jakość poniżej progu"}) idzie na warsztat, `+
           `potrzebne 3 ręczne kulki testu poprawki. Build bez strat.`;
         emitEvent(state,"factory.rework","player",fc.lastOutcome);
-        return{ok:true,action:"rework",cost,detail:fc.lastOutcome};
+        return{ok:true,action:payBrand?"brand:rework":"rework",cost,brand:fc.brand,detail:fc.lastOutcome};
       }
       fc.decisions++;fc.batchesDone++;
       const quality=b.quality==null?forecast.qualityMean:b.quality;
@@ -3118,7 +3130,7 @@ button[data-cooldown] { opacity: .6; }
       const coins=Math.round(forecast.shipCoins*(quality/Math.max(1,forecast.qualityMean))*(b.defect?0.45:1));
       const partsGain=b.defect?0:forecast.shipParts;
       const brandGain=b.defect?-1:forecast.brandGain;
-      state.coins+=coins;state.runCoins+=coins;state.lifetimeCoins+=coins;
+      state.coins+=coins;state.runCoins+=coins;state.lifetimeCoins+=coins;trackCoinSource(state,"factory",coins);
       state.parts+=partsGain;fc.brand=clamp(fc.brand+brandGain,0,99);
       fc.shipped++;fc.tablesShipped+=tables;fc.coinsFromFactory+=coins;
       let standingDetail="";
@@ -3145,7 +3157,7 @@ button[data-cooldown] { opacity: .6; }
       const detail=fc.lastOutcome;fc.batch=null;
       return{ok:true,action:"ship",tables,coins,parts:partsGain,brandGain,defect:b.defect,detail};
     }
-    return{ok:false,reason:"Wybór fabryki: line:<profil>, batch:<10|50|200>, ship, scrap, rework albo refuse."};
+    return{ok:false,reason:"Wybór fabryki: line:<profil>, batch:<10|50|200>, ship, scrap, rework, brand:rework (5 Marki) albo refuse."};
   }
   function advanceFactory(state,outcome){
     const layers=ensureLayers(state),fc=layers.factory,b=fc.batch;
@@ -4937,8 +4949,11 @@ button[data-cooldown] { opacity: .6; }
         tableDepth: depth, blueprint: effectiveBlueprint
       });
       const runtime = { bubbles: {}, rng };
-      for (let step = 0; step < 900 && !ball.settled; step++) {
-        stepBall(simState, board, ball, 1 / 60, runtime);
+      // Fast sampler tylko depth0 (prognozy): mini-stół depth1 dt 1/60,
+      // bo dt 1/30 biasował rozkład slotów (test P2 kandydata debug29).
+      const samplerDt = depth === 1 ? 1 / 60 : 1 / 30;
+      for (let step = 0; step < (depth === 1 ? 900 : 450) && !ball.settled; step++) {
+        stepBall(simState, board, ball, samplerDt, runtime, depth === 1 ? undefined : { fastSampler: true });
       }
       if (!ball.settled) { ball.settled=true; ball.slotIndex=clamp(Math.floor((ball.x/BOARD.width)*slotCount),0,slotCount-1); }
       const slot = clamp(int(ball.slotIndex, Math.floor(slotCount / 2)), 0, slotCount - 1);
@@ -5544,6 +5559,9 @@ button[data-cooldown] { opacity: .6; }
       // Pamięć krzywej offline: łączny czas offline od ostatniej aktywnej
       // serii. Samo odebranie raportu jej nie resetuje.
       offlineAgeSeconds: 0,
+      // Debug29: cap offline na łączny okres nieobecności od ręcznego zrzutu.
+      offlinePeriodSeconds: 0,
+      coinSources: { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, other: 0 },
       offlineCoinAcc: 0,
       offlinePartAcc: 0,
       offlineDataAcc: 0,
@@ -5696,6 +5714,12 @@ button[data-cooldown] { opacity: .6; }
     // Stary zapis v8 bez pól audytu 3: wiek offline zaczyna od zera,
     // emiter od środka planszy. Brak pól nie może dawać NaN ani crasha.
     s.offlineAgeSeconds = clamp(num(s.offlineAgeSeconds, 0), 0, 10 * 365 * 24 * 3600);
+    s.offlinePeriodSeconds = clamp(num(s.offlinePeriodSeconds, 0), 0, 10 * 365 * 24 * 3600);
+    s.coinSources = isObj(s.coinSources) ? s.coinSources : {};
+    for (const k of ["ball", "autoBall", "contract", "idle", "offline", "factory", "other"])
+      s.coinSources[k] = clamp(int(s.coinSources[k], 0), 0, 9e15);
+    for (const k of Object.keys(s.coinSources))
+      if (!["ball", "autoBall", "contract", "idle", "offline", "factory", "other"].includes(k)) delete s.coinSources[k];
     s.offlineCoinAcc = clamp(num(s.offlineCoinAcc, 0), 0, 0.999999);
     s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 0.999999);
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 0.999999);
@@ -6116,6 +6140,7 @@ button[data-cooldown] { opacity: .6; }
     state.coins += coins;
     state.runCoins += coins;
     state.lifetimeCoins += coins;
+    trackCoinSource(state, outcome.automated ? "autoBall" : "ball", coins);
     if (outcome.slotIndex === 3) state.centerHits += 1;
     if (!state.mastery) state.mastery = { modules: {}, materials: {} };
     for (const ev of outcome.events || []) {
@@ -6549,6 +6574,26 @@ button[data-cooldown] { opacity: .6; }
     return gained;
   }
 
+  // Debug29: jedno miejsce liczenia zrodel monet. Kwoty brutto (przed
+  // wydatkami), zeby idle share dalo sie mierzyc z zapisu, nie z symulacji.
+  function trackCoinSource(state, source, amount) {
+    const n = clamp(int(amount, 0), 0, 9e15);
+    if (!n) return;
+    if (!isObj(state.coinSources)) state.coinSources = { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, other: 0 };
+    if (!(source in state.coinSources)) source = "other";
+    state.coinSources[source] = clamp((state.coinSources[source] || 0) + n, 0, 9e15);
+  }
+  function coinSourceShares(state) {
+    const src = isObj(state.coinSources) ? state.coinSources : {};
+    const total = ["ball", "autoBall", "contract", "idle", "offline", "factory", "other"]
+      .reduce((n, k) => n + clamp(int(src[k], 0), 0, 9e15), 0);
+    const share = (k) => total > 0 ? clamp(int(src[k], 0), 0, 9e15) / total : 0;
+    return { total, idle: share("idle"), offline: share("offline"),
+      idlePlusOffline: share("idle") + share("offline"),
+      ball: share("ball"), autoBall: share("autoBall"), contract: share("contract"),
+      factory: share("factory"), other: share("other") };
+  }
+
   function tick(state, dt, options) {
     const events = [];
     if (!options || options.idle !== false) {
@@ -6561,6 +6606,7 @@ button[data-cooldown] { opacity: .6; }
           state.coins += whole;
           state.runCoins += whole;
           state.lifetimeCoins += whole;
+          trackCoinSource(state, "idle", whole);
         }
       }
       if (rates.partsPerMin > 0) {
@@ -6675,7 +6721,11 @@ button[data-cooldown] { opacity: .6; }
     const nowMs = Number.isFinite(now) ? now : Date.now();
     const last = Number.isFinite(state.lastSavedAt) ? state.lastSavedAt : nowMs;
     const rawElapsed = Math.max(0, (nowMs - last) / 1000);
-    const elapsed = clamp(rawElapsed, 0, offlineCapSeconds(state));
+    // Debug29 P0: cap na łączny okres nieobecności od ręcznego zrzutu,
+    // nie na rozliczenie (split 12h dawał +48,3% przy capie 6h).
+    const periodCap = offlineCapSeconds(state);
+    const periodBefore = clamp(num(state.offlinePeriodSeconds, 0), 0, 10 * 365 * 24 * 3600);
+    const elapsed = Math.min(periodBefore + rawElapsed, periodCap) - Math.min(periodBefore, periodCap);
     const ballsBefore = state.balls;
     const heatBefore = state.heat;
     const mode = (own(DUTY_MODES,state.dutyMode)?DUTY_MODES[state.dutyMode]:undefined) || DUTY_MODES.safe;
@@ -6692,6 +6742,11 @@ button[data-cooldown] { opacity: .6; }
     let evolutionHypothesis = null;
     let factoryHypothesis = null;
     let dreamReport = null;
+    if (rawElapsed > 5) {
+      state.offlinePeriodSeconds = periodBefore + rawElapsed;
+      state.offlineAgeSeconds = ageBefore + rawElapsed;
+      tick(state, Math.min(rawElapsed, 12 * 3600), { idle: false });
+    }
     if (elapsed > 5) {
       const rates = idleRates(state);
       const baseEff = offlineEfficiency(state);
@@ -6720,6 +6775,7 @@ button[data-cooldown] { opacity: .6; }
       state.coins += coins;
       state.runCoins += coins;
       state.lifetimeCoins += coins;
+      trackCoinSource(state, "offline", coins);
       state.parts += parts;
       state.researchData = (state.researchData || 0) + researchData;
       // Estymacja histogramu: uproszczona symulacja ostatniej konfiguracji
@@ -6769,8 +6825,6 @@ button[data-cooldown] { opacity: .6; }
       evolutionHypothesis = applyEvolutionHypothesis(state, elapsed);
       factoryHypothesis = applyFactoryHypothesis(state, elapsed);
       dreamReport = applyDreamHypothesis(state, elapsed, histogram);
-      tick(state, elapsed, { idle: false });
-      state.offlineAgeSeconds = ageBefore + elapsed;
       if (elapsed > 1800) {
         calibration = calibrationEstimate(state, Math.floor(last / 1000));
         if (!state.mutationOffers || state.mutationOffers.length === 0) {
@@ -6780,7 +6834,8 @@ button[data-cooldown] { opacity: .6; }
     }
     state.lastSavedAt = Math.max(last, nowMs); // Debug13: cofniecie zegara nie farmi offline
     return {
-      seconds: Math.floor(elapsed), capped: rawElapsed > elapsed,
+      seconds: Math.floor(elapsed), rawSeconds: Math.floor(rawElapsed), capped: rawElapsed > elapsed,
+      offlinePeriodSeconds: state.offlinePeriodSeconds || 0, periodCapSeconds: periodCap,
       coins, parts, researchData, balls: Math.max(0, state.balls - ballsBefore),
       heatCooled: Math.max(0, Math.round(heatBefore - state.heat)),
       efficiency: offlineEfficiency(state) * avgDecay * (mode.id === "risky" ? 0.7 : 1),
@@ -6824,6 +6879,7 @@ button[data-cooldown] { opacity: .6; }
       // Aktywna gra odbudowuje wydajność offline: ręczny zrzut cofa wiek
       // offline o 2 min (proporcjonalnie do aktywnej gry, audyt P8). Auto-zrzut i samo odebranie raportu nie.
       state.offlineAgeSeconds = Math.max(0, (state.offlineAgeSeconds || 0) - 120);
+      state.offlinePeriodSeconds = 0; // Debug29: aktywna gra = nowy okres offline
       state.lastMaterial = (own(MATERIALS,material)?MATERIALS[material]:undefined) ? material : "standard";
       state.lastEmitterPower = clamp(power, 0, 1);
     }
@@ -7015,6 +7071,7 @@ button[data-cooldown] { opacity: .6; }
       galaxiesDone: state.galaxiesDone,
       achievements: state.achievements,
       lifetimeCoins: state.lifetimeCoins,
+      coinSources: isObj(state.coinSources) ? { ...state.coinSources } : { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, other: 0 },
       ownedModules: state.ownedModules,
       automation: { ...state.automation, on: false },
       trees: { research: [], sparks: (state.trees && state.trees.sparks) || [], cores: (state.trees && state.trees.cores) || [], challenges: (state.trees && state.trees.challenges) || [] },
@@ -7301,7 +7358,8 @@ button[data-cooldown] { opacity: .6; }
     // ma własny sweep segmentu poniżej (pozycja już przesunięta).
     if (!(options && options.externalIntegrate) && !ball._ccd && ball.captured <= 0 && dt > 0) {
       const _vx=ball.vx||0,_vy=ball.vy||0; const speed = Math.sqrt(_vx*_vx+_vy*_vy);
-      const steps = Math.min(96, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
+      const _disp = options && options.fastSampler ? Math.max(12, (ball.r || 10) * 1.2) : Math.max(4, (ball.r || 10) * 0.6);
+      const steps = Math.min(96, Math.ceil((speed * dt) / _disp));
       if (steps > 1) {
         ball._ccd = true;
         for (let i = 0; i < steps && !ball.settled; i++) {
@@ -7618,12 +7676,12 @@ button[data-cooldown] { opacity: .6; }
   });
 
   const GENERATORS = Object.freeze({
-    feeder: { id: "feeder", name: "Podajnik", icon: "🎛️", baseCost: 180, growth: 1.22, coinsPerSec: 0.16, partsPerMin: 0, unlockStage: 2, desc: "Powoli zarabia monety bez zużywania kulek." },
-    sorter: { id: "sorter", name: "Sortownia", icon: "🧲", baseCost: 650, growth: 1.23, coinsPerSec: 0.62, partsPerMin: 0, unlockStage: 2, desc: "Sortuje kulki i sprzedaje nadwyżki." },
-    refinery: { id: "refinery", name: "Rafineria", icon: "🏭", baseCost: 2600, growth: 1.24, coinsPerSec: 2.3, partsPerMin: 0.12, unlockStage: 3, desc: "Monety i rzadkie części z odpadów reaktora." },
-    laboratory: { id: "laboratory", name: "Laboratorium", icon: "🔬", baseCost: 9000, growth: 1.25, coinsPerSec: 7.8, partsPerMin: 0.35, unlockStage: 4, desc: "Bada tor kulki i monetyzuje wyniki." },
-    factory: { id: "factory", name: "Fabryka części", icon: "⚙️", baseCost: 32000, growth: 1.26, coinsPerSec: 26, partsPerMin: 1.1, unlockStage: 5, desc: "Stały dopływ części do budowy stołu." },
-    aux_reactor: { id: "aux_reactor", name: "Reaktor pomocniczy", icon: "☢️", baseCost: 110000, growth: 1.27, coinsPerSec: 95, partsPerMin: 2.6, unlockStage: 6, desc: "Idle na poziomie imperium. Nadal nie robi bossów." }
+    feeder: { id: "feeder", name: "Podajnik", icon: "🎛️", baseCost: 60, growth: 1.18, coinsPerSec: 0.03, partsPerMin: 0, unlockStage: 2, desc: "Powoli zarabia monety bez zużywania kulek." },
+    sorter: { id: "sorter", name: "Sortownia", icon: "🧲", baseCost: 160, growth: 1.19, coinsPerSec: 0.05, partsPerMin: 0, unlockStage: 2, desc: "Sortuje kulki i sprzedaje nadwyżki." },
+    refinery: { id: "refinery", name: "Rafineria", icon: "🏭", baseCost: 420, growth: 1.2, coinsPerSec: 0.075, partsPerMin: 0.01, unlockStage: 3, desc: "Monety i rzadkie części z odpadów reaktora." },
+    laboratory: { id: "laboratory", name: "Laboratorium", icon: "🔬", baseCost: 1100, growth: 1.21, coinsPerSec: 0.11, partsPerMin: 0.02, unlockStage: 4, desc: "Bada tor kulki i monetyzuje wyniki." },
+    factory: { id: "factory", name: "Fabryka części", icon: "⚙️", baseCost: 2700, growth: 1.22, coinsPerSec: 0.155, partsPerMin: 0.035, unlockStage: 5, desc: "Stały dopływ części do budowy stołu." },
+    aux_reactor: { id: "aux_reactor", name: "Reaktor pomocniczy", icon: "☢️", baseCost: 6500, growth: 1.23, coinsPerSec: 0.22, partsPerMin: 0.06, unlockStage: 6, desc: "Idle na poziomie imperium. Nadal nie robi bossów." }
   });
 
   const TREES = Object.freeze({
@@ -7632,14 +7690,14 @@ button[data-cooldown] { opacity: .6; }
       nodes: [
         { id: "fast_feeder", branch: "Ekonomia", name: "Szybki podajnik", icon: "⏳", cost: 180, req: [], desc: "Regeneracja kulek o 20% szybciej." },
         { id: "ball_silo", branch: "Ekonomia", name: "Silos kulek", icon: "📦", cost: 380, req: ["fast_feeder"], desc: "+2 do magazynu kulek." },
-        { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 1200, req: ["ball_silo"], desc: "Generatory +60% produkcji." },
+        { id: "idle_synergy", branch: "Ekonomia", name: "Synergia linii", icon: "🔗", cost: 1200, req: ["ball_silo"], desc: "Generatory +35% produkcji." },
         { id: "offline_lab", branch: "Ekonomia", name: "Laboratorium offline", icon: "🌙", cost: 2600, req: ["idle_synergy"], desc: "Offline rośnie z 18% do 28% wydajności. Aktywne serie nadal płacą najlepiej." },
         { id: "gyro", branch: "Fizyka", name: "Żyroskop emitera", icon: "🧭", cost: 320, req: [], desc: "Rozrzut -25%." },
         { id: "alloys", branch: "Fizyka", name: "Stopy modułów", icon: "🧱", cost: 520, req: ["gyro"], desc: "Moduły +40% wytrzymałości." },
         { id: "auto_dropper", branch: "Fizyka", name: "Auto-zrzut", icon: "🤖", cost: 2100, req: ["alloys"], desc: "Odblokowuje wolny auto-zrzut z limitem ciepła. Wypłata -28%." },
         { id: "heat_pipes", branch: "Reaktor", name: "Rury cieplne", icon: "♨️", cost: 460, req: [], desc: "Chłodzenie +35%." },
         { id: "heat_battery", branch: "Reaktor", name: "Bateria cieplna", icon: "🔋", cost: 950, req: ["heat_pipes"], desc: "Generatory zarabiają więcej przy gorącym reaktorze." },
-        { id: "overclock", branch: "Reaktor", name: "Podkręcenie", icon: "🚀", cost: 3200, req: ["heat_battery"], desc: "Idle +80%, ale ciepło spada wolniej w tle." }
+        { id: "overclock", branch: "Reaktor", name: "Podkręcenie", icon: "🚀", cost: 3200, req: ["heat_battery"], desc: "Idle +45%, ale ciepło spada wolniej w tle." }
       ]
     },
     sparks: {
@@ -7736,37 +7794,141 @@ button[data-cooldown] { opacity: .6; }
     for (const threshold of [10, 25, 50, 100]) if (owned >= threshold) m *= 2;
     return m;
   }
-  function idleRates(state) {
-    let coins = 0, parts = 0;
-    for (const def of Object.values(GENERATORS)) {
-      const owned = state.generators[def.id] || 0;
-      if (!owned) continue;
-      const mult = generatorMilestoneMult(owned);
-      coins += owned * def.coinsPerSec * mult;
-      parts += owned * def.partsPerMin * mult;
-    }
-    let mult = 1 + (state.stage - 1) * 0.08;
-    if (hasNode(state, "research", "idle_synergy")) mult *= 1.6;
-    if (hasNode(state, "research", "overclock")) mult *= 1.8;
-    if (hasNode(state, "research", "heat_battery")) mult *= 1 + clamp(state.heat || 0, 0, 100) / 160;
+  function generatorGlobalMult(state) {
+    const stage = Math.max(1, num(state.stage, 1));
+    let mult = 1 + (stage - 1) * 0.08;
+    if (hasNode(state, "research", "idle_synergy")) mult *= 1.35;
+    if (hasNode(state, "research", "overclock")) mult *= 1.45;
+    if (hasNode(state, "research", "heat_battery")) mult *= 1 + clamp(state.heat || 0, 0, 100) / 320;
     if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
-    const partsCap=3+state.stage*0.5;return { coinsPerSec: Math.min(coins*mult,30+state.stage*20), partsPerMin: Math.min(parts*mult,partsCap) };
+    return mult;
   }
+  // Debug29 P0 idle dominance: cap idle zwiazany z aktywna wyplata kulki.
+  // Dawniej cap 30+stage*20 bez granicy (etap 41 = 850/s, etap 96 = 1950/s)
+  // przy kulce etapu 6 ~9,35 monet dawal idle 95,6% lifetime monet (seed 42)
+  // i 84,1% mediany aktywnej sesji 80 seedow (simulate-debug29-economy).
+  // Teraz: sufit legacy 30+20*min(stage,6) ORAZ 0,11 x oczekiwana wyplata
+  // kulki (proxy bez ciepla/topologii, zeby cap nie skakal z heatem).
+  // Czesci analogicznie 0,03 x wyplata/min. Zakup przy pelnym capie blokuje
+  // buyGenerator (nextDelta 0 w breakdown), wiec martwy tier nie jest pulaapka.
+  function activePayoutProxy(state) {
+    const stage = Math.max(1, num(state.stage, 1));
+    const placed = Math.min(0.2, Object.keys(state.placedModules || {}).length * 0.02);
+    return 5.2 * (0.62 + 0.18 * 1.15) * (1.08 + 0.35 * 0.12) *
+      (1 + (stage - 1) * 0.16) * (1 + placed);
+  }
+  function idleCaps(state) {
+    const stage = Math.max(1, num(state.stage, 1));
+    const cappedStage = Math.min(stage, 6);
+    const proxy = activePayoutProxy(state);
+    return {
+      activePayoutProxy: proxy,
+      legacyCapCoinsPerSec: 30 + cappedStage * 20,
+      capCoinsPerSec: Math.min(30 + cappedStage * 20, Math.max(0.35, proxy * 0.11)),
+      legacyCapPartsPerMin: 3 + cappedStage * 0.5,
+      capPartsPerMin: Math.min(3 + cappedStage * 0.5, Math.max(0.1, proxy * 0.03))
+    };
+  }
+  // Surowe (przed capem) sumy i capy dla danego zestawu generatorów.
+  function generatorTotals(state, generators) {
+    const stage = Math.max(1, num(state.stage, 1));
+    const globalMult = generatorGlobalMult(state);
+    let rawCoins = 0, rawParts = 0;
+    for (const def of Object.values(GENERATORS)) {
+      const owned = clamp(int(generators && generators[def.id], 0), 0, 9999);
+      if (!owned) continue;
+      const mult = generatorMilestoneMult(owned) * globalMult;
+      rawCoins += owned * def.coinsPerSec * mult;
+      rawParts += owned * def.partsPerMin * mult;
+    }
+    const caps = idleCaps(state);
+    const capCoinsPerSec = caps.capCoinsPerSec;
+    const capPartsPerMin = caps.capPartsPerMin;
+    return {
+      globalMult, rawCoinsPerSec: rawCoins, rawPartsPerMin: rawParts,
+      capCoinsPerSec, capPartsPerMin,
+      legacyCapCoinsPerSec: caps.legacyCapCoinsPerSec,
+      legacyCapPartsPerMin: caps.legacyCapPartsPerMin,
+      activePayoutProxy: caps.activePayoutProxy,
+      capFactorCoins: rawCoins > 0 ? Math.min(1, capCoinsPerSec / rawCoins) : 1,
+      capFactorParts: rawParts > 0 ? Math.min(1, capPartsPerMin / rawParts) : 1,
+      coinsPerSec: Math.min(rawCoins, capCoinsPerSec),
+      partsPerMin: Math.min(rawParts, capPartsPerMin)
+    };
+  }
+  // Debug28: rozbicie idle na generatory. Ta sama kalkulacja zasila
+  // idleRates, więc suma current* z wierszy == idleRates także przy capie
+  // (cap rozdzielony proporcjonalnie przez capFactorCoins/Parts).
+  // base* = owned * stawka jednostkowa (przed mnożnikami),
+  // multiplier = milestone * globalny (przed capem),
+  // current = base * multiplier * capFactor danego zasobu.
+  // nextDelta = zmiana SUMY po dokupieniu 1 sztuki (milestone i cap
+  // wliczone; przy pełnym capie 0, mimo wzrostu udziału wiersza).
+  // Offline = current * offlineEfficiency (bez decay/mode: te dokłada
+  // applyOffline zależnie od wieku offline i trybu dyżuru).
+  function generatorBreakdown(state) {
+    const generators = isObj(state.generators) ? state.generators : {};
+    const totals = generatorTotals(state, generators);
+    const eff = offlineEfficiency(state);
+    const rows = Object.values(GENERATORS).map((def) => {
+      const owned = clamp(int(generators[def.id], 0), 0, 9999);
+      const milestoneMultiplier = generatorMilestoneMult(owned);
+      const multiplier = milestoneMultiplier * totals.globalMult;
+      const baseCoinsPerSec = owned * def.coinsPerSec;
+      const basePartsPerMin = owned * def.partsPerMin;
+      const currentCoinsPerSec = baseCoinsPerSec * multiplier * totals.capFactorCoins;
+      const currentPartsPerMin = basePartsPerMin * multiplier * totals.capFactorParts;
+      const next = generatorTotals(state, { ...generators, [def.id]: owned + 1 });
+      const shareCoins = totals.coinsPerSec > 0 ? currentCoinsPerSec / totals.coinsPerSec : 0;
+      const shareParts = totals.partsPerMin > 0 ? currentPartsPerMin / totals.partsPerMin : 0;
+      return {
+        id: def.id, owned,
+        baseCoinsPerSec, basePartsPerMin,
+        unitCoinsPerSec: def.coinsPerSec, unitPartsPerMin: def.partsPerMin,
+        milestoneMultiplier, globalMultiplier: totals.globalMult, multiplier,
+        capFactorCoins: totals.capFactorCoins, capFactorParts: totals.capFactorParts,
+        currentCoinsPerSec, currentPartsPerMin,
+        offlineCoinsPerSec: currentCoinsPerSec * eff,
+        offlinePartsPerMin: currentPartsPerMin * eff,
+        share: totals.coinsPerSec > 0 ? shareCoins : shareParts,
+        shareCoins, shareParts,
+        nextDeltaCoinsPerSec: Math.max(0, next.coinsPerSec - totals.coinsPerSec),
+        nextDeltaPartsPerMin: Math.max(0, next.partsPerMin - totals.partsPerMin),
+        cost: generatorCost(state, def.id)
+      };
+    });
+    return {
+      coinsPerSec: totals.coinsPerSec, partsPerMin: totals.partsPerMin,
+      offlineCoinsPerSec: totals.coinsPerSec * eff,
+      offlinePartsPerMin: totals.partsPerMin * eff,
+      offlineEfficiency: eff,
+      globalMultiplier: totals.globalMult,
+      rawCoinsPerSec: totals.rawCoinsPerSec, rawPartsPerMin: totals.rawPartsPerMin,
+      capCoinsPerSec: totals.capCoinsPerSec, capPartsPerMin: totals.capPartsPerMin,
+      legacyCapCoinsPerSec: totals.legacyCapCoinsPerSec,
+      legacyCapPartsPerMin: totals.legacyCapPartsPerMin,
+      activePayoutProxy: totals.activePayoutProxy,
+      capFactorCoins: totals.capFactorCoins, capFactorParts: totals.capFactorParts,
+      rows
+    };
+  }
+  function idleRates(state) {
+    const totals = generatorTotals(state, isObj(state.generators) ? state.generators : {});
+    return { coinsPerSec: totals.coinsPerSec, partsPerMin: totals.partsPerMin };
+  }
+  // Zgodność API z branchem debug28-p0-muse, ale cap-aware: liczby pochodzą
+  // z generatorBreakdown, więc suma per-generator == idleRates także przy
+  // capie (wersja branchowa liczyła bez capu i zawyżała dochód).
   function generatorIncome(state, id) {
-    const def=(own(GENERATORS,id)?GENERATORS[id]:undefined); if(!def) return {coinsPerSec:0,partsPerMin:0,perUnitCoins:0,perUnitParts:0,mult:1};
-    const owned=state.generators[id]||0; const mile=generatorMilestoneMult(owned);
-    let mult=1+(state.stage-1)*0.08;
-    if(hasNode(state,"research","idle_synergy"))mult*=1.6;
-    if(hasNode(state,"research","overclock"))mult*=1.8;
-    if(hasNode(state,"research","heat_battery"))mult*=1+clamp(state.heat||0,0,100)/160;
-    if(state.doctrine==="engineer")mult*=1.2+(hasNode(state,"sparks","doctrine_mastery")?Math.min(0.3,((state.doctrineRuns||{}).engineer||0)*0.05):0);
-    const totalMult=mile*mult;
-    let rawCoins=0,rawParts=0;
-    for(const d of Object.values(GENERATORS)){const o=state.generators[d.id]||0;if(o){const m=generatorMilestoneMult(o)*mult;rawCoins+=o*d.coinsPerSec*m;rawParts+=o*d.partsPerMin*m;}}
-    const rates=idleRates(state);
-    const coinScale=rawCoins>0?rates.coinsPerSec/rawCoins:1;
-    const partScale=rawParts>0?rates.partsPerMin/rawParts:1;
-    return {coinsPerSec:owned*def.coinsPerSec*totalMult*coinScale,partsPerMin:owned*def.partsPerMin*totalMult*partScale,perUnitCoins:def.coinsPerSec*totalMult*coinScale,perUnitParts:def.partsPerMin*totalMult*partScale,mult:totalMult,capScale:Math.min(coinScale,partScale)};
+    const row = generatorBreakdown(state).rows.find((r) => r.id === id);
+    if (!row) return { coinsPerSec: 0, partsPerMin: 0, perUnitCoins: 0, perUnitParts: 0, mult: 1 };
+    return {
+      coinsPerSec: row.currentCoinsPerSec,
+      partsPerMin: row.currentPartsPerMin,
+      perUnitCoins: row.unitCoinsPerSec * row.multiplier * row.capFactorCoins,
+      perUnitParts: row.unitPartsPerMin * row.multiplier * row.capFactorParts,
+      mult: row.multiplier
+    };
   }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
@@ -7779,7 +7941,7 @@ button[data-cooldown] { opacity: .6; }
     const _before = idleRates(state);
     const _after = idleRates({ ...state, generators: { ...state.generators, [id]: (state.generators[id] || 0) + 1 } });
     if (_after.coinsPerSec <= _before.coinsPerSec && _after.partsPerMin <= _before.partsPerMin)
-      return { ok: false, reason: "Limit idle osiagniety (" + _before.coinsPerSec.toFixed(0) + " monet/s, " + _before.partsPerMin.toFixed(1) + " czesci/min): kolejny generator nic nie da. Monety wydaj na aktywna gre." };
+      return { ok: false, reason: "Limit idle osiagniety (" + _before.coinsPerSec.toFixed(2) + " monet/s, " + _before.partsPerMin.toFixed(2) + " czesci/min): kolejny generator nic nie da. Monety wydaj na aktywna gre." };
     state.coins -= cost;
     state.generators[id] = (state.generators[id] || 0) + 1;
     return { ok: true, cost, owned: state.generators[id] };
@@ -8080,7 +8242,7 @@ button[data-cooldown] { opacity: .6; }
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, generatorIncome, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, generatorMilestoneMult, generatorBreakdown, idleRates, idleCaps, activePayoutProxy, coinSourceShares, generatorIncome, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout,
     defaultLayers, sanitizeLayers, ensureLayers, emitEvent, bigParts, formatBigNumber,
     fieldsUnlocked, fieldConfig, setLayerEnabled, chooseFieldLaw, spendChain,
@@ -8342,7 +8504,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const entry = _histStack.pop();
     if (_histSyncPops > 0) { _histSyncPops--; return; }
     if (!entry) return;
-    if (entry.stale) { try { history.back(); } catch (e) {} return; }
+    if (entry.stale) return; // wpis już skonsumowany przez ten Back: drugi back() wyszedłby z gry
     if (entry.kind === "modal") closeConfirm(false, true);
     else if (entry.kind === "panel") setPanel(false, true);
   }
@@ -9462,6 +9624,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="ship">Wyślij partię${batch.defect?" (reklamacja)":" po Markę"}</button>
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="scrap">Złomuj z odzyskiem części</button>
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="rework" ${batch.reworked?"disabled":""}>Przeróbka + test 3 kulek</button>
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="brand:rework" ${batch.reworked||cfg.brand<(cfg.brandReworkCost||5)?"disabled":""}>Przeróbka za Markę: ${cfg.brandReworkCost||5} Marki (masz ${cfg.brand}) + test 3 kulek</button>
       </span>`:"<p>Automatyczny zrzut i offline nie testują partii: graj ręczną serią pod profil linii.</p>"}`
       :`<button type="button" class="ghost-btn" data-action="factory-apply" data-id="refuse">Odmów fabryki: ręczna gra bez kary</button>`;
     return `<h3>Fabryka stołów lite</h3><div class="card">

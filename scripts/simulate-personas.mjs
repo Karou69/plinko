@@ -763,7 +763,6 @@ function runLivingPersona(personaId,mode,seed,balls=105,livingEnabled=true){
 }
 const P5_SEEDS=16,p5Best={},modeWins={feed:0,train:0,heal:0,adaptive:0},modeScores={feed:[],train:[],heal:[],adaptive:[]};
 for(const personaId of Object.keys(PERSONAS)){
-  console.log(`P9 postep: persona ${personaId} adaptacyjna (${((Date.now()-_p9t)/1000).toFixed(0)}s)`);
   const runs=[];for(let seed=1;seed<=P5_SEEDS;seed++)runs.push(runLivingPersona(personaId,"adaptive",seed*8675309+personaId.length*104729));
   const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
   const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
@@ -869,7 +868,6 @@ function runEvolutionPersona(personaId,strategyId,seed,balls=105,evolutionEnable
 const P6_SEEDS=16,p6Best={},strategyWins={},strategyScores={};
 for(const id of Object.keys(P6_STRATEGIES)){strategyWins[id]=0;strategyScores[id]=[];}
 for(const personaId of Object.keys(PERSONAS)){
-  console.log(`P9 postep: persona ${personaId} adaptacyjna (${((Date.now()-_p9t)/1000).toFixed(0)}s)`);
   const runs=[];for(let seed=1;seed<=P6_SEEDS;seed++)runs.push(runEvolutionPersona(personaId,"adaptive",seed*104729+personaId.length*7919));
   const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
   const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
@@ -1000,7 +998,6 @@ function runClausePersona(personaId,strategyId,seed,balls=105,clausesEnabled=tru
 const P7_SEEDS=16,p7Best={},clauseWins={},clauseScores={};
 for(const id of Object.keys(P7_STRATEGIES)){clauseWins[id]=0;clauseScores[id]=[];}
 for(const personaId of Object.keys(PERSONAS)){
-  console.log(`P9 postep: persona ${personaId} adaptacyjna (${((Date.now()-_p9t)/1000).toFixed(0)}s)`);
   const runs=[];for(let seed=1;seed<=P7_SEEDS;seed++)runs.push(runClausePersona(personaId,"adaptive",seed*104729+personaId.length*7919));
   const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
   const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
@@ -1143,7 +1140,6 @@ function runFactionPersona(personaId,strategyId,seed,balls=105,factionsEnabled=t
 const P8_SEEDS=16,p8Best={},factionWins={},factionScores={};
 for(const id of Object.keys(P8_STRATEGIES)){factionWins[id]=0;factionScores[id]=[];}
 for(const personaId of Object.keys(PERSONAS)){
-  console.log(`P9 postep: persona ${personaId} adaptacyjna (${((Date.now()-_p9t)/1000).toFixed(0)}s)`);
   const runs=[];for(let seed=1;seed<=P8_SEEDS;seed++)runs.push(runFactionPersona(personaId,"neutral",seed*104729+personaId.length*7919));
   const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
   const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
@@ -1317,11 +1313,59 @@ function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=tr
     partsSpent:fc.partsSpent,precedentSpent:fc.precedentSpent,biomassSpent:fc.biomassSpent,
     standing:standingTotal,stdDev:Math.sqrt(variance)};
 }
-console.log(`P9 bailouty przed strategiami: ${bailoutCount} dopłat, ${bailoutCoins} monet`);const _p9t=Date.now();const P9_SEEDS=16,p9Best={},factoryWins={},factoryScores={};
+// P9: 672 niezależne runy (16×5 adaptacyjnych + 16×5×7 strategii + 32
+// ablacji) idą równolegle w workerach (deterministyczne seedy, agregacja
+// w oryginalnej kolejności); szeregowo fizyka 105 kulek×672 przekraczała
+// timeout 280 s. PLINKO_P9_SERIAL=1 wymusza tryb szeregowy.
+const P9_SEEDS=16,p9Best={},factoryWins={},factoryScores={};
 for(const id of Object.keys(P9_STRATEGIES)){factoryWins[id]=0;factoryScores[id]=[];}
+const _p9Tasks=[];
+for(const personaId of Object.keys(PERSONAS))for(let seed=1;seed<=P9_SEEDS;seed++)
+  _p9Tasks.push({kind:"adaptive",personaId,strategyId:"adaptive",seed:seed*104729+personaId.length*7919});
+for(let seed=1;seed<=P9_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS))for(const strategyId of Object.keys(P9_STRATEGIES))
+  _p9Tasks.push({kind:"strategy",personaId,strategyId,seed:seed*424243+personaId.length*7919});
+for(let seed=1;seed<=P9_SEEDS;seed++){
+  _p9Tasks.push({kind:"ablOn",personaId:"economic",strategyId:"adaptive",seed:seed*1234567,enabled:true});
+  _p9Tasks.push({kind:"ablOff",personaId:"economic",strategyId:"adaptive",seed:seed*1234567,enabled:false});
+}
+const _runP9Task=(t)=>runFactoryPersona(t.personaId,t.strategyId,t.seed,105,t.enabled!==false);
+let _p9Results;
+if(process.env.PLINKO_P9_WORKER==="1"){
+  const {readFileSync}=await import("node:fs");
+  const tasks=JSON.parse(readFileSync(0,"utf8"));
+  const results=tasks.map(t=>({i:t.i,r:_runP9Task(t)}));
+  console.log("P9RESULT:"+JSON.stringify({results,bailoutCount,bailoutCoins}));
+  process.exit(0);
+}
+console.log(`P9 bailouty przed strategiami: ${bailoutCount} dopłat, ${bailoutCoins} monet`);const _p9t=Date.now();
+if(process.env.PLINKO_P9_SERIAL==="1"){
+  _p9Results=_p9Tasks.map((t,i)=>({i,r:_runP9Task(t)}));
+}else{
+  const {spawn}=await import("node:child_process");
+  const {cpus}=await import("node:os");
+  const workers=Math.max(1,Math.min(Number(process.env.PLINKO_P9_WORKERS)||4,4,_p9Tasks.length));
+  const chunks=Array.from({length:workers},()=>[]);
+  _p9Tasks.forEach((t,i)=>chunks[i%workers].push({i,...t}));
+  const parts=await Promise.all(chunks.map(chunk=>new Promise((resolve,reject)=>{
+    const child=spawn(process.execPath,[new URL(import.meta.url).pathname,"p9"],
+      {env:{...process.env,PLINKO_P9_WORKER:"1"},stdio:["pipe","pipe","inherit"]});
+    let out="";
+    child.stdout.on("data",d=>out+=d);
+    child.on("error",reject);
+    child.on("close",code=>{
+      const line=out.split("\n").find(l=>l.startsWith("P9RESULT:"));
+      if(code!==0||!line)return reject(new Error(`P9 worker exit ${code}`));
+      resolve(JSON.parse(line.slice(9)));
+    });
+    child.stdin.end(JSON.stringify(chunk));
+  })));
+  _p9Results=[];
+  for(const part of parts){bailoutCount+=part.bailoutCount;bailoutCoins+=part.bailoutCoins;_p9Results.push(...part.results);}
+  _p9Results.sort((a,b)=>a.i-b.i);
+}
+let _p9Idx=0;const _nextP9=()=>_p9Results[_p9Idx++].r;
 for(const personaId of Object.keys(PERSONAS)){
-  console.log(`P9 postep: persona ${personaId} adaptacyjna (${((Date.now()-_p9t)/1000).toFixed(0)}s)`);
-  const runs=[];for(let seed=1;seed<=P9_SEEDS;seed++)runs.push(runFactoryPersona(personaId,"adaptive",seed*104729+personaId.length*7919));
+  const runs=[];for(let seed=1;seed<=P9_SEEDS;seed++)runs.push(_nextP9());
   const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
   const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),
     negotiations:avg("negotiations"),brand:avg("brand"),failures:avg("failures"),recoveries:avg("recoveries"),
@@ -1330,14 +1374,14 @@ for(const personaId of Object.keys(PERSONAS)){
   p9Best[personaId]=r;
   console.log(`${PERSONAS[personaId].label.padEnd(17)} adaptacyjnie netto/kulkę ${r.coinsPerBall.toFixed(2)}, decyzje w serii/35 ${C.decisionRate(r.decisions,105).toFixed(1)} (/100 ${(r.decisions/105*100).toFixed(1)}), negocjacje osobno ${r.negotiations.toFixed(1)}, interwencje/35 ${C.decisionRate(r.interventions,105).toFixed(1)}, partie ${r.batchesDone.toFixed(1)} (wysyłki ${r.shipped.toFixed(1)}, złom ${r.scrapped.toFixed(1)}, przeróbki ${r.reworked.toFixed(1)}), Marka ${r.brand.toFixed(1)}, porażki ${r.failures.toFixed(1)}, powroty ${r.recoveries.toFixed(1)}, σ ${r.stdDev.toFixed(1)}`);
 }
-for(let seed=1;seed<=P9_SEEDS;seed++){console.log(`P9 postep: strategie seed ${seed}/${P9_SEEDS} (${((Date.now()-_p9t)/1000).toFixed(0)}s)`);for(const personaId of Object.keys(PERSONAS)){
+for(let seed=1;seed<=P9_SEEDS;seed++)for(const personaId of Object.keys(PERSONAS)){
   let best=null;
   for(const strategyId of Object.keys(P9_STRATEGIES)){
-    const r=runFactoryPersona(personaId,strategyId,seed*424243+personaId.length*7919);
+    const r=_nextP9();
     factoryScores[strategyId].push(r.score);if(!best||r.score>best.score)best={strategy:strategyId,score:r.score};
   }
   factoryWins[best.strategy]++;
-}}
+}
 const factoryAvg=Object.fromEntries(Object.entries(factoryScores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
 const factoryOptimum=Math.max(...Object.values(factoryAvg));
 const factoryWithin130=Object.entries(factoryAvg).filter(([,v])=>v>=(factoryOptimum>=0?factoryOptimum/1.3:factoryOptimum*1.3)).map(([k])=>k);
@@ -1345,8 +1389,7 @@ console.log("Strategie P9 per seed×persona:",JSON.stringify(factoryWins),"/",P9
 console.log(`Strategie w 130% optimum: ${factoryWithin130.join(", ")} (${factoryWithin130.length}/7); odmowa wygrywa ${factoryWins.refuse} seedów`);
 let factoryOn=0,factoryOff=0,factoryDecOn=0,factoryDecOff=0;
 for(let seed=1;seed<=P9_SEEDS;seed++){
-  const on=runFactoryPersona("economic","adaptive",seed*1234567,105,true);
-  const off=runFactoryPersona("economic","adaptive",seed*1234567,105,false);
+  const on=_nextP9(),off=_nextP9();
   factoryOn+=on.score;factoryOff+=off.score;factoryDecOn+=on.decisions;factoryDecOff+=off.decisions;
 }
 factoryOn/=P9_SEEDS;factoryOff/=P9_SEEDS;factoryDecOn/=P9_SEEDS;factoryDecOff/=P9_SEEDS;
@@ -1502,7 +1545,6 @@ function runDreamPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
 const P10_SEEDS=12,p10Best={},dreamWins={},dreamScores={};
 for(const id of Object.keys(P10_STRATEGIES)){dreamWins[id]=0;dreamScores[id]=[];}
 for(const personaId of Object.keys(PERSONAS)){
-  console.log(`P9 postep: persona ${personaId} adaptacyjna (${((Date.now()-_p9t)/1000).toFixed(0)}s)`);
   const runs=[];for(let seed=1;seed<=P10_SEEDS;seed++)runs.push(runDreamPersona(personaId,"adaptive",seed*104729+personaId.length*7919));
   const avg=k=>runs.reduce((a,r)=>a+r[k],0)/runs.length;
   const r={coinsPerBall:avg("coinsPerBall"),decisions:avg("decisions"),interventions:avg("interventions"),

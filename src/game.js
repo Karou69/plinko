@@ -217,7 +217,7 @@
     const entry = _histStack.pop();
     if (_histSyncPops > 0) { _histSyncPops--; return; }
     if (!entry) return;
-    if (entry.stale) { try { history.back(); } catch (e) {} return; }
+    if (entry.stale) return; // wpis już skonsumowany przez ten Back: drugi back() wyszedłby z gry
     if (entry.kind === "modal") closeConfirm(false, true);
     else if (entry.kind === "panel") setPanel(false, true);
   }
@@ -1337,6 +1337,7 @@
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="ship">Wyślij partię${batch.defect?" (reklamacja)":" po Markę"}</button>
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="scrap">Złomuj z odzyskiem części</button>
       <button type="button" class="policy-btn" data-action="factory-apply" data-id="rework" ${batch.reworked?"disabled":""}>Przeróbka + test 3 kulek</button>
+      <button type="button" class="policy-btn" data-action="factory-apply" data-id="brand:rework" ${batch.reworked||cfg.brand<(cfg.brandReworkCost||5)?"disabled":""}>Przeróbka za Markę: ${cfg.brandReworkCost||5} Marki (masz ${cfg.brand}) + test 3 kulek</button>
       </span>`:"<p>Automatyczny zrzut i offline nie testują partii: graj ręczną serią pod profil linii.</p>"}`
       :`<button type="button" class="ghost-btn" data-action="factory-apply" data-id="refuse">Odmów fabryki: ręczna gra bez kary</button>`;
     return `<h3>Fabryka stołów lite</h3><div class="card">

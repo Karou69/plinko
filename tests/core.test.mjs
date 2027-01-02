@@ -131,10 +131,15 @@ test("idle i offline z raportem oraz limitem", () => {
   assert.equal(report.seconds, 3600);
   assert.ok(report.coins > 0);
   assert.equal(report.efficiency, 0.18);
+  // Debug29: cap na okres od ręcznego zrzutu: po rozliczonej 1 h zostaje 5 h.
   s.lastSavedAt = 0;
   const capped = C.applyOffline(s, 100 * 3600 * 1000);
   assert.equal(capped.capped, true);
-  assert.equal(capped.seconds, 6 * 3600);
+  assert.equal(capped.seconds, 5 * 3600);
+  s.balls = 5;
+  assert.equal(C.consumeDrop(s, "standard", 0.35, false).ok, true);
+  s.lastSavedAt = 0;
+  assert.equal(C.applyOffline(s, 100 * 3600 * 1000).seconds, 6 * 3600);
 });
 
 test("prestiż wymaga progu i zachowuje drzewa trwałe", () => {
@@ -552,7 +557,8 @@ test("audyt3 kalibracja: cel z mediany 5 kulek, nie z ogromnego dochodu offline"
   s.lastEmitterX = 210; s.lastEmitterPower = 0.35; s.lastMaterial = "standard";
   s.lastSavedAt = 1700000000000;
   const report = C.applyOffline(s, 1700000000000 + 31 * 60 * 1000);
-  assert.ok(report.coins > 100000, "dochód offline ma być ogromny w tym teście");
+  // Debug29 cap idle: dawny ogromny offline (>100000) ucięty.
+  assert.ok(report.coins > 100 && report.coins < 10000, "dochód offline po capie: " + report.coins);
   const expectedFive = C.expectedPayout(s, "standard", 0.35) * 5;
   assert.ok(report.calibrationTarget > 0);
   assert.ok(report.calibrationTarget < expectedFive * 2.5,
@@ -2880,4 +2886,186 @@ test("GPT audit P13: refuse zamyka handel epoki, handel kasuje refuse", () => {
   assert.equal(C.applyMarketChoice(t, "sell").ok, true);
   assert.equal(C.applyMarketChoice(t, "refuse").ok, false);
   assert.equal(t.layers.market.refused, 0);
+});
+
+test("Debug29 offline split: cap na okres, check-in nie resetuje, zrzut tak", () => {
+  const mk = (cap12) => {
+    const s = C.defaultState(0);
+    s.stage = 6; s.highestStage = 6; s.contractsDone = 100;
+    s.generators = { feeder: 20, sorter: 10, refinery: 5 };
+    if (cap12) s.trees.cores = ["deep_offline"];
+    s.lastSavedAt = 0;
+    return s;
+  };
+  const run = (cap12, steps) => {
+    const s = mk(cap12);
+    let t = 0, coins = 0, parts = 0, data = 0;
+    for (const h of steps) {
+      t += h * 3600 * 1000;
+      const r = C.applyOffline(s, t);
+      coins += r.coins; parts += r.parts; data += r.researchData;
+    }
+    return { s, coins, parts, data, repeat: C.applyOffline(s, t).coins };
+  };
+  for (const cap12 of [false, true]) {
+    const single = run(cap12, [12]);
+    for (const steps of [Array(8).fill(1.5), Array(48).fill(0.25)]) {
+      const split = run(cap12, steps);
+      assert.ok(Math.abs(split.coins - single.coins) <= Math.max(1, single.coins * 0.01),
+        `split monety cap12=${cap12}: ${split.coins} vs ${single.coins}`);
+      assert.ok(Math.abs(split.parts - single.parts) <= 1);
+      assert.ok(Math.abs(split.data - single.data) <= 1);
+      assert.equal(split.repeat, 0, "ponowne rozliczenie tego samego czasu = 0");
+    }
+    const single8 = run(cap12, [8]);
+    const split8 = run(cap12, Array(48).fill(1 / 6));
+    assert.ok(Math.abs(split8.coins - single8.coins) <= Math.max(1, single8.coins * 0.01),
+      `48x10min vs 1x8h cap12=${cap12}: ${split8.coins} vs ${single8.coins}`);
+  }
+  // Luka debug28: cap per rozliczenie dawal +48,3% przy 48x15min/cap6h.
+  const s = mk(false);
+  assert.ok(C.applyOffline(s, 12 * 3600 * 1000).coins > 0);
+  assert.equal(C.applyOffline(s, 13 * 3600 * 1000).coins, 0, "check-in bez gry: okres wyczerpany");
+  s.balls = 5;
+  assert.equal(C.consumeDrop(s, "standard", 0.35, false).ok, true);
+  assert.equal(s.offlinePeriodSeconds, 0);
+  assert.ok(C.applyOffline(s, 14 * 3600 * 1000).coins > 0, "po recznej grze nowy okres placi");
+  // Sanitize okresu i licznikow zrodel.
+  const clean = C.sanitizeState({ offlinePeriodSeconds: -5,
+    coinSources: { idle: 100, offline: "x", evil: 999 } }, 1000);
+  assert.equal(clean.offlinePeriodSeconds, 0);
+  assert.equal(clean.coinSources.idle, 100);
+  assert.equal(clean.coinSources.offline, 0);
+  assert.equal("evil" in clean.coinSources, false);
+});
+
+test("Debug29 idle cap: min(stage,6) i 0,11 x wyplata, liczniki zrodel", () => {
+  for (const [stage, legacy] of [[6, 150], [41, 150], [96, 150]]) {
+    const s = C.defaultState(0);
+    s.stage = stage; s.highestStage = stage;
+    s.generators = Object.fromEntries(Object.keys(C.GENERATORS).map((id) => [id, 100]));
+    const caps = C.idleCaps(s);
+    assert.equal(caps.legacyCapCoinsPerSec, legacy, "sufit legacy min(stage,6) etap " + stage);
+    assert.ok(Math.abs(caps.capCoinsPerSec - caps.activePayoutProxy * 0.11) < 1e-9);
+    assert.ok(C.idleRates(s).coinsPerSec < 13, "idle etap " + stage + " daleko od dawnego capu");
+  }
+  const s41 = C.defaultState(0); s41.stage = 41;
+  assert.ok(C.idleRates({ ...s41, generators: { aux_reactor: 100 } }).coinsPerSec < 6,
+    "etap 41: bylo 850/s, jest cap zwiazany z kulka");
+  // Liczniki zrodel: tick=idle, settle=ball, offline=offline, udzialy sumuja sie.
+  const s = C.defaultState(0);
+  s.stage = 6; s.highestStage = 6; s.contractsDone = 50;
+  s.generators = { feeder: 20, sorter: 10 };
+  C.tick(s, 3600);
+  assert.ok(s.coinSources.idle > 0);
+  C.settleBall(s, { coins: 25, slotIndex: 3, events: [], material: "standard" });
+  assert.equal(s.coinSources.ball, 25);
+  s.lastSavedAt = 0;
+  const report = C.applyOffline(s, 3600 * 1000);
+  assert.equal(s.coinSources.offline, report.coins);
+  const shares = C.coinSourceShares(s);
+  assert.ok(shares.total > 0 && shares.idle > 0 && shares.offline > 0);
+  assert.ok(Math.abs(shares.idle + shares.offline + shares.ball + shares.autoBall +
+    shares.contract + shares.factory + shares.other - 1) < 1e-9);
+  // Zakup przy pelnym capie zablokowany bez kosztu (martwy tier nie pulaapka).
+  const capped = C.defaultState(0);
+  capped.stage = 6; capped.highestStage = 6; capped.contractsDone = 50; capped.coins = 1000000;
+  capped.generators = { feeder: 50, sorter: 50, refinery: 50 };
+  const buy = C.buyGenerator(capped, "laboratory");
+  assert.equal(buy.ok, false);
+  assert.equal(capped.coins, 1000000);
+});
+
+test("Debug29 Marka sink: brand:rework za 5 Marki, odmowa/zlom zostaja", () => {
+  const s = factoryState();
+  s.layers.factory.brand = 6;
+  const pv = C.previewFactory(s, { size: 50, profile: "balanced" });
+  assert.match(pv.detail, /brand:rework/);
+  assert.equal(C.applyFactoryChoice(s, "batch:50:balanced").ok, true);
+  for (let i = 0; i < 12 && s.layers.factory.batch.phase === "testing"; i++)
+    factoryBall(s, [0, 1, 2, 4, 5, 6, 3][i % 7]);
+  assert.equal(s.layers.factory.batch.phase, "decision");
+  s.layers.factory.batch.defect = true; // deterministyczna wadliwa partia do sinka
+  const parts = s.parts, biomass = s.layers.evolution.biomass;
+  const r = C.applyFactoryChoice(s, "brand:rework");
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(s.layers.factory.brand, 1, "wydane dokladnie 5 Marki");
+  assert.equal(s.layers.factory.brandSpent, 5);
+  assert.equal(s.layers.factory.brandReworks, 1);
+  assert.equal(s.parts, parts, "czesci nietkniete przy platnosci Marka");
+  assert.equal(s.layers.evolution.biomass, biomass, "biomasa nietknieta");
+  assert.equal(s.layers.factory.batch.phase, "testing");
+  // Druga przerobka tej samej partii zablokowana, Marka bez zmian.
+  for (let i = 0; i < 6 && s.layers.factory.batch.phase === "testing"; i++) factoryBall(s, 3);
+  assert.equal(C.applyFactoryChoice(s, "brand:rework").ok, false);
+  assert.equal(s.layers.factory.brand, 1);
+  // Za malo Marki: odmowa bez kosztu, zlom dalej dziala.
+  const poor = factoryState();
+  poor.layers.factory.brand = 2;
+  C.applyFactoryChoice(poor, "batch:50:balanced");
+  for (let i = 0; i < 12 && poor.layers.factory.batch.phase === "testing"; i++) factoryBall(poor, 1);
+  const denied = C.applyFactoryChoice(poor, "brand:rework");
+  assert.equal(denied.ok, false);
+  assert.match(denied.reason, /5 Marki/);
+  assert.equal(poor.layers.factory.brand, 2);
+  assert.equal(C.applyFactoryChoice(poor, "scrap").ok, true, "odmowa/zlom bez kary zostaje");
+  // Sanitize licznikow Marki.
+  const clean = C.sanitizeState({ layers: { factory: { brand: 5, brandSpent: Infinity, brandReworks: -2 } } }, 1000);
+  assert.ok(Number.isFinite(clean.layers.factory.brandSpent));
+  assert.equal(clean.layers.factory.brandReworks, 0);
+});
+
+test("Debug28 review Muse: generatorIncome cap-aware, suma == idleRates, sticky opis strefy", () => {
+  const s = C.defaultState(0);
+  s.stage = 6;
+  s.generators = { feeder: 50, sorter: 30, refinery: 20 };
+  const rates = C.idleRates(s);
+  let sumCoins = 0, sumParts = 0;
+  for (const id of Object.keys(C.GENERATORS || { feeder: 1, sorter: 1, refinery: 1 })) {
+    const inc = C.generatorIncome(s, id);
+    sumCoins += inc.coinsPerSec; sumParts += inc.partsPerMin;
+    assert.ok(Number.isFinite(inc.perUnitCoins) && inc.perUnitCoins >= 0);
+  }
+  assert.ok(Math.abs(sumCoins - rates.coinsPerSec) < 1e-9, `suma ${sumCoins} == idle ${rates.coinsPerSec}`);
+  assert.ok(Math.abs(sumParts - rates.partsPerMin) < 1e-9);
+  assert.deepEqual(C.generatorIncome(s, "__proto__"), { coinsPerSec: 0, partsPerMin: 0, perUnitCoins: 0, perUnitParts: 0, mult: 1 });
+  assert.match(C.FIELD_LAWS.sticky.desc, /lewa\/środek\/prawa/);
+});
+
+test("Debug29 fullsim: tiery generatorow kupowalne po kolei pod capem idle", () => {
+  // Regresja: stare stawki wypelnialy cap 1,01/s (etap 6) jednym tierem,
+  // buyGenerator blokowal kolejne typy i seen.generators>=6 w full simie
+  // bylo nieosiagalne. Teraz pierwsza sztuka kazdego tieru ma dodatni
+  // przyrost, a suma pierwszych sztuk jest tuz nad capem (nie 100x).
+  const s = C.defaultState(0);
+  s.stage = 6; s.highestStage = 6; s.contractsDone = 50; s.coins = 100000;
+  s.generators = {};
+  let spent = 0;
+  for (const g of Object.values(C.GENERATORS)) {
+    const before = C.idleRates(s);
+    const r = C.buyGenerator(s, g.id);
+    assert.equal(r.ok, true, `${g.id}: ${r.reason || ""}`);
+    spent += r.cost;
+    const after = C.idleRates(s);
+    assert.ok(after.coinsPerSec > before.coinsPerSec || after.partsPerMin > before.partsPerMin,
+      `${g.id} daje dodatni przyrost idle`);
+  }
+  assert.equal(Object.keys(s.generators).length, 6);
+  assert.ok(spent <= 12000, `pierwsze sztuki wszystkich tierow osiagalne w biegu: ${spent}`);
+  const bd = C.generatorBreakdown(s);
+  assert.ok(bd.rawCoinsPerSec < bd.capCoinsPerSec * 1.6,
+    `surowa suma pierwszych sztuk ${bd.rawCoinsPerSec.toFixed(2)} tuz nad capem ${bd.capCoinsPerSec.toFixed(2)}`);
+  assert.ok(C.idleRates(s).coinsPerSec >= bd.capCoinsPerSec * 0.85,
+    "idle tuz pod capem po zebraniu tierow (duplikaty/badania wypelniaja reszte)");
+  // Aux kupowalny takze z pelnymi badaniami idle i goracym reaktorem:
+  // pierwsze sztuki pozostalych tierow nie zapychaja obu capow naraz.
+  const hot = C.defaultState(0);
+  hot.stage = 6; hot.highestStage = 6; hot.contractsDone = 50; hot.coins = 100000; hot.heat = 100;
+  hot.trees.research = ["fast_feeder", "ball_silo", "idle_synergy", "heat_pipes", "heat_battery", "overclock"];
+  hot.generators = { feeder: 1, sorter: 1, refinery: 1, laboratory: 1, factory: 1 };
+  assert.equal(C.buyGenerator(hot, "aux_reactor").ok, true, "aux kupowalny z badaniami idle");
+  // Cap bez zmian: etap 41 dalej << stary cap 850/s.
+  const s41 = C.defaultState(0); s41.stage = 41; s41.highestStage = 41;
+  s41.generators = Object.fromEntries(Object.keys(C.GENERATORS).map((id) => [id, 100]));
+  assert.ok(C.idleRates(s41).coinsPerSec < 20);
 });
