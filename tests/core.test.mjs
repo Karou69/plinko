@@ -2691,8 +2691,8 @@ test("Debug10: P12-P14/boss spam decyzji, preview=kod, atlas/hedge sanitize", ()
   assert.equal(m.layers.market.refused, 1);
   // preview pogody/hedge/bossa zgodne z kodem
   const pv = C.previewWeather(rich()).detail;
-  assert.match(pv, /schronienie 3 części/); assert.match(pv, /kotwica 2 części/);
-  assert.match(pv, /\+5% ciepła \/ kulkę; w burzy\/fali \+1 część co 24/);
+  assert.match(pv, /schronienie 4 części/); assert.match(pv, /kotwica 2 części/);
+  assert.match(pv, /\+6% ciepła \/ kulkę; w burzy\/fali \+1 część co 24/);
   assert.match(C.previewMarket(rich()).detail, /różnicę ×3/);
   assert.match(C.previewBossRegulator(rich(), "diversity_audit").detail, /Nagroda: \+12 części/);
   assert.match(C.previewBossRegulator(rich(), "narrow_center").detail, /Nagroda: \+8 części/);

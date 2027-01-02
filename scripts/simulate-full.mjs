@@ -326,8 +326,11 @@ function spend() {
       if (!C.hasNode(s, "research", node.id) && s.coins > node.cost + 120)
         if (C.buyTreeNode(s, "research", node.id).ok) { changed = true; mark("badanie: " + node.id); }
     // Generatory: najlepszy zwrot, z rezerwą.
-    for (const g of Object.values(C.GENERATORS)) {
-      if (s.stage >= g.unlockStage && s.coins > C.generatorCost(s, g.id) + 120)
+    const genDefs = Object.values(C.GENERATORS).filter((g) => s.stage >= g.unlockStage);
+    const missingType = genDefs.some((g) => !(s.generators[g.id] > 0));
+    for (const g of genDefs) {
+      if (missingType && s.generators[g.id] > 0) continue;
+      if (s.coins > C.generatorCost(s, g.id) + 120)
         if (C.buyGenerator(s, g.id).ok) { changed = true; seen.generators.add(g.id); mark("generator: " + g.id); }
     }
     // Moduły: kupuj brakujące typy, stawiaj, naprawiaj.

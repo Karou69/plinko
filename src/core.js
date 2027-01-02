@@ -463,8 +463,8 @@
   const WEATHER_KIND_IDS = Object.freeze(Object.keys(WEATHER_KINDS));
   const WEATHER_STANCES = Object.freeze({
     none:{id:"none",name:"Bez postawy",glyph:"○",cost:{parts:0},effect:"pogoda działa bez osłony i bez premii"},
-    shelter:{id:"shelter",name:"Schronienie",glyph:"⌂",cost:{parts:3},effect:"-2% ciepła / kulkę i +1 część co 10 kulek bezpiecznej pracy"},
-    ride:{id:"ride",name:"Jazda na pogodzie",glyph:"»",cost:{parts:0},effect:"+5% ciepła / kulkę; w burzy/fali +1 część co 24 kulki, przegrzanie od 90%"},
+    shelter:{id:"shelter",name:"Schronienie",glyph:"⌂",cost:{parts:4},effect:"-2% ciepła / kulkę i +1 część co 10 kulek bezpiecznej pracy"},
+    ride:{id:"ride",name:"Jazda na pogodzie",glyph:"»",cost:{parts:0},effect:"+6% ciepła / kulkę; w burzy/fali +1 część co 24 kulki, przegrzanie od 90%"},
     anchor:{id:"anchor",name:"Kotwica",glyph:"⚓",cost:{parts:2},effect:"-1% ciepła / kulkę i +1 Odłamek Prawa co 7 kulek"}
   });
   const WEATHER_STANCE_IDS = Object.freeze(Object.keys(WEATHER_STANCES));
@@ -2465,7 +2465,7 @@
       "deep"+bp.deepSlot,mods||"nomod",traits||"notrait",layers.factions.faction,
       state.galaxy||"nogalaxy",state.doctrine||"nodoctrine",state.activeMutation||"nomutation"].join("|").slice(0,160);
   }
-  const _factoryForecastCache=new Map(); // wielopozycyjny: UI/persona pyta o 5 profili naraz
+  const _factoryForecastCache=new Map(),_factoryDistCache=new Map(); // wielopozycyjny: UI/persona pyta o 5 profili naraz
   function factoryForecast(state,profileId,size){
     const prof=(own(FACTORY_PROFILES,profileId)?FACTORY_PROFILES[profileId]:undefined)||FACTORY_PROFILES.balanced;
     const bpId=factoryBlueprintId(state),layers=ensureLayers(state);
@@ -2474,8 +2474,11 @@
       state.doctrine||"none",state.activeMutation||"none",state.lastEmitterX||210,
       state.lastEmitterPower||0,state.materials?JSON.stringify(state.materials):""].join("#");
     if(_factoryForecastCache.has(key))return _factoryForecastCache.get(key);
-    const dist=sampleDistribution(state,{samples:40,seed:2718,aimX:state.lastEmitterX||210,
-      material:prof.material==="copper"&&!(state.materials&&state.materials.copper>0)?"standard":prof.material});
+    const distMaterial=prof.material==="copper"&&!(state.materials&&state.materials.copper>0)?"standard":prof.material;
+    const distKey=key.split("#").filter((_,i)=>i!==1&&i!==2).join("#")+"#"+distMaterial;
+    let dist=_factoryDistCache.get(distKey);
+    if(!dist){dist=sampleDistribution(state,{samples:24,seed:2718,aimX:state.lastEmitterX||210,material:distMaterial});
+      if(_factoryDistCache.size>256)_factoryDistCache.clear();_factoryDistCache.set(distKey,dist);}
     const routeBonus=prof.id==="route"?(dist.routeRate-0.18)*22:dist.routeRate*8;
     const coolBonus=prof.id==="cool"?((state.heat||0)<45?7:(state.heat||0)>85?-12:-2)+
       (layers.liveTable.satiety>=60?4:layers.liveTable.satiety<=30?-4:0):0;
@@ -3672,7 +3675,7 @@
         layers.fields.shards=clamp(layers.fields.shards+1,0,999);wt.interventions++;}
       if(wt.stance==="shelter"){state.heat=clamp(state.heat-2,0,100);wt.interventions++;
         if(wt.manualBalls%10===0)state.parts+=1;}
-      else if(wt.stance==="ride"){state.heat=clamp(state.heat+5,0,100);wt.interventions++;
+      else if(wt.stance==="ride"){state.heat=clamp(state.heat+6,0,100);wt.interventions++;
         if((kind==="storm"||kind==="heatwave")&&wt.manualBalls%24===0)state.parts+=1;}
       else if(wt.stance==="anchor"){state.heat=clamp(state.heat-1,0,100);wt.interventions++;
         if(wt.manualBalls%7===0&&layers.fields.enabled)layers.fields.shards=clamp(layers.fields.shards+1,0,999);}
