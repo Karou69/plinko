@@ -2741,7 +2741,7 @@ test("Debug11: balans P12/P14 preview=kod, sfalszowana seria bez nagrody", () =>
       ["echoes", { id: "cool_echo", progress: 34, hits: 35, slots: [], forecast: 50 }]]) {
     const f = rich(); f.layers[layer].active = active;
     const m = C.sanitizeState(JSON.parse(JSON.stringify(f)), 0);
-    assert.ok(m.layers[layer].active.progress <= 34, layer + " progress cap 34");
+    assert.ok(m.layers[layer].active.progress <= 35, layer + " progress cap 35 (rezerwacja)");
     assert.ok(m.layers[layer].active.hits <= m.layers[layer].active.progress, layer + " hits<=progress");
   }
   // farma kolapsu różnorodności zjada Precedens (brak zwrotu = brak pętli)

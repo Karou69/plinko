@@ -75,3 +75,4 @@ button[data-cooldown] { opacity: .6; }
 }
 
 .contract-banner.ui-banner-collapsed .recursion-bar.decision{display:block}
+.contract-banner.ui-banner-collapsed .banner-inner:has(.recursion-bar.decision){height:auto;max-height:55dvh;overflow-y:auto}

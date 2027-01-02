@@ -356,6 +356,7 @@ button[data-cooldown] { opacity: .6; }
 }
 
 .contract-banner.ui-banner-collapsed .recursion-bar.decision{display:block}
+.contract-banner.ui-banner-collapsed .banner-inner:has(.recursion-bar.decision){height:auto;max-height:55dvh;overflow-y:auto}
 </style>
   </head>
 <body>
@@ -1481,9 +1482,9 @@ button[data-cooldown] { opacity: .6; }
     out.policyCompiler.lastOutcome=typeof pc.lastOutcome==="string"?pc.lastOutcome.slice(0,340):base.policyCompiler.lastOutcome;
     const cn=isObj(raw&&raw.constitution)?raw.constitution:{};
     const cleanArticle=r=>{if(!isObj(r)||!own(CONSTITUTION_RULES,r.id))return null;
-      const progress=clamp(int(r.progress,0),0,34);
+      const progress=clamp(int(r.progress,0),0,35);
       return{id:r.id,progress,hits:clamp(int(r.hits,0),0,progress),
-      breaches:clamp(int(r.breaches,0),0,9),slots:Array.isArray(r.slots)?[...new Set(r.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
+      breaches:clamp(int(r.breaches,0),0,9),slots:Array.isArray(r.slots)?[...new Set(r.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(r.forecast,50),0,100)};};
     const cleanArticles=list=>{const seen=new Set(),o=[];if(Array.isArray(list))for(const r of list){
       const c=cleanArticle(r);if(c&&!seen.has(c.id)){seen.add(c.id);o.push(c);if(o.length>=2)break;}}return o;};
@@ -1516,7 +1517,7 @@ button[data-cooldown] { opacity: .6; }
     out.time.lastOutcome=typeof tm.lastOutcome==="string"?tm.lastOutcome.slice(0,340):base.time.lastOutcome;
     const cl=isObj(raw&&raw.collapse)?raw.collapse:{};
     const cleanCollapse=a=>{if(!isObj(a)||!own(COLLAPSE_LAWS,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,34);
+      const progress=clamp(int(a.progress,0),0,35);
       return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(a.forecast,50),0,100)};};
@@ -1532,7 +1533,7 @@ button[data-cooldown] { opacity: .6; }
     const at=isObj(raw&&raw.atlas)?raw.atlas:{};
     const cleanEntries=list=>Array.isArray(list)?[...new Set(list.filter(id=>own(ATLAS_ENTRIES,id)))].slice(0,8):[];
     const cleanAtlasActive=a=>{if(!isObj(a)||!own(ATLAS_ENTRIES,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,34);
+      const progress=clamp(int(a.progress,0),0,35);
       return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[]};};
     out.atlas={...base.atlas,...at};
@@ -1593,7 +1594,7 @@ button[data-cooldown] { opacity: .6; }
       stance:own(WEATHER_STANCES,wt.archived.stance)?wt.archived.stance:"none"}:null;
     out.weather.lastOutcome=typeof wt.lastOutcome==="string"?wt.lastOutcome.slice(0,340):base.weather.lastOutcome;
     const cleanSeries=(catalog)=>a=>{if(!isObj(a)||!own(catalog,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,34);
+      const progress=clamp(int(a.progress,0),0,35);
       return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(a.forecast,50),0,100)};};
@@ -1626,8 +1627,8 @@ button[data-cooldown] { opacity: .6; }
     out.universes.lastOutcome=typeof un.lastOutcome==="string"?un.lastOutcome.slice(0,340):base.universes.lastOutcome;
     const br=isObj(raw&&raw.bossRegulator)?raw.bossRegulator:{};
     const cleanBoss=a=>{if(!isObj(a)||!own(REGULATOR_RULES,a.id))return null;
-      const progress=clamp(int(a.progress,0),0,34);
-      return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
+      const progress=clamp(int(a.progress,0),0,35);
+      return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress+(a.anchored?2:0)+1),
       slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       forecast:clamp(num(a.forecast,50),0,100),
       target:clamp(int(a.target,REGULATOR_RULES[a.id].target),Math.max(1,REGULATOR_RULES[a.id].target-4),REGULATOR_RULES[a.id].target),
@@ -2011,7 +2012,7 @@ button[data-cooldown] { opacity: .6; }
         lv.bond=clamp(lv.bond+reward,0,12);bondGained+=reward;lv.requestsDone++;
         if(lv.awaitingRecovery){lv.recoveries++;lv.awaitingRecovery=false;}
         let extra="";
-        if(req.stance==="feed"){state.parts+=2;lv.satiety=clamp(lv.satiety+6,0,100);extra="+2 części, sytość +6%";}
+        if(req.stance==="feed"){state.parts+=1;lv.satiety=clamp(lv.satiety+6,0,100);extra="+1 część, sytość +6%";}
         else if(req.stance==="train"){lv.burn=clamp(lv.burn+6,0,100);lv.satiety=clamp(lv.satiety-6,0,100);
           if(layers.topology.enabled)layers.topology.binder=clamp(layers.topology.binder+1,0,999);extra="+1 Spoiwo, wysiłek: oparzenie +6%, sytość -6%";}
         else if(req.stance==="heal"){state.heat=clamp(state.heat-12,0,100);lv.burn=clamp(lv.burn-25,0,100);
@@ -3127,8 +3128,8 @@ button[data-cooldown] { opacity: .6; }
     if(b.profile==="route")perf+=((outcome.topologyEdges||[]).length>=2?1.2:-0.5)+(slot===3?-0.7:0);
     if(b.profile==="cool")perf+=(heat<45?1:heat>85?-1.4:0);
     if(outcome.material===prof.material)perf+=0.3;
-    b.perf+=perf;b.perfBalls++;b.progress++;
-    if(b.progress<b.need)return{ok:true,progress:b.progress,need:b.need,phase:"testing"};
+    b.perf+=perf;b.perfBalls++;if(!outcome.reserved)b.progress++;
+    if(b.perfBalls<b.need)return{ok:true,progress:b.progress,need:b.need,phase:"testing"};
     const forecast=factoryForecast(state,b.profile,b.size);
     const perfAvg=b.perf/Math.max(1,b.perfBalls);
     const diversity=b.slots.length;
@@ -3666,7 +3667,7 @@ button[data-cooldown] { opacity: .6; }
         if(!outcome.reserved)tm.ballsLeft--;
         if(tm.mode==="slow"){state.heat=clamp(state.heat-2,0,100);tm.interventions++;}
         else if(tm.mode==="fast"){state.heat=clamp(state.heat+2,0,100);tm.interventions++;
-          if(tm.manualBalls%7===0){state.parts+=1;tm.partsFromFast++;}}
+          if(tm.manualBalls%14===0){state.parts+=1;tm.partsFromFast++;}}
         if(tm.ballsLeft<=0){const doneMode=tm.mode;tm.mode="normal";tm.rewindLeft=0;
           tm.lastOutcome=`Tryb ${(own(TIME_MODES,doneMode)?TIME_MODES[doneMode]:undefined).name} wygasł po serii: czas zwykły, bez kary za nieobecność.`;
           detail=tm.lastOutcome;emitEvent(state,"time.expired","time",detail);}
@@ -3697,7 +3698,7 @@ button[data-cooldown] { opacity: .6; }
           detail=tm.lastOutcome;emitEvent(state,"time.rewound","time",detail);
         }else r.breaches++;
       }
-      r.progress++;
+      if(!outcome.reserved)r.progress++;
       if(r.breaches>def.maxBreaches||r.progress>=35)finished.push(r);
     }
     for(const r of finished){
@@ -3771,7 +3772,7 @@ button[data-cooldown] { opacity: .6; }
       detail:`${def.glyph} ${def.name}: PRAWO ${def.law}; warunek: ${def.condition}, cel ${def.target} trafień w 35 ręcznych kulkach. `+
         `ZOSTAJE: atlas, blueprinty, Legitymacja, build i konto. ZNIKA: koszt ${cost.parts} części i ${cost.precedent} Precedensów, `+
         `tryb czasu wraca do zwykłego, ciepło startuje z 35%. Prognoza spełnienia ok. ${forecast}%. `+
-        `Sukces: +${def.reward} części, +2 Legitymacji i wpis atlasu ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name} jako wybór. `+
+        `Sukces: +${Math.max(3,def.reward-Math.floor(cl.collapses/3)*2)} części (maleje przy powtarzaniu), +2 Legitymacji i wpis atlasu ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name} jako wybór. `+
         `Porażka nie kasuje buildu ani atlasu; brak kolapsu i odmowa zostają strategią.`};
   }
   function applyCollapse(state,choice){
@@ -3863,7 +3864,7 @@ button[data-cooldown] { opacity: .6; }
     if(at.enabled&&atlasUnlocked(state)){
       at.manualBalls++;
       if(at.active){
-        const a=at.active;a.progress++;
+        const a=at.active;if(!outcome.reserved)a.progress++;
         if(a.id==="atlas_cool"){state.heat=clamp(state.heat-1,0,100);at.interventions++;
           if(heat<60){a.hits++;if(a.hits%14===0)state.parts+=1;}}
         else if(a.id==="atlas_route"&&edges>=2){a.hits++;at.interventions++;
@@ -3892,7 +3893,7 @@ button[data-cooldown] { opacity: .6; }
     else if(a.id==="edge_collapse")hit=slot===0||slot===6;
     if(hit)a.hits++;
     if(a.id==="diversity_collapse")a.hits=a.slots.length;
-    a.progress++;
+    if(!outcome.reserved)a.progress++;
     if(a.progress>=35){
       cl.active=null;
       const fulfilled=a.hits>=def.target;
@@ -4376,7 +4377,7 @@ button[data-cooldown] { opacity: .6; }
         else if(a.id==="hot_orbit"){hit=heat>=55;state.heat=clamp(state.heat+2,0,100);ob.interventions++;
           if(a.progress%10===9)state.parts+=1;}
         if(hit)a.hits++;
-        a.progress++;
+        if(!outcome.reserved)a.progress++;
         if(a.progress>=35){
           ob.active=null;
           if(a.hits>=def.target){const rp=Math.max(3,8-Math.floor(ob.completed/3)*2);ob.completed++;state.parts+=rp;
@@ -4402,7 +4403,7 @@ button[data-cooldown] { opacity: .6; }
         else if(a.id==="cool_echo")hit=heat<60;
         if(hit)a.hits++;
         if(a.id==="diversity_echo")a.hits=a.slots.length;
-        a.progress++;
+        if(!outcome.reserved)a.progress++;
         if(a.progress>=35){
           ec.active=null;
           if(a.hits>=def.target){const rp=Math.max(3,8-Math.floor(ec.completed/3)*2);ec.completed++;state.parts+=rp;
@@ -4466,7 +4467,7 @@ button[data-cooldown] { opacity: .6; }
       detail:`${def.glyph} ${def.name}: REGUŁA ${def.condition}, cel ${target} trafień w 35 ręcznych kulkach`+
         `${br.targetRelief?` (obniżony o ${br.targetRelief} po porażce — informacja zwrotna Regulatora)`:""}. `+
         `${def.desc} Prognoza ok. ${forecast}%. Koszt przyjęcia: ${cost.parts} części i ${cost.precedent} Precedensów. `+
-        `Nagroda: +${id==="edge_tax"||id==="diversity_audit"?12:8} części, +3 Precedensy, +2 Legitymacji. Interwencje w serii: wentylacja 3 części (-12% ciepła, maks. 3), `+
+        `Nagroda: +${Math.max(3,(id==="edge_tax"||id==="diversity_audit"?12:8)-Math.floor(br.wins/3)*2)} części (maleje przy powtarzaniu), +3 Precedensy, +2 Legitymacji. Interwencje w serii: wentylacja 3 części (-12% ciepła, maks. 3), `+
         `kotwica 2 Precedensy (+2 trafienia, raz), skupienie 3 części (następne trafienie liczy się podwójnie${id==="diversity_audit"?"; w audycie różnorodności niedostępne, bo trafienia to różne sloty":""}). `+
         `Odmowa bez kary i powrót później; porażka bez kasowania buildu, cel spada o 2 przy powrocie. Offline nie wygrywa bossa.`};
   }
@@ -4541,7 +4542,7 @@ button[data-cooldown] { opacity: .6; }
       if(!hit){state.coins=Math.max(0,state.coins-2);br.interventions++;}}
     if(hit){a.hits+=a.focus?2:1;if(a.focus)a.focus=0;}
     if(a.id==="diversity_audit")a.hits=a.slots.length+(a.anchored?2:0);
-    a.progress++;
+    if(!outcome.reserved)a.progress++;
     if(a.progress<35)return null;
     br.active=null;
     if(a.hits>=a.target){
@@ -6761,6 +6762,15 @@ button[data-cooldown] { opacity: .6; }
       if (layers.market.ballsLeft > 0) layers.market.ballsLeft -= 1;
       if (layers.weather.ballsLeft > 0) layers.weather.ballsLeft -= 1;
       if (layers.recursion.seal > 0) layers.recursion.seal -= 1;
+      // Debug16: postep serii rezerwowany przy zrzucie - kill przed settle
+      // nie pozwala cherry-pickowac tylko trafien (settle nie podwaja).
+      for (const r of layers.constitution.rules || []) r.progress = (r.progress || 0) + 1;
+      if (layers.collapse.active) layers.collapse.active.progress = (layers.collapse.active.progress || 0) + 1;
+      if (layers.atlas.active) layers.atlas.active.progress = (layers.atlas.active.progress || 0) + 1;
+      if (layers.orbits.active) layers.orbits.active.progress = (layers.orbits.active.progress || 0) + 1;
+      if (layers.echoes.active) layers.echoes.active.progress = (layers.echoes.active.progress || 0) + 1;
+      if (layers.bossRegulator.active) layers.bossRegulator.active.progress = (layers.bossRegulator.active.progress || 0) + 1;
+      if (layers.factory.batch && layers.factory.batch.phase === "testing") layers.factory.batch.progress = (layers.factory.batch.progress || 0) + 1;
     }
     return { ok: true, heatGain, overheated: state.heat >= 100, reserved,
       contractId: state.activeContract ? state.activeContract.id : null };
