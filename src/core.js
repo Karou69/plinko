@@ -322,10 +322,10 @@
       need:7,volume:1,defect:0.15,quality:4,costMult:1,spread:11,
       desc:"Stałe tempo i standardowa kontrola: punkt odniesienia fabryki."},
     fast:{id:"fast",name:"Szybka",glyph:"»",tempo:"szybkie",material:"light",qc:"luźna",
-      need:5,volume:1.42,defect:0.25,quality:-4,costMult:0.85,spread:16,
+      need:5,volume:1.18,defect:0.32,quality:-4,costMult:1.0,spread:16,
       desc:"Szybka taśma, lekki materiał, luźna kontrola: dużo stołów, realne wady i reklamacje."},
     route:{id:"route",name:"Tkacka",glyph:"⌁",tempo:"trasowe",material:"copper",qc:"trasowa",
-      need:7,volume:1.06,defect:0.19,quality:2,costMult:1.05,spread:12,
+      need:7,volume:1.15,defect:0.19,quality:2,costMult:0.95,spread:12,
       desc:"Linia pod blueprint tras: jakość rośnie z trasami ≥2 krawędzi, środek psuje partię. Tożsamość Tkaczy."},
     cool:{id:"cool",name:"Chłodna",glyph:"✚",tempo:"chłodne",material:"heavy",qc:"temperaturowa",
       need:8,volume:0.96,defect:0.13,quality:3,costMult:1.12,spread:9,
@@ -634,7 +634,7 @@
         archived:null,applied:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
       market:{enabled:true,unlockedEver:false,prices:null,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Rynek otworzy się po kolapsie, wpisie atlasu, po 11 prestiżach albo przy 3200 Iskrach. Ceny epoki zobaczysz przed serią; offline daje raport, nie transakcje.",
-        archived:null,epoch:0,ballsLeft:35,tradesLeft:3,trades:0,hedge:null,refused:0,
+        archived:null,epoch:0,ballsLeft:35,tradesLeft:3,trades:0,hedge:null,refused:0,impact:0,
         manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastTrade:null},
       weather:{enabled:true,unlockedEver:false,forecast:null,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Pogoda otworzy się z rynkiem: prognoza epoki i następnej przed serią, postawa zmienia ryzyko, odmowa bez kary.",
@@ -1119,14 +1119,15 @@
       out.market[k]=clamp(int(mk[k],0),0,1000000000);
     out.market.ballsLeft=clamp(int(mk.ballsLeft,35),0,35);
     out.market.tradesLeft=clamp(int(mk.tradesLeft,3),0,3);
+    out.market.impact=clamp(int(mk.impact,0),-6,6);
     // Debug10: hedge/lastTrade tylko z prawdziwa cena swojej epoki;
     // importowana cena 999 placila ~3k monet za darmo przy zmianie epoki.
     const cleanHedge=(h,epoch)=>isObj(h)&&int(h.epoch,-1)===epoch&&
-      int(h.price,-1)===marketPriceAt(epoch).sell?{price:marketPriceAt(epoch).sell,epoch}:null;
+      int(h.price,-1)>=marketPriceAt(epoch).sell-6&&int(h.price,-1)<=marketPriceAt(epoch).sell?{price:int(h.price,0),epoch}:null;
     out.market.hedge=cleanHedge(mk.hedge,out.market.epoch);
     out.market.lastTrade=isObj(mk.lastTrade)&&["sell","buy"].includes(mk.lastTrade.kind)&&
       int(mk.lastTrade.epoch,-1)>=0&&int(mk.lastTrade.epoch,-1)<=out.market.epoch&&
-      int(mk.lastTrade.price,-1)===marketPriceAt(int(mk.lastTrade.epoch,0))[mk.lastTrade.kind]?
+      Math.abs(int(mk.lastTrade.price,-1)-marketPriceAt(int(mk.lastTrade.epoch,0))[mk.lastTrade.kind])<=6?
       {kind:mk.lastTrade.kind,price:int(mk.lastTrade.price,0),
        epoch:int(mk.lastTrade.epoch,0)}:null;
     out.market.manualBallsAtRefuse=clamp(int(mk.manualBallsAtRefuse,-999),-999,1000000000);
@@ -3265,7 +3266,7 @@
       cn.rules=cn.rules.filter(x=>x!==r);
       const fulfilled=r.hits>=def.target&&r.breaches<=def.maxBreaches;
       if(fulfilled){
-        cn.fulfilled++;cn.legitimacy=clamp(cn.legitimacy+3,0,99);state.parts+=12;layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);let bonus="";if(r.id==="cool_head"){layers.dreams.lucidity=clamp(layers.dreams.lucidity+2,0,12);state.parts+=6;bonus=" Bonus chłodu: +6 części, +2 Świadomości snu.";}else if(r.id==="open_routes"){layers.topology.binder=clamp((layers.topology.binder||0)+4,0,999);state.parts+=6;bonus=" Bonus tras: +6 części, +4 Spoiwa.";}else if(r.id==="edge_rights"){state.parts+=4;bonus=" Bonus krawędzi: +4 części.";}else if(r.id==="chain_oath"){layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);bonus=" Bonus łańcucha: +2 Precedensy.";}
+        const rewardParts=Math.max(4,12-Math.floor(cn.fulfilled/3)*2);cn.fulfilled++;cn.legitimacy=clamp(cn.legitimacy+3,0,99);state.parts+=rewardParts;layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);let bonus="";if(r.id==="cool_head"){layers.dreams.lucidity=clamp(layers.dreams.lucidity+2,0,12);state.parts+=6;bonus=" Bonus chłodu: +6 części, +2 Świadomości snu.";}else if(r.id==="open_routes"){layers.topology.binder=clamp((layers.topology.binder||0)+4,0,999);state.parts+=6;bonus=" Bonus tras: +6 części, +4 Spoiwa.";}else if(r.id==="edge_rights"){state.parts+=4;bonus=" Bonus krawędzi: +4 części.";}else if(r.id==="chain_oath"){layers.contractClauses.precedent=clamp(layers.contractClauses.precedent+2,0,99);bonus=" Bonus łańcucha: +2 Precedensy.";}
         let recovered=false;
         if(cn.awaitingRecovery){cn.recoveries++;cn.awaitingRecovery=false;recovered=true;}
         cn.lastOutcome=`${def.name} spełniony: ${r.hits}/${def.target} trafień, naruszenia ${r.breaches}/${def.maxBreaches} `+
@@ -3516,8 +3517,9 @@
     return WEATHER_KIND_IDS[Math.floor(frac*WEATHER_KIND_IDS.length)%WEATHER_KIND_IDS.length];
   }
   function marketPrices(state){
-    const mk=ensureLayers(state).market,cur=marketPriceAt(mk.epoch),nextSell=marketForecastAt(mk.epoch+1),next={sell:nextSell,buy:nextSell+3};
-    return{epoch:mk.epoch,ballsLeft:mk.ballsLeft,partsSell:cur.sell,partsBuy:cur.buy,
+    const mk=ensureLayers(state).market,base=marketPriceAt(mk.epoch),impact=clamp(int(mk.impact,0),-6,6);
+    const cur={sell:Math.max(4,base.sell+impact),buy:Math.max(6,base.buy+impact)},nextSell=marketForecastAt(mk.epoch+1),next={sell:nextSell,buy:nextSell+3};
+    return{epoch:mk.epoch,ballsLeft:mk.ballsLeft,partsSell:cur.sell,partsBuy:cur.buy,impact,
       nextSell:next.sell,nextBuy:next.buy,trend:next.sell>cur.sell?"rośnie":next.sell<cur.sell?"spada":"stoi",
       tradesLeft:mk.tradesLeft,lot:5};
   }
@@ -3570,7 +3572,7 @@
       let coinsDelta=0;
       if(raw==="sell"){state.parts-=5;coinsDelta=pr.partsSell*5;state.coins+=coinsDelta;}
       else{state.coins-=pr.partsBuy*5;coinsDelta=-pr.partsBuy*5;state.parts+=5;}
-      mk.tradesLeft--;mk.trades++;mk.decisions++;mk.interventions++;mk.unlockedEver=true;
+      mk.tradesLeft--;mk.trades++;mk.impact=clamp((mk.impact||0)+(raw==="sell"?-2:2),-6,6);mk.decisions++;mk.interventions++;mk.unlockedEver=true;
       mk.lastTrade={kind:raw,price:raw==="sell"?pr.partsSell:pr.partsBuy,epoch:mk.epoch};
       mk.lastOutcome=raw==="sell"
         ?`Rynek: sprzedano 5 części po ${pr.partsSell} = +${coinsDelta} monet. Transakcji w epoce zostało ${mk.tradesLeft}.`
@@ -3693,7 +3695,7 @@
           if(bad){mk.failures++;mk.awaitingRecovery=true;}
           else if(good&&mk.awaitingRecovery){mk.recoveries++;mk.awaitingRecovery=false;}
         }
-        mk.epoch++;mk.ballsLeft=35;mk.tradesLeft=3;mk.prices=marketPrices(state);
+        mk.epoch++;mk.ballsLeft=35;mk.tradesLeft=3;mk.impact=0;mk.prices=marketPrices(state);
         mk.lastOutcome=`Rynek: nowa epoka ${mk.epoch}, sprzedaż ${mk.prices.partsSell}, kupno ${mk.prices.partsBuy}, następna sprzedaż ${mk.prices.nextSell}.`+
           (hedgePay?` Zabezpieczenie dopłaciło ${hedgePay} monet.`:"")+
           (mk.awaitingRecovery?" Ostatnia transakcja była zła względem nowej ceny; build bez strat, powrót to trafiona decyzja w kolejnej epoce.":"");
@@ -3938,10 +3940,10 @@
         a.progress++;
         if(a.progress>=35){
           ob.active=null;
-          if(a.hits>=def.target){ob.completed++;state.parts+=8;
+          if(a.hits>=def.target){const rp=Math.max(3,8-Math.floor(ob.completed/3)*2);ob.completed++;state.parts+=rp;
             let recovered=false;
             if(ob.awaitingRecovery){ob.recoveries++;ob.awaitingRecovery=false;recovered=true;}
-            ob.lastOutcome=`${def.name} spełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +8 części.${recovered?" Powrót po złej orbicie zaliczony.":""}`;
+            ob.lastOutcome=`${def.name} spełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +${rp} części.${recovered?" Powrót po złej orbicie zaliczony.":""}`;
             emitEvent(state,"orbits.fulfilled","orbits",ob.lastOutcome);
           }else{ob.failures++;ob.awaitingRecovery=true;
             ob.lastOutcome=`${def.name} niespełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). Build bez strat; powrót to kolejna orbita albo odmowa.`;
@@ -3964,11 +3966,11 @@
         a.progress++;
         if(a.progress>=35){
           ec.active=null;
-          if(a.hits>=def.target){ec.completed++;state.parts+=8;
+          if(a.hits>=def.target){const rp=Math.max(3,8-Math.floor(ec.completed/3)*2);ec.completed++;state.parts+=rp;
             if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+1,0,99);
             let recovered=false;
             if(ec.awaitingRecovery){ec.recoveries++;ec.awaitingRecovery=false;recovered=true;}
-            ec.lastOutcome=`${def.name} spełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +8 części, +1 Legitymacji.${recovered?" Powrót po złym echu zaliczony.":""}`;
+            ec.lastOutcome=`${def.name} spełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +${rp} części, +1 Legitymacji.${recovered?" Powrót po złym echu zaliczony.":""}`;
             emitEvent(state,"echoes.fulfilled","echoes",ec.lastOutcome);
           }else{ec.failures++;ec.awaitingRecovery=true;
             ec.lastOutcome=`${def.name} niespełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). Build bez strat; powrót to kolejne echo albo odmowa.`;
