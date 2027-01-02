@@ -41,11 +41,11 @@
 
   // ---------- Zapis i migracja ----------
   function loadGame() {
-    let legacyText = null;
+    let legacyText = null, legacyKey = null;
     for (const key of C.LEGACY_KEYS) {
       try {
         const v = localStorage.getItem(key);
-        if (v) { legacyText = v; break; }
+        if (v) { legacyText = v; legacyKey = key; break; }
       } catch (_) {}
     }
     let raw = null;
@@ -72,7 +72,7 @@
       try { localStorage.setItem(C.SAVE_KEY + "_oversize_backup", raw.slice(0, 2000000)); } catch (_) {}
     }
     if (!raw && legacyText && state.migratedFrom) {
-      try { localStorage.setItem(C.LEGACY_KEYS[0] + "_backup", legacyText); } catch (_) {}
+      try { localStorage.setItem((legacyKey || C.LEGACY_KEYS[0]) + "_backup", legacyText); } catch (_) {}
     }
     return state;
   }
@@ -276,7 +276,7 @@
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
-      f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav;
+      f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav * (ball.gravityScale || 1);
       i32[off + 7] = 1; i32[off + 8] = 0;
       i32[off + 9] = ball.fieldInside ? 1 : 0; i32[off + 10] = 0;
       f32[off + 11] = ball.fieldTime || 0;

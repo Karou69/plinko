@@ -10,6 +10,9 @@ function rich(){const s=C.defaultState(0);s.contractsDone=48;s.prestiges=7;s.spa
 // Pelne persony powstana z wdzeniem etapu w simulate-personas.mjs.
 const api=["constitutionUnlocked", "constitutionConfig", "previewConstitutionRule", "applyConstitutionRule", "timeUnlocked", "timeConfig", "previewTimeChange", "applyTimeChange"];
 const missing=api.filter(name=>typeof C[name]!=="function");
+check("API kompletne",missing.length===0,missing.join(","));
 if(missing.length)console.log("BRAK API P11 konstytucja+czas: "+missing.join(", ")+" (etap niewdrozony, persony nieudawane)");
 else console.log("API P11 konstytucja+czas kompletne: "+api.join(", "));
 console.log("GAP REPORT P11 konstytucja+czas OK");
+
+if(failed)process.exit(1);

@@ -10,6 +10,9 @@ function rich(){const s=C.defaultState(0);s.contractsDone=48;s.prestiges=7;s.spa
 // Pelne persony powstana z wdzeniem etapu w simulate-personas.mjs.
 const api=["marketUnlocked", "marketConfig", "previewMarket", "applyMarketChoice", "weatherUnlocked", "weatherConfig", "previewWeather", "applyWeatherChoice"];
 const missing=api.filter(name=>typeof C[name]!=="function");
+check("API kompletne",missing.length===0,missing.join(","));
 if(missing.length)console.log("BRAK API P13 rynek+pogoda: "+missing.join(", ")+" (etap niewdrozony, persony nieudawane)");
 else console.log("API P13 rynek+pogoda kompletne: "+api.join(", "));
 console.log("GAP REPORT P13 rynek+pogoda OK");
+
+if(failed)process.exit(1);

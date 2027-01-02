@@ -49,7 +49,7 @@ html[data-theme="amoled"] .theme-btn{color:var(--accent);border-color:rgba(232,1
 html[data-theme="amoled"] .toast{background:#000}
 .toast.show{opacity:1;transform:none}
 .material-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.material-btn{min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--btn);padding:6px 3px;font-size:11px;line-height:1.25;color:var(--muted)}
+.material-btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--btn);padding:6px 3px;font-size:11px;line-height:1.25;color:var(--muted)}
 .material-btn strong{display:block;font-size:12px;color:var(--text);font-weight:600}
 .material-btn.active{border-color:var(--accent);color:var(--accent)}
 .material-btn.active strong{color:var(--accent)}
@@ -65,7 +65,7 @@ html[data-theme="amoled"] .drop-btn{background:#000;color:var(--accent);border:1
 .action-row small{font-weight:500;opacity:.75}
 .control-hint{display:none}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);flex:0 0 auto;border-top:1px solid var(--line)}
-.tabs button{min-height:46px;position:relative;color:var(--faint);font-size:12px;font-weight:600}
+.tabs button{min-height:48px;position:relative;color:var(--faint);font-size:12px;font-weight:600}
 .tabs button span{display:block}
 .tabs button.active{color:var(--text)}
 .tabs button.active::after{content:"";position:absolute;left:50%;bottom:6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
@@ -86,7 +86,7 @@ html[data-theme="amoled"] .panel{box-shadow:none}
 .card p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
 .card .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--muted)}
-.primary-btn,.ghost-btn,.danger-btn{min-height:42px;border-radius:12px;padding:8px 14px;font-weight:650;margin-top:10px}
+.primary-btn,.ghost-btn,.danger-btn{min-height:48px;border-radius:12px;padding:8px 14px;font-weight:650;margin-top:10px}
 .primary-btn{background:var(--accent);color:var(--accent-ink)}
 html[data-theme="amoled"] .primary-btn{background:#000;color:var(--accent);border:1px solid var(--accent)}
 .ghost-btn{border:1px solid var(--line2);color:var(--muted)}
@@ -104,7 +104,7 @@ html[data-theme="amoled"] .primary-btn{background:#000;color:var(--accent);borde
 .choice-card h4{margin:0 0 5px;font-size:14px;font-weight:650}
 .choice-card p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
 .tree-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
-.tree-tabs button{flex:0 0 auto;min-height:38px;border-radius:999px;border:1px solid var(--line);color:var(--muted);padding:7px 13px;font-weight:600}
+.tree-tabs button{flex:0 0 auto;min-height:48px;border-radius:999px;border:1px solid var(--line);color:var(--muted);padding:7px 13px;font-weight:600}
 .tree-tabs button.active{border-color:var(--accent);color:var(--accent)}
 .node{position:relative}
 .node.owned h4{color:var(--green)}
@@ -122,7 +122,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
 @media (max-height:760px){
   .topbar h1{font-size:17px}.topbar p{display:none}.icon-btn{width:32px;height:32px}.theme-btn{height:32px}
   .contract-banner p{-webkit-line-clamp:1}
-  .material-btn{min-height:38px}.secondary-btn,.drop-btn{min-height:46px}.tabs button{min-height:42px}
+  .material-btn{min-height:48px}.secondary-btn,.drop-btn{min-height:48px}.tabs button{min-height:48px}
 }
 @media (max-height:950px){.aim-row{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -216,5 +216,5 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 .layer-details{margin:8px 0;border:1px solid var(--line2);border-radius:11px;padding:0 10px}
 .layer-details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:650}
 
-.contract-banner .goal-btn{min-height:40px;margin-top:4px}
+.contract-banner .goal-btn{min-height:48px;margin-top:4px}
 .topbar{padding-top:2px}

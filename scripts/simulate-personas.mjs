@@ -1945,7 +1945,7 @@ function runBossPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
     if(!strat.rule){if(C.applyBossRegulator(s,"refuse").ok)decisions++;return;}
     let rule=strat.rule;
     if(rule==="adaptive")rule=C.REGULATOR_RULE_IDS.slice().sort((a,b)=>
-      C.previewBossRegulator(s,b).forecast-C.previewBossRegulator(s,a).forecast)[0];
+      C.previewBossRegulator(s,a).forecast-C.previewBossRegulator(s,b).forecast)[0];
     if(C.applyBossRegulator(s,rule).ok)decisions++;
   };
   const slotWeights={fast:[.06,.12,.2,.24,.2,.12,.06],safe:[.04,.12,.22,.24,.22,.12,.04],
@@ -2015,6 +2015,8 @@ console.log(`Ablacja boss seed80: n=${bossAblN}`);
 console.log(`Ablacja Regulatora: wynik ${bossOn.toFixed(2)} vs bez ${bossOff.toFixed(2)}, decyzje/35 ${C.decisionRate(bossDecOn,70).toFixed(1)} vs ${C.decisionRate(bossDecOff,70).toFixed(1)}`);
 assert.ok(bossWithin130.length>=4,"co najmniej 4 strategie bossa w 130% optimum");
 assert.ok(Math.max(...Object.values(bossWins))/80<=0.6,"jedna strategia bossa nie dominuje ponad 60%");
+assert.ok(bossWins.edge>=5,"edge Regulatora wygrywa >=5/80");
+assert.ok(bossWins.adaptive>=5,"adaptive Regulatora wygrywa >=5/80");
 assert.ok(bossWins.refuse>=5,"odmowa Regulatora wygrywa >=5/80 seedów");
 assert.ok(bossWithin130.length===6,"wszystkie strategie bossa w 130% optimum");
 assert.ok(bossAvg.adaptive>=bossOptimum/1.1,"adaptacyjna bossa srednia w 110% optimum (remisy wygranych z centrum)");

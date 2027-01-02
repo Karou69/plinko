@@ -56,7 +56,7 @@ html[data-theme="amoled"] .theme-btn{color:var(--accent);border-color:rgba(232,1
 html[data-theme="amoled"] .toast{background:#000}
 .toast.show{opacity:1;transform:none}
 .material-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.material-btn{min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--btn);padding:6px 3px;font-size:11px;line-height:1.25;color:var(--muted)}
+.material-btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--btn);padding:6px 3px;font-size:11px;line-height:1.25;color:var(--muted)}
 .material-btn strong{display:block;font-size:12px;color:var(--text);font-weight:600}
 .material-btn.active{border-color:var(--accent);color:var(--accent)}
 .material-btn.active strong{color:var(--accent)}
@@ -72,7 +72,7 @@ html[data-theme="amoled"] .drop-btn{background:#000;color:var(--accent);border:1
 .action-row small{font-weight:500;opacity:.75}
 .control-hint{display:none}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);flex:0 0 auto;border-top:1px solid var(--line)}
-.tabs button{min-height:46px;position:relative;color:var(--faint);font-size:12px;font-weight:600}
+.tabs button{min-height:48px;position:relative;color:var(--faint);font-size:12px;font-weight:600}
 .tabs button span{display:block}
 .tabs button.active{color:var(--text)}
 .tabs button.active::after{content:"";position:absolute;left:50%;bottom:6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
@@ -93,7 +93,7 @@ html[data-theme="amoled"] .panel{box-shadow:none}
 .card p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
 .card .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--muted)}
-.primary-btn,.ghost-btn,.danger-btn{min-height:42px;border-radius:12px;padding:8px 14px;font-weight:650;margin-top:10px}
+.primary-btn,.ghost-btn,.danger-btn{min-height:48px;border-radius:12px;padding:8px 14px;font-weight:650;margin-top:10px}
 .primary-btn{background:var(--accent);color:var(--accent-ink)}
 html[data-theme="amoled"] .primary-btn{background:#000;color:var(--accent);border:1px solid var(--accent)}
 .ghost-btn{border:1px solid var(--line2);color:var(--muted)}
@@ -111,7 +111,7 @@ html[data-theme="amoled"] .primary-btn{background:#000;color:var(--accent);borde
 .choice-card h4{margin:0 0 5px;font-size:14px;font-weight:650}
 .choice-card p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
 .tree-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
-.tree-tabs button{flex:0 0 auto;min-height:38px;border-radius:999px;border:1px solid var(--line);color:var(--muted);padding:7px 13px;font-weight:600}
+.tree-tabs button{flex:0 0 auto;min-height:48px;border-radius:999px;border:1px solid var(--line);color:var(--muted);padding:7px 13px;font-weight:600}
 .tree-tabs button.active{border-color:var(--accent);color:var(--accent)}
 .node{position:relative}
 .node.owned h4{color:var(--green)}
@@ -129,7 +129,7 @@ footer button{background:none;border:0;color:var(--muted);text-decoration:underl
 @media (max-height:760px){
   .topbar h1{font-size:17px}.topbar p{display:none}.icon-btn{width:32px;height:32px}.theme-btn{height:32px}
   .contract-banner p{-webkit-line-clamp:1}
-  .material-btn{min-height:38px}.secondary-btn,.drop-btn{min-height:46px}.tabs button{min-height:42px}
+  .material-btn{min-height:48px}.secondary-btn,.drop-btn{min-height:48px}.tabs button{min-height:48px}
 }
 @media (max-height:950px){.aim-row{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -223,7 +223,7 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 .layer-details{margin:8px 0;border:1px solid var(--line2);border-radius:11px;padding:0 10px}
 .layer-details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:650}
 
-.contract-banner .goal-btn{min-height:40px;margin-top:4px}
+.contract-banner .goal-btn{min-height:48px;margin-top:4px}
 .topbar{padding-top:2px}
 
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
@@ -281,7 +281,7 @@ button[data-cooldown] { opacity: .6; }
   .heat-track { margin-top: 2px; }
   .contract-banner { height: 4.1rem; flex-basis: 4.1rem; }
   .contract-banner .banner-inner { max-height: 4.1rem; }
-  .material-btn { min-height: 44px; }
+  .material-btn { min-height: 48px; }
   .secondary-btn, .drop-btn { min-height: 48px; }
   .tabs button { min-height: 48px; }
 }
@@ -377,8 +377,12 @@ button[data-cooldown] { opacity: .6; }
   const SAVE_KEY = "plinko_imperium_rebuild_v8";
   const LEGACY_KEYS = [
     "plinko_imperium_ad_v7",
-    "plinko_imperium_ad_v6",
-    "plinko_imperium_prestige_v3"
+    "plinko_imperium_opt_v6",
+    "plinko_imperium_prog_v5",
+    "plinko_imperium_20layers_v4",
+    "plinko_imperium_prestige_v3",
+    "plinko_imperium_minimal_v2",
+    "plinko_imperium_prestige_v2"
   ];
 
   const BOARD = Object.freeze({
@@ -4414,7 +4418,7 @@ button[data-cooldown] { opacity: .6; }
     if(a.progress<35)return null;
     br.active=null;
     if(a.hits>=a.target){
-      br.wins++;state.parts+=8;layers.contractClauses.precedent+=3;
+      br.wins++;state.parts+=8+(a.id==="edge_tax"?4:0);layers.contractClauses.precedent+=3;
       if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
       let recovered=false;
       if(br.awaitingRecovery){br.recoveries++;br.awaitingRecovery=false;recovered=true;}
@@ -5384,7 +5388,7 @@ button[data-cooldown] { opacity: .6; }
   function sanitizeState(raw, now) {
     const base = defaultState(now);
     if (!isObj(raw)) return base;
-    const s = { ...base, ...raw };
+    const s = { ...base }; for (const k of Object.keys(raw)) { if (Object.hasOwn(base,k)) s[k]=raw[k]; else if (typeof raw[k]==="string"&&raw[k].length<=256) s[k]=raw[k]; }
     s.version = SAVE_VERSION;
     s.coins = clamp(int(s.coins, base.coins), 0, 1e15);
     s.parts = clamp(int(s.parts, base.parts), 0, 1e12);
@@ -5698,7 +5702,7 @@ button[data-cooldown] { opacity: .6; }
       title: "", desc: ""
     };
     if (type === "earn") {
-      c.target = Math.round((boss ? 58 : 34) * Math.pow(1.16, stage - 1) * balls / 7);
+      c.target = Math.round((boss ? 58 : 34) * (1 + 0.16 * (stage - 1)) * Math.pow(1.02, stage - 1) * balls / 7);
       c.title = boss ? "Boss: kasa albo nic" : "Zarabiaj pod presją";
       c.desc = `Zdobądź ${c.target} monet w ${balls} kulkach.`;
     } else if (type === "precision") {
@@ -5711,7 +5715,7 @@ button[data-cooldown] { opacity: .6; }
       c.title = boss ? "Boss: próba sekwencji" : "Sekwencja toru";
       c.desc = "W trakcie kontraktu, w kolejności: " + c.sequence.map((x) => x === "center" ? "środek" : (own(MODULES,x)?MODULES[x]:undefined).name.toLowerCase()).join(" → ") + ".";
     } else if (type === "heat") {
-      c.target = Math.round((boss ? 40 : 24) * Math.pow(1.16, stage - 1) * balls / 7);
+      c.target = Math.round((boss ? 40 : 24) * (1 + 0.16 * (stage - 1)) * Math.pow(1.02, stage - 1) * balls / 7);
       c.title = boss ? "Boss: gorący reaktor" : "Gra na granicy";
       c.desc = `Zdobądź ${c.target} monet, kończąc kulki przy cieple co najmniej 30%. Przegrzanie kończy kontrakt.`;
     } else if (type === "bet") {
@@ -5721,7 +5725,7 @@ button[data-cooldown] { opacity: .6; }
       c.desc = `Przewidujesz strefę: ${c.zone === "left" ? "lewa" : c.zone === "right" ? "prawa" : "środek"}. Traf ją ${c.target} razy w limicie kulek.`;
     } else {
       c.material = rng() < 0.5 ? "heavy" : "light";
-      c.target = Math.round((boss ? 42 : 24) * Math.pow(1.16, stage - 1) * balls / 7);
+      c.target = Math.round((boss ? 42 : 24) * (1 + 0.16 * (stage - 1)) * Math.pow(1.02, stage - 1) * balls / 7);
       c.title = boss ? "Boss: materiał" : "Test materiału";
       c.desc = `Zdobądź ${c.target} monet kulkami: ${(own(MATERIALS,c.material)?MATERIALS[c.material]:undefined).name.toLowerCase()}. Inne kulki nie liczą się do celu.`;
     }
@@ -7796,11 +7800,11 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
 
   // ---------- Zapis i migracja ----------
   function loadGame() {
-    let legacyText = null;
+    let legacyText = null, legacyKey = null;
     for (const key of C.LEGACY_KEYS) {
       try {
         const v = localStorage.getItem(key);
-        if (v) { legacyText = v; break; }
+        if (v) { legacyText = v; legacyKey = key; break; }
       } catch (_) {}
     }
     let raw = null;
@@ -7827,7 +7831,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       try { localStorage.setItem(C.SAVE_KEY + "_oversize_backup", raw.slice(0, 2000000)); } catch (_) {}
     }
     if (!raw && legacyText && state.migratedFrom) {
-      try { localStorage.setItem(C.LEGACY_KEYS[0] + "_backup", legacyText); } catch (_) {}
+      try { localStorage.setItem((legacyKey || C.LEGACY_KEYS[0]) + "_backup", legacyText); } catch (_) {}
     }
     return state;
   }
@@ -8031,7 +8035,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
-      f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav;
+      f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav * (ball.gravityScale || 1);
       i32[off + 7] = 1; i32[off + 8] = 0;
       i32[off + 9] = ball.fieldInside ? 1 : 0; i32[off + 10] = 0;
       f32[off + 11] = ball.fieldTime || 0;
@@ -10251,7 +10255,7 @@ function initUiFinal(doc = document) {
     const label = btn.textContent || "";
     const match = label.match(/(?:stawka|-\s?)(\d+)\s*monet/);
     const cost = Number(btn.dataset.cost || (match ? match[1] : 0));
-    const balance = Number(String((doc.getElementById("coinsLabel") || {}).textContent || "0").replace(/[^\d]/g, ""));
+    const balance = Number((window.__plinkoTest && window.__plinkoTest.state && window.__plinkoTest.state.coins) || 0);
     if (cost) {
       const now = Date.now();
       while (spendLog.length && now - spendLog[0].at > 10000) spendLog.shift();

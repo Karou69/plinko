@@ -9,8 +9,12 @@
   const SAVE_KEY = "plinko_imperium_rebuild_v8";
   const LEGACY_KEYS = [
     "plinko_imperium_ad_v7",
-    "plinko_imperium_ad_v6",
-    "plinko_imperium_prestige_v3"
+    "plinko_imperium_opt_v6",
+    "plinko_imperium_prog_v5",
+    "plinko_imperium_20layers_v4",
+    "plinko_imperium_prestige_v3",
+    "plinko_imperium_minimal_v2",
+    "plinko_imperium_prestige_v2"
   ];
 
   const BOARD = Object.freeze({
@@ -4046,7 +4050,7 @@
     if(a.progress<35)return null;
     br.active=null;
     if(a.hits>=a.target){
-      br.wins++;state.parts+=8;layers.contractClauses.precedent+=3;
+      br.wins++;state.parts+=8+(a.id==="edge_tax"?4:0);layers.contractClauses.precedent+=3;
       if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
       let recovered=false;
       if(br.awaitingRecovery){br.recoveries++;br.awaitingRecovery=false;recovered=true;}
@@ -5016,7 +5020,7 @@
   function sanitizeState(raw, now) {
     const base = defaultState(now);
     if (!isObj(raw)) return base;
-    const s = { ...base, ...raw };
+    const s = { ...base }; for (const k of Object.keys(raw)) { if (Object.hasOwn(base,k)) s[k]=raw[k]; else if (typeof raw[k]==="string"&&raw[k].length<=256) s[k]=raw[k]; }
     s.version = SAVE_VERSION;
     s.coins = clamp(int(s.coins, base.coins), 0, 1e15);
     s.parts = clamp(int(s.parts, base.parts), 0, 1e12);
@@ -5330,7 +5334,7 @@
       title: "", desc: ""
     };
     if (type === "earn") {
-      c.target = Math.round((boss ? 58 : 34) * Math.pow(1.16, stage - 1) * balls / 7);
+      c.target = Math.round((boss ? 58 : 34) * (1 + 0.16 * (stage - 1)) * Math.pow(1.02, stage - 1) * balls / 7);
       c.title = boss ? "Boss: kasa albo nic" : "Zarabiaj pod presją";
       c.desc = `Zdobądź ${c.target} monet w ${balls} kulkach.`;
     } else if (type === "precision") {
@@ -5343,7 +5347,7 @@
       c.title = boss ? "Boss: próba sekwencji" : "Sekwencja toru";
       c.desc = "W trakcie kontraktu, w kolejności: " + c.sequence.map((x) => x === "center" ? "środek" : (own(MODULES,x)?MODULES[x]:undefined).name.toLowerCase()).join(" → ") + ".";
     } else if (type === "heat") {
-      c.target = Math.round((boss ? 40 : 24) * Math.pow(1.16, stage - 1) * balls / 7);
+      c.target = Math.round((boss ? 40 : 24) * (1 + 0.16 * (stage - 1)) * Math.pow(1.02, stage - 1) * balls / 7);
       c.title = boss ? "Boss: gorący reaktor" : "Gra na granicy";
       c.desc = `Zdobądź ${c.target} monet, kończąc kulki przy cieple co najmniej 30%. Przegrzanie kończy kontrakt.`;
     } else if (type === "bet") {
@@ -5353,7 +5357,7 @@
       c.desc = `Przewidujesz strefę: ${c.zone === "left" ? "lewa" : c.zone === "right" ? "prawa" : "środek"}. Traf ją ${c.target} razy w limicie kulek.`;
     } else {
       c.material = rng() < 0.5 ? "heavy" : "light";
-      c.target = Math.round((boss ? 42 : 24) * Math.pow(1.16, stage - 1) * balls / 7);
+      c.target = Math.round((boss ? 42 : 24) * (1 + 0.16 * (stage - 1)) * Math.pow(1.02, stage - 1) * balls / 7);
       c.title = boss ? "Boss: materiał" : "Test materiału";
       c.desc = `Zdobądź ${c.target} monet kulkami: ${(own(MATERIALS,c.material)?MATERIALS[c.material]:undefined).name.toLowerCase()}. Inne kulki nie liczą się do celu.`;
     }

@@ -53,7 +53,7 @@ button[data-cooldown] { opacity: .6; }
   .heat-track { margin-top: 2px; }
   .contract-banner { height: 4.1rem; flex-basis: 4.1rem; }
   .contract-banner .banner-inner { max-height: 4.1rem; }
-  .material-btn { min-height: 44px; }
+  .material-btn { min-height: 48px; }
   .secondary-btn, .drop-btn { min-height: 48px; }
   .tabs button { min-height: 48px; }
 }
