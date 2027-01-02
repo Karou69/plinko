@@ -19,25 +19,7 @@
   window.addEventListener("resize", fitBoard);
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitBoard).observe(boardWrap);
   window.addEventListener("orientationchange", () => setTimeout(fitBoard, 60));
-  // Audyt layoutu do symulacji: wysokości chrome z CSS, reszta dla planszy.
-  globalThis.__plinkoLayout = function (vw, vh, insetTop, insetBottom) {
-    const short = vh <= 760;
-    // Domyślnie symulowany pasek statusu + gesty POCO; na urządzeniu insets
-    // dokłada natywny shell i env(safe-area-inset-*).
-    const padTop = 6 + (insetTop == null ? 26 : insetTop);
-    const padBottom = 6 + (insetBottom == null ? 16 : insetBottom), gap = 6;
-    const topbar = short ? 36 : 42, resources = 46, heat = short ? 34 : 52;
-    const banner = short ? 132 : 156, controls = vh <= 950 ? (short ? 92 : 102) : 132, tabs = short ? 42 : 46;
-    const chrome = padTop + padBottom + topbar + resources + heat + banner + controls + tabs + gap * 7;
-    const boardH = Math.max(0, vh - chrome);
-    const boardW = Math.min(vw - 16, boardH * 420 / 640);
-    const usedBoardH = boardW * 640 / 420;
-    const boardTop = padTop + topbar + resources + heat + banner + gap * 4;
-    return { vw, vh, titleTop: padTop, boardW: Math.round(boardW), boardH: Math.round(usedBoardH),
-      boardTop, boardBottom: Math.round(boardTop + usedBoardH),
-      controlsBottom: vh - padBottom - tabs - gap, tabsBottom: vh - padBottom,
-      fits: boardTop + usedBoardH + controls + tabs + gap * 3 + padBottom <= vh + 1 };
-  };
+  // Layout mierzy harness screenshotow na prawdziwym DOM (CSSOM), nie stala tabela.
 
   // ---------- Zapis i migracja ----------
   function loadGame() {
@@ -119,7 +101,14 @@
       // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
       const prev = localStorage.getItem(C.SAVE_KEY);
       if (prev && prev !== text) { try { const pv=JSON.parse(prev); if(pv&&typeof pv==="object"&&Object.keys(pv).length>3) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
-      localStorage.setItem(C.SAVE_KEY, text);
+      try { localStorage.setItem(C.SAVE_KEY, text); }
+      catch (_) {
+        // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
+        for (const k of [C.SAVE_KEY + "_corrupt_backup", C.SAVE_KEY + "_oversize_backup"])
+          try { localStorage.removeItem(k); } catch (_) {}
+        localStorage.setItem(C.SAVE_KEY, text);
+      }
+      save._quotaToast = false;
     }
     catch (_) { if (typeof toast === "function" && !save._quotaToast) { save._quotaToast = true; toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w zakładce Prestiż.", 6000); } }
   }
@@ -1531,7 +1520,7 @@
         return `<div class="card"><h4>${g.icon} ${esc(g.name)} ${owned ? "×" + owned : ""}</h4><p>${esc(g.desc)}</p>
           <div class="meta"><span class="pill">${g.coinsPerSec} monet/s${g.partsPerMin ? " · " + g.partsPerMin + " części/min" : ""}</span>
           <span class="pill">Kamienie milowe ×2 przy 10/25/50/100</span></div>
-          <button class="primary-btn" data-action="buy-generator" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
+          <button class="primary-btn" data-action="buy-generator" data-cost="${cost}" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
             ${state.coins < cost ? `Brakuje ${fmt(cost - state.coins)} monet` : `Kup ${esc(g.name)} za ${fmt(cost)} monet`}</button></div>`;
       }).join("")}
       ${nextGen ? `<div class="locked-card"><h4>🔒 ${esc(nextGen.name)}</h4><p>Odblokuje się, gdy wejdziesz na etap ${nextGen.unlockStage}. Kolejne generatory pokażą się stopniowo.</p></div>` : ""}
@@ -1610,7 +1599,7 @@
         ? `${ownCat(C.MODULES,placed.type).icon} ${esc(ownCat(C.MODULES,placed.type).name)} — ${esc(ownCat(C.MODULES,placed.type).desc)}`
         : "Puste. Wybierz moduł z listy i postaw go tutaj."}</p>
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
-          <button class="ghost-btn" data-action="repair-module" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
+          <button class="ghost-btn" data-action="repair-module" data-cost="${C.repairCost(state, selectedSocket)}" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
         : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
@@ -1662,7 +1651,7 @@
             const switching = state.upgrades[pair.id] && !selected;
             const cost = switching ? Math.ceil(o.cost * 0.45) : o.cost;
             return `<div class="choice-card ${selected ? "selected" : ""}"><h4>${o.icon} ${esc(o.name)}</h4><p>${esc(o.desc)}</p>
-              <button class="primary-btn" data-action="upgrade" data-pair="${pair.id}" data-id="${o.id}"
+              <button class="primary-btn" data-action="upgrade" data-cost="${cost}" data-pair="${pair.id}" data-id="${o.id}"
                 ${selected || state.coins < cost || (switching && state.parts < 2) ? "disabled" : ""}>${selected ? "Wybrane" : switching ? `Zmień na ${esc(o.name)}: ${cost} monet + 2 części` : `Wybierz ${esc(o.name)} za ${cost} monet`}</button></div>`;
           }).join("")}</div>`).join("");
     } else {
@@ -2333,6 +2322,7 @@
     const evolution = offlineReport.evolutionHypothesis ? " " + offlineReport.evolutionHypothesis.detail : "";
     toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly}${living}${evolution} Mutacje czekają w Kontraktach.`, 12000);
     if (offlineReport.calibrationTarget > 0 && !state.activeContract) {
+      state.offers = state.offers.filter((o) => !String(o.id || "").startsWith("calibration_"));
       state.offers.unshift({
         id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
         title: "Seria kalibracyjna", desc: `Zarób ${offlineReport.calibrationTarget} monet w 5 kulkach. Cel liczony z symulacji twojego stołu i mediany wypłat, nie z dochodu dyżuru.`,
@@ -2340,6 +2330,7 @@
         ballsLeft: 5, totalBalls: 5, progress: 0, target: offlineReport.calibrationTarget,
         material: null, sequence: null, zone: null, edges: 0, edgeLimit: 99, stage: state.stage
       });
+      state.offers = state.offers.slice(0, 3);
       refreshUI();
     }
   } else if (state.migratedFrom && state.drops === 0) {

@@ -61,3 +61,7 @@ button[data-cooldown] { opacity: .6; }
   .secondary-btn, .drop-btn { min-height: 48px; }
   .tabs button { min-height: 48px; }
 }
+
+/* Debug8 font130: zwiniety banner pokazuje tylko kicker+tytul+opis;
+   kolejne akapity (postep kontraktu itd.) nie moga wystawiac pol linii. */
+.contract-banner.ui-banner-collapsed .banner-inner p:nth-of-type(n+2) { display: none; }

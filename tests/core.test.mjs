@@ -2649,3 +2649,16 @@ test("Debug7: kill-before-settle zjada limit kontraktu, settle nie zjada drugi r
   const p2 = C.sanitizeState({ layers: { recursion: { pending: { ...base, innerAttempts: 2 } } } }, 0).layers.recursion.pending;
   assert.equal(p2.phase, "choice2"); assert.equal(p2.innerMult, 0.1); assert.equal(p2.innerSlotIndex, 2);
 });
+
+test("Debug8: capy lifetime/import i zegar offline wstecz", () => {
+  const s = C.sanitizeState({ coins: 1e18, prestiges: 1e15, researchData: 1e15,
+    challengeTokens: 1e15, contractsDone: 1e15, drops: 1e18, lifetimeCoins: 1e20 }, 0);
+  assert.ok(s.prestiges <= 1e9 && s.researchData <= 1e6 && s.challengeTokens <= 1e6);
+  assert.ok(s.contractsDone <= 1e9 && s.drops <= 1e12 && s.lifetimeCoins <= 9e15);
+  const r = C.defaultState(0); r.coins = 5000; r.lastSavedAt = 5000000;
+  const a = C.applyOffline(r, 1000000);
+  assert.equal(a.seconds, 0); assert.equal(r.coins, 5000);
+  const r2 = C.defaultState(0); r2.offlineAgeSeconds = 100000; r2.lastSavedAt = 1000000;
+  const a2 = C.applyOffline(r2, 1000000 + 3600 * 1000);
+  assert.ok(a2.seconds > 0 && r2.offlineAgeSeconds > 90000, "wiek offline nie resetuje sie");
+});

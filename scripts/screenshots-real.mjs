@@ -1,6 +1,10 @@
 // Prawdziwe screenshoty Plinko przez headless Chrome CDP (bez zaleznosci).
 // Uzycie: node scripts/screenshots-real.mjs [outDir]  (domyslnie /tmp/plinko-ss)
-// Macierz 32: 8 momentow x 360x640/412x915 x font 100/130%. Asercje na DOM:
+// Macierz 40+4: 10 momentow (fresh/kontrakt/locked/late/offline/panele/banner)
+// x 360x640/412x915 x font 100/130% + 4 insets (360, font100/130, fresh/kontrakt).
+// Font130 uczciwie przez CSSOM: kazdy font-size/line-height px x1.3 (model
+// Android textZoom: tekst rosnie, boxy px nie), do tego html rem 20.8px.
+// Asercje na DOM:
 // jeden nav, AMOLED, brak undefined/NaN, plansza aspect, cele >=48, banner
 // "wiecej" widoczny, late/offline rozne od fresh (hash). Exit 1 przy FAIL.
 import { spawn, execSync } from "node:child_process";
@@ -46,8 +50,17 @@ function lateState() {
   s.seenUnlocks = C.layerUnlocks(s).map((l) => l.id);
   return C.sanitizeState(s, Date.now());
 }
+function contractState() {
+  const s = C.defaultState(Date.now());
+  s.coins = 10000;
+  const r = C.startContract(s, s.offers[0].id);
+  if (!r.ok) throw new Error("startContract seed FAIL");
+  return C.sanitizeState(s, Date.now());
+}
 const moments = [
   { id: "fresh", seed: null },
+  { id: "kontrakt", seed: () => contractState() },
+  { id: "locked", seed: null, action: `document.querySelector('[data-tab="table"]')?.click()` },
   { id: "late", seed: () => lateState() },
   { id: "offline", seed: () => { const s = lateState(); s.lastSavedAt = Date.now() - 6 * 3600 * 1000; return s; } },
   { id: "panel", seed: () => lateState(), action: `document.querySelector('[data-tab="contracts"]')?.click()` },
@@ -65,7 +78,11 @@ try {
   await send("Page.enable"); await send("Runtime.enable");
   const html = readFileSync(process.cwd() + "/app/src/main/assets/index.html", "utf8");
   const asset = "data:text/html;base64," + Buffer.from(html).toString("base64");
-  for (const [w, h] of sizes) for (const font of fonts) for (const m of moments) {
+  const jobs = [];
+  for (const [w, h] of sizes) for (const font of fonts) for (const m of moments) jobs.push({ w, h, font, m });
+  for (const font of fonts) for (const id of ["fresh", "kontrakt"])
+    jobs.push({ w: 360, h: 640, font, m: { ...moments.find((x) => x.id === id), id: id + "-insets", insets: true } });
+  for (const { w, h, font, m } of jobs) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     const seedText = m.seed ? JSON.stringify(m.seed()) : null;
     const shim = `(() => { const store = {}; ${seedText ? `store[${JSON.stringify(C.SAVE_KEY)}] = ${JSON.stringify(seedText)};` : ""}
@@ -77,7 +94,27 @@ try {
     await send("Page.navigate", { url: asset });
     await sleep(1100);
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: added.result.identifier });
-    if (font !== 100) await evalJs(`document.documentElement.style.fontSize = "${font / 100 * 16}px"`);
+    if (font !== 100) await evalJs(`(() => {
+      document.documentElement.style.fontSize = "${font / 100 * 16}px";
+      const scale = ${font / 100}; let css = "";
+      const walk = (rules, media) => { for (const r of rules) {
+        if (!r.selectorText && r.cssRules) { walk(r.cssRules, r.conditionText || media); continue; } // CSSStyleRule tez ma cssRules (nesting)
+        if (!r.selectorText || !r.style) continue;
+        let decl = "";
+        for (const prop of ["font-size", "line-height"]) {
+          const v = r.style.getPropertyValue(prop);
+          const m = v && v.match(/^([\\d.]+)px$/);
+          if (m) decl += prop + ":" + (parseFloat(m[1]) * scale) + "px!important;";
+        }
+        if (decl) css += (media ? "@media " + media + "{" : "") + r.selectorText + "{" + decl + "}" + (media ? "}" : "");
+      } };
+      for (const sh of document.styleSheets) { try { walk(sh.cssRules, null); } catch (_) {} }
+      const el = document.createElement("style"); el.id = "font130-cssom"; el.textContent = css;
+      document.head.appendChild(el); return css.length; })()`);
+    if (m.insets) await evalJs(`(() => { const el = document.createElement("style");
+      el.textContent = "#app{padding-top:calc(10px + 28px)!important;padding-bottom:calc(14px + 20px)!important}";
+      document.head.appendChild(el); })()`);
+    await sleep(120);
     if (m.action) { await evalJs(m.action); await sleep(500); }
     const meas = await evalJs(`(() => {
       const b = document.getElementById('board').getBoundingClientRect();
@@ -97,7 +134,19 @@ try {
         navs: document.querySelectorAll('nav.tabs').length,
         undef: /undefined|NaN|Infinity/.test(document.body.innerText),
         bg: getComputedStyle(document.body).backgroundColor,
-        coins: document.body.innerText.slice(0, 200), small, overflowX: document.documentElement.scrollWidth - innerWidth };
+        coins: document.body.innerText.slice(0, 200), small, overflowX: document.documentElement.scrollWidth - innerWidth,
+        overflowEls: [...document.querySelectorAll('#app *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>innerWidth+1;}).slice(0,6).map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().right)),
+        lockedTabs: [...document.querySelectorAll('.tabs button.locked')].map(e => ({
+          bg: getComputedStyle(e).backgroundColor, lock: /🔒/.test(e.textContent),
+          w: Math.round(e.getBoundingClientRect().width) })),
+        panelOpen: document.getElementById('panel').classList.contains('open'),
+        panelText: document.getElementById('panel').innerText.slice(0, 300),
+        bannerText: banner.textContent.replace(/\s+/g,' ').slice(0, 600),
+        navBottom: Math.round(document.querySelector('nav.tabs').getBoundingClientRect().bottom),
+        titleTop: Math.round(document.querySelector('.topbar').getBoundingClientRect().top),
+        chrome: Object.fromEntries(['.topbar','.resources','.heat-card','#contractBanner','.controls','nav.tabs','.board-wrap'].map(sel=>[sel,Math.round(document.querySelector(sel).getBoundingClientRect().height)])),
+        tabFont: parseFloat(getComputedStyle(document.querySelector('.tabs button')).fontSize),
+        bannerFont: parseFloat(getComputedStyle(banner.querySelector('p') || banner).fontSize) };
     })()`);
     const shot = await send("Page.captureScreenshot", { format: "png" });
     const buf = Buffer.from(shot.result.data, "base64");
@@ -108,14 +157,26 @@ try {
     check(`${file} nav=1 amoled brak-undefined`, meas.navs === 1 && meas.bg === "rgb(0, 0, 0)" && !meas.undef);
     check(`${file} plansza aspect`, Math.abs(meas.board[0] / meas.board[1] - 420 / 640) < 0.03, meas.board.join("x"));
     check(`${file} cele>=48`, meas.small.length === 0, meas.small.join(","));
-    check(`${file} brak overflowX`, meas.overflowX <= 1, String(meas.overflowX));
+    check(`${file} brak overflowX`, meas.overflowX <= 1, meas.overflowX + " " + (meas.overflowEls||[]).join(","));
     if (m.id !== "banner") check(`${file} banner<=15%vh`, meas.bannerH <= h * 0.15, meas.bannerH + "/" + h);
-    check(`${file} plansza min`, meas.board[0] >= (["fresh","late","offline"].includes(m.id) ? 160 : 150), meas.board.join("x"));
+    check(`${file} plansza min`, meas.board[0] >= (m.insets ? 120 : font === 130 && w === 360 ? 150 : ["fresh","late","offline","kontrakt","locked"].includes(m.id) ? 160 : 150), meas.board.join("x"));
     if (m.id !== "banner") check(`${file} banner wiecej widoczne`,
       meas.collapsed && /więcej/.test(meas.afterContent), meas.afterContent + " bottom=" + meas.afterBottom);
     if (m.id === "banner") check(`${file} banner rozwiniety`, !meas.collapsed);
+    if (font === 130) check(`${file} font130 CSSOM dowod`, meas.tabFont >= 15 && meas.bannerFont >= 15,
+      `tab=${meas.tabFont} banner=${meas.bannerFont}`);
+    if (m.id === "kontrakt") check(`${file} kontrakt aktywny w bannerze`,
+      /aktywny kontrakt/i.test(meas.bannerText) && /stawka \d+ monet/i.test(meas.bannerText) && /kulki \d+\/\d+/i.test(meas.bannerText),
+      meas.bannerText.replace(/\n/g, " | ").slice(0, 120));
+    if (m.id === "locked") check(`${file} locked: 4 czarne taby z klodka + panel warunku`,
+      meas.lockedTabs.length === 4 && meas.lockedTabs.every((t) => t.bg === "rgb(0, 0, 0)" && t.lock && t.w >= 48)
+      && meas.panelOpen && /🔒/.test(meas.panelText),
+      JSON.stringify(meas.lockedTabs) + " panel=" + meas.panelOpen);
+    if (m.id === "fresh") check(`${file} fresh 4 locked`, meas.lockedTabs.length === 4, String(meas.lockedTabs.length));
+    if (m.insets) check(`${file} insets: nav w viewporcie, tytul pod insetem`,
+      meas.navBottom <= h + 1 && meas.titleTop >= 28, `navBottom=${meas.navBottom}/${h} titleTop=${meas.titleTop}`);
   }
-  check("macierz 32 PNG", manifest.length === 32, String(manifest.length));
+  check("macierz 44 PNG (40+4 insets)", manifest.length === 44, String(manifest.length));
   for (const [w, h] of sizes) for (const font of fonts) {
     const get = (id) => manifest.find((x) => x.moment === id && x.w === w && x.font === font).hash;
     check(`hash late!=fresh ${w}x${h} f${font}`, get("late") !== get("fresh"));

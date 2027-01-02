@@ -226,6 +226,28 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 .contract-banner .goal-btn{min-height:48px;margin-top:4px}
 .topbar{padding-top:2px}
 
+/* Debug8 font130 CSSOM: nav nie moze wychodzic poza 360px przy textZoom 130%.
+   Locked tab pokazuje sama klodke (etykieta i tak byla czarna na czarnym,
+   ale jej min-content rozpychal grid). Odblokowane etykiety: ellipsis. */
+.tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.tabs button{min-width:0;padding:0 2px}
+.tabs button>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs button.locked>span{font-size:0;line-height:1}
+.tabs button.locked .lock{font-size:20px;margin:0}
+.tabs button.locked .lock-text{display:none!important}
+.material-btn{min-width:0}
+.material-btn strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.heat-head{min-width:0}
+.heat-head span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Debug8: heat/controls nie zawijaja sie przy font130 (plansza 120 -> >150). */
+.heat-head{flex-wrap:nowrap}
+.heat-head strong,.heat-head span:last-child{white-space:nowrap}
+.material-btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.secondary-btn,.drop-btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.resources strong,.resources small{white-space:nowrap}
+.topbar h1,.topbar p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar>div{min-width:0}
+
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
 :root { --ui-bg: #000; }
 body.ui-amoled { background: #000; }
@@ -289,6 +311,10 @@ button[data-cooldown] { opacity: .6; }
   .secondary-btn, .drop-btn { min-height: 48px; }
   .tabs button { min-height: 48px; }
 }
+
+/* Debug8 font130: zwiniety banner pokazuje tylko kicker+tytul+opis;
+   kolejne akapity (postep kontraktu itd.) nie moga wystawiac pol linii. */
+.contract-banner.ui-banner-collapsed .banner-inner p:nth-of-type(n+2) { display: none; }
 </style>
   </head>
 <body>
@@ -5412,14 +5438,16 @@ button[data-cooldown] { opacity: .6; }
     s.stage = clamp(int(s.stage, 1), 1, 99);
     s.signals = clamp(int(s.signals, 0), 0, 3);
     s.highestStage = clamp(Math.max(s.stage, int(s.highestStage, s.stage)), 1, 999);
-    s.runCoins = Math.max(0, int(s.runCoins, 0));
-    s.lifetimeCoins = Math.max(0, int(s.lifetimeCoins, 0));
-    s.contractsDone = Math.max(0, int(s.contractsDone, 0));
-    s.contractsFailed = Math.max(0, int(s.contractsFailed, 0));
-    s.bossesDone = Math.max(0, int(s.bossesDone, 0));
-    s.drops = Math.max(0, int(s.drops, 0));
-    s.centerHits = Math.max(0, int(s.centerHits, 0));
-    s.overheats = Math.max(0, int(s.overheats, 0));
+    // Debug8 (audyt historii P2-1): liczniki lifetime tez maja capy, import
+    // wymaksowanego stanu nie moze dawac wartosci spoza bezpiecznych intow.
+    s.runCoins = clamp(int(s.runCoins, 0), 0, 9e15);
+    s.lifetimeCoins = clamp(int(s.lifetimeCoins, 0), 0, 9e15);
+    s.contractsDone = clamp(int(s.contractsDone, 0), 0, 1e9);
+    s.contractsFailed = clamp(int(s.contractsFailed, 0), 0, 1e9);
+    s.bossesDone = clamp(int(s.bossesDone, 0), 0, 1e9);
+    s.drops = clamp(int(s.drops, 0), 0, 1e12);
+    s.centerHits = clamp(int(s.centerHits, 0), 0, 1e12);
+    s.overheats = clamp(int(s.overheats, 0), 0, 1e9);
     s.materials = { heavy: 0, light: 0, copper: 0, ...(isObj(s.materials) ? s.materials : {}) };
     for (const k of Object.keys(s.materials)) { if (!["heavy","light","copper"].includes(k)) delete s.materials[k]; else s.materials[k] = clamp(int(s.materials[k], 0), 0, 999); }
     s.ownedModules = isObj(s.ownedModules) ? { ...s.ownedModules } : {};
@@ -5442,7 +5470,7 @@ button[data-cooldown] { opacity: .6; }
     if (!(own(DOCTRINES,s.doctrine)?DOCTRINES[s.doctrine]:undefined)) s.doctrine = null;
     s.sparks = clamp(int(s.sparks, 0), 0, 1000000000000);
     s.cores = clamp(int(s.cores, 0), 0, 1e9);
-    s.prestiges = clamp(int(s.prestiges, 0), 0, 1000000000000);
+    s.prestiges = clamp(int(s.prestiges, 0), 0, 1000000000); // cel: miliony, nie biliony
     if (!(own(GALAXIES,s.galaxy)?GALAXIES[s.galaxy]:undefined)) s.galaxy = "none";
     s.galaxiesDone = Array.isArray(s.galaxiesDone) ? s.galaxiesDone.filter((g) => (own(GALAXIES,g)?GALAXIES[g]:undefined)) : [];
     s.automation = { ...base.automation, ...(isObj(s.automation) ? s.automation : {}) };
@@ -5489,7 +5517,7 @@ button[data-cooldown] { opacity: .6; }
       const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
       s.trees[treeId] = owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id));
     }
-    s.challengeTokens = Math.max(0, int(s.challengeTokens, 0));
+    s.challengeTokens = clamp(int(s.challengeTokens, 0), 0, 1000000);
     s.mastery = isObj(s.mastery) ? s.mastery : {};
     s.mastery.modules = isObj(s.mastery.modules) ? { ...s.mastery.modules } : {};
     s.mastery.materials = isObj(s.mastery.materials) ? { ...s.mastery.materials } : {};
@@ -5497,7 +5525,7 @@ button[data-cooldown] { opacity: .6; }
     for (const k of Object.keys(s.mastery.materials)) { if (!own(MATERIALS,k)) delete s.mastery.materials[k]; else s.mastery.materials[k] = clamp(int(s.mastery.materials[k], 0), 0, 1000000); }
     s.doctrineRuns = isObj(s.doctrineRuns) ? { ...s.doctrineRuns } : {};
     for (const k of Object.keys(s.doctrineRuns)) { if (!own(DOCTRINES,k)) delete s.doctrineRuns[k]; else s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999); }
-    s.researchData = Math.max(0, int(s.researchData, 0));
+    s.researchData = clamp(int(s.researchData, 0), 0, 1000000);
     if (!(own(DUTY_MODES,s.dutyMode)?DUTY_MODES[s.dutyMode]:undefined)) s.dutyMode = "safe";
     s.theme = s.theme === "dark" ? "dark" : "amoled";
     if (!(own(MUTATIONS,s.activeMutation)?MUTATIONS[s.activeMutation]:undefined)) s.activeMutation = null;
@@ -7821,25 +7849,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   window.addEventListener("resize", fitBoard);
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitBoard).observe(boardWrap);
   window.addEventListener("orientationchange", () => setTimeout(fitBoard, 60));
-  // Audyt layoutu do symulacji: wysokości chrome z CSS, reszta dla planszy.
-  globalThis.__plinkoLayout = function (vw, vh, insetTop, insetBottom) {
-    const short = vh <= 760;
-    // Domyślnie symulowany pasek statusu + gesty POCO; na urządzeniu insets
-    // dokłada natywny shell i env(safe-area-inset-*).
-    const padTop = 6 + (insetTop == null ? 26 : insetTop);
-    const padBottom = 6 + (insetBottom == null ? 16 : insetBottom), gap = 6;
-    const topbar = short ? 36 : 42, resources = 46, heat = short ? 34 : 52;
-    const banner = short ? 132 : 156, controls = vh <= 950 ? (short ? 92 : 102) : 132, tabs = short ? 42 : 46;
-    const chrome = padTop + padBottom + topbar + resources + heat + banner + controls + tabs + gap * 7;
-    const boardH = Math.max(0, vh - chrome);
-    const boardW = Math.min(vw - 16, boardH * 420 / 640);
-    const usedBoardH = boardW * 640 / 420;
-    const boardTop = padTop + topbar + resources + heat + banner + gap * 4;
-    return { vw, vh, titleTop: padTop, boardW: Math.round(boardW), boardH: Math.round(usedBoardH),
-      boardTop, boardBottom: Math.round(boardTop + usedBoardH),
-      controlsBottom: vh - padBottom - tabs - gap, tabsBottom: vh - padBottom,
-      fits: boardTop + usedBoardH + controls + tabs + gap * 3 + padBottom <= vh + 1 };
-  };
+  // Layout mierzy harness screenshotow na prawdziwym DOM (CSSOM), nie stala tabela.
 
   // ---------- Zapis i migracja ----------
   function loadGame() {
@@ -7921,7 +7931,14 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
       const prev = localStorage.getItem(C.SAVE_KEY);
       if (prev && prev !== text) { try { const pv=JSON.parse(prev); if(pv&&typeof pv==="object"&&Object.keys(pv).length>3) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
-      localStorage.setItem(C.SAVE_KEY, text);
+      try { localStorage.setItem(C.SAVE_KEY, text); }
+      catch (_) {
+        // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
+        for (const k of [C.SAVE_KEY + "_corrupt_backup", C.SAVE_KEY + "_oversize_backup"])
+          try { localStorage.removeItem(k); } catch (_) {}
+        localStorage.setItem(C.SAVE_KEY, text);
+      }
+      save._quotaToast = false;
     }
     catch (_) { if (typeof toast === "function" && !save._quotaToast) { save._quotaToast = true; toast("Zapis nie zmieścił się w pamięci przeglądarki. Wyeksportuj zapis w zakładce Prestiż.", 6000); } }
   }
@@ -9333,7 +9350,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         return `<div class="card"><h4>${g.icon} ${esc(g.name)} ${owned ? "×" + owned : ""}</h4><p>${esc(g.desc)}</p>
           <div class="meta"><span class="pill">${g.coinsPerSec} monet/s${g.partsPerMin ? " · " + g.partsPerMin + " części/min" : ""}</span>
           <span class="pill">Kamienie milowe ×2 przy 10/25/50/100</span></div>
-          <button class="primary-btn" data-action="buy-generator" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
+          <button class="primary-btn" data-action="buy-generator" data-cost="${cost}" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
             ${state.coins < cost ? `Brakuje ${fmt(cost - state.coins)} monet` : `Kup ${esc(g.name)} za ${fmt(cost)} monet`}</button></div>`;
       }).join("")}
       ${nextGen ? `<div class="locked-card"><h4>🔒 ${esc(nextGen.name)}</h4><p>Odblokuje się, gdy wejdziesz na etap ${nextGen.unlockStage}. Kolejne generatory pokażą się stopniowo.</p></div>` : ""}
@@ -9412,7 +9429,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         ? `${ownCat(C.MODULES,placed.type).icon} ${esc(ownCat(C.MODULES,placed.type).name)} — ${esc(ownCat(C.MODULES,placed.type).desc)}`
         : "Puste. Wybierz moduł z listy i postaw go tutaj."}</p>
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
-          <button class="ghost-btn" data-action="repair-module" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
+          <button class="ghost-btn" data-action="repair-module" data-cost="${C.repairCost(state, selectedSocket)}" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
         : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
@@ -9464,7 +9481,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
             const switching = state.upgrades[pair.id] && !selected;
             const cost = switching ? Math.ceil(o.cost * 0.45) : o.cost;
             return `<div class="choice-card ${selected ? "selected" : ""}"><h4>${o.icon} ${esc(o.name)}</h4><p>${esc(o.desc)}</p>
-              <button class="primary-btn" data-action="upgrade" data-pair="${pair.id}" data-id="${o.id}"
+              <button class="primary-btn" data-action="upgrade" data-cost="${cost}" data-pair="${pair.id}" data-id="${o.id}"
                 ${selected || state.coins < cost || (switching && state.parts < 2) ? "disabled" : ""}>${selected ? "Wybrane" : switching ? `Zmień na ${esc(o.name)}: ${cost} monet + 2 części` : `Wybierz ${esc(o.name)} za ${cost} monet`}</button></div>`;
           }).join("")}</div>`).join("");
     } else {
@@ -10135,6 +10152,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const evolution = offlineReport.evolutionHypothesis ? " " + offlineReport.evolutionHypothesis.detail : "";
     toast(`Dyżur ${mins} min (${Math.round(offlineReport.efficiency * 100)}%): +${fmt(offlineReport.coins)} monet, +${offlineReport.parts} części, +${offlineReport.researchData || 0} danych, +${offlineReport.balls} kulek${offlineReport.capped ? " (limit czasu)" : ""}.${hist}${seq}${anomaly}${living}${evolution} Mutacje czekają w Kontraktach.`, 12000);
     if (offlineReport.calibrationTarget > 0 && !state.activeContract) {
+      state.offers = state.offers.filter((o) => !String(o.id || "").startsWith("calibration_"));
       state.offers.unshift({
         id: "calibration_" + Date.now(), type: "earn", boss: false, rule: null,
         title: "Seria kalibracyjna", desc: `Zarób ${offlineReport.calibrationTarget} monet w 5 kulkach. Cel liczony z symulacji twojego stołu i mediany wypłat, nie z dochodu dyżuru.`,
@@ -10142,6 +10160,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         ballsLeft: 5, totalBalls: 5, progress: 0, target: offlineReport.calibrationTarget,
         material: null, sequence: null, zone: null, edges: 0, edgeLimit: 99, stage: state.stage
       });
+      state.offers = state.offers.slice(0, 3);
       refreshUI();
     }
   } else if (state.migratedFrom && state.drops === 0) {
@@ -10297,7 +10316,7 @@ function initUiFinal(doc = document) {
     if (btn.id === "dropBtn") showCooldown(btn, 1.15);
     if (btn.dataset.uiConfirmed) { delete btn.dataset.uiConfirmed; return; }
     const label = btn.textContent || "";
-    const match = label.match(/(?:stawka|-\s?)(\d+)\s*monet/);
+    const match = label.match(/(?:stawka|za|-\s?)(\d+)\s*monet/); // data-cost ma pierwszenstwo (fmt "110 tys.")
     const cost = Number(btn.dataset.cost || (match ? match[1] : 0));
     const balance = Number((window.__plinkoTest && window.__plinkoTest.state && window.__plinkoTest.state.coins) || 0);
     if (cost) {

@@ -5040,14 +5040,16 @@
     s.stage = clamp(int(s.stage, 1), 1, 99);
     s.signals = clamp(int(s.signals, 0), 0, 3);
     s.highestStage = clamp(Math.max(s.stage, int(s.highestStage, s.stage)), 1, 999);
-    s.runCoins = Math.max(0, int(s.runCoins, 0));
-    s.lifetimeCoins = Math.max(0, int(s.lifetimeCoins, 0));
-    s.contractsDone = Math.max(0, int(s.contractsDone, 0));
-    s.contractsFailed = Math.max(0, int(s.contractsFailed, 0));
-    s.bossesDone = Math.max(0, int(s.bossesDone, 0));
-    s.drops = Math.max(0, int(s.drops, 0));
-    s.centerHits = Math.max(0, int(s.centerHits, 0));
-    s.overheats = Math.max(0, int(s.overheats, 0));
+    // Debug8 (audyt historii P2-1): liczniki lifetime tez maja capy, import
+    // wymaksowanego stanu nie moze dawac wartosci spoza bezpiecznych intow.
+    s.runCoins = clamp(int(s.runCoins, 0), 0, 9e15);
+    s.lifetimeCoins = clamp(int(s.lifetimeCoins, 0), 0, 9e15);
+    s.contractsDone = clamp(int(s.contractsDone, 0), 0, 1e9);
+    s.contractsFailed = clamp(int(s.contractsFailed, 0), 0, 1e9);
+    s.bossesDone = clamp(int(s.bossesDone, 0), 0, 1e9);
+    s.drops = clamp(int(s.drops, 0), 0, 1e12);
+    s.centerHits = clamp(int(s.centerHits, 0), 0, 1e12);
+    s.overheats = clamp(int(s.overheats, 0), 0, 1e9);
     s.materials = { heavy: 0, light: 0, copper: 0, ...(isObj(s.materials) ? s.materials : {}) };
     for (const k of Object.keys(s.materials)) { if (!["heavy","light","copper"].includes(k)) delete s.materials[k]; else s.materials[k] = clamp(int(s.materials[k], 0), 0, 999); }
     s.ownedModules = isObj(s.ownedModules) ? { ...s.ownedModules } : {};
@@ -5070,7 +5072,7 @@
     if (!(own(DOCTRINES,s.doctrine)?DOCTRINES[s.doctrine]:undefined)) s.doctrine = null;
     s.sparks = clamp(int(s.sparks, 0), 0, 1000000000000);
     s.cores = clamp(int(s.cores, 0), 0, 1e9);
-    s.prestiges = clamp(int(s.prestiges, 0), 0, 1000000000000);
+    s.prestiges = clamp(int(s.prestiges, 0), 0, 1000000000); // cel: miliony, nie biliony
     if (!(own(GALAXIES,s.galaxy)?GALAXIES[s.galaxy]:undefined)) s.galaxy = "none";
     s.galaxiesDone = Array.isArray(s.galaxiesDone) ? s.galaxiesDone.filter((g) => (own(GALAXIES,g)?GALAXIES[g]:undefined)) : [];
     s.automation = { ...base.automation, ...(isObj(s.automation) ? s.automation : {}) };
@@ -5117,7 +5119,7 @@
       const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
       s.trees[treeId] = owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id));
     }
-    s.challengeTokens = Math.max(0, int(s.challengeTokens, 0));
+    s.challengeTokens = clamp(int(s.challengeTokens, 0), 0, 1000000);
     s.mastery = isObj(s.mastery) ? s.mastery : {};
     s.mastery.modules = isObj(s.mastery.modules) ? { ...s.mastery.modules } : {};
     s.mastery.materials = isObj(s.mastery.materials) ? { ...s.mastery.materials } : {};
@@ -5125,7 +5127,7 @@
     for (const k of Object.keys(s.mastery.materials)) { if (!own(MATERIALS,k)) delete s.mastery.materials[k]; else s.mastery.materials[k] = clamp(int(s.mastery.materials[k], 0), 0, 1000000); }
     s.doctrineRuns = isObj(s.doctrineRuns) ? { ...s.doctrineRuns } : {};
     for (const k of Object.keys(s.doctrineRuns)) { if (!own(DOCTRINES,k)) delete s.doctrineRuns[k]; else s.doctrineRuns[k] = clamp(int(s.doctrineRuns[k], 0), 0, 999); }
-    s.researchData = Math.max(0, int(s.researchData, 0));
+    s.researchData = clamp(int(s.researchData, 0), 0, 1000000);
     if (!(own(DUTY_MODES,s.dutyMode)?DUTY_MODES[s.dutyMode]:undefined)) s.dutyMode = "safe";
     s.theme = s.theme === "dark" ? "dark" : "amoled";
     if (!(own(MUTATIONS,s.activeMutation)?MUTATIONS[s.activeMutation]:undefined)) s.activeMutation = null;

@@ -218,3 +218,25 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 
 .contract-banner .goal-btn{min-height:48px;margin-top:4px}
 .topbar{padding-top:2px}
+
+/* Debug8 font130 CSSOM: nav nie moze wychodzic poza 360px przy textZoom 130%.
+   Locked tab pokazuje sama klodke (etykieta i tak byla czarna na czarnym,
+   ale jej min-content rozpychal grid). Odblokowane etykiety: ellipsis. */
+.tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.tabs button{min-width:0;padding:0 2px}
+.tabs button>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs button.locked>span{font-size:0;line-height:1}
+.tabs button.locked .lock{font-size:20px;margin:0}
+.tabs button.locked .lock-text{display:none!important}
+.material-btn{min-width:0}
+.material-btn strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.heat-head{min-width:0}
+.heat-head span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Debug8: heat/controls nie zawijaja sie przy font130 (plansza 120 -> >150). */
+.heat-head{flex-wrap:nowrap}
+.heat-head strong,.heat-head span:last-child{white-space:nowrap}
+.material-btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.secondary-btn,.drop-btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.resources strong,.resources small{white-space:nowrap}
+.topbar h1,.topbar p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar>div{min-width:0}

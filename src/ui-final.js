@@ -98,7 +98,7 @@ export function initUiFinal(doc = document) {
     if (btn.id === "dropBtn") showCooldown(btn, 1.15);
     if (btn.dataset.uiConfirmed) { delete btn.dataset.uiConfirmed; return; }
     const label = btn.textContent || "";
-    const match = label.match(/(?:stawka|-\s?)(\d+)\s*monet/);
+    const match = label.match(/(?:stawka|za|-\s?)(\d+)\s*monet/); // data-cost ma pierwszenstwo (fmt "110 tys.")
     const cost = Number(btn.dataset.cost || (match ? match[1] : 0));
     const balance = Number((window.__plinkoTest && window.__plinkoTest.state && window.__plinkoTest.state.coins) || 0);
     if (cost) {
