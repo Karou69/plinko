@@ -2344,6 +2344,7 @@
   // Hak testowy do weryfikacji headless; nie wpływa na rozgrywkę.
   globalThis.__plinkoTest = {
     get state() { return state; },
+    coins: () => state.coins,
     get balls() { return balls; },
     get nativeReady() { return nativeCore.ready; },
     drop: () => { power = 0.35; return dropBall(false); },

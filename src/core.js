@@ -2446,7 +2446,7 @@
       "deep"+bp.deepSlot,mods||"nomod",traits||"notrait",layers.factions.faction,
       state.galaxy||"nogalaxy",state.doctrine||"nodoctrine",state.activeMutation||"nomutation"].join("|").slice(0,160);
   }
-  let _factoryForecastCache={key:null,value:null};
+  const _factoryForecastCache=new Map(); // wielopozycyjny: UI/persona pyta o 5 profili naraz
   function factoryForecast(state,profileId,size){
     const prof=(own(FACTORY_PROFILES,profileId)?FACTORY_PROFILES[profileId]:undefined)||FACTORY_PROFILES.balanced;
     const bpId=factoryBlueprintId(state),layers=ensureLayers(state);
@@ -2454,7 +2454,7 @@
       Math.round(layers.liveTable.satiety),layers.factions.faction,state.galaxy||"none",
       state.doctrine||"none",state.activeMutation||"none",state.lastEmitterX||210,
       state.lastEmitterPower||0,state.materials?JSON.stringify(state.materials):""].join("#");
-    if(_factoryForecastCache.key===key)return _factoryForecastCache.value;
+    if(_factoryForecastCache.has(key))return _factoryForecastCache.get(key);
     const dist=sampleDistribution(state,{samples:40,seed:2718,aimX:state.lastEmitterX||210,
       material:prof.material==="copper"&&!(state.materials&&state.materials.copper>0)?"standard":prof.material});
     const routeBonus=prof.id==="route"?(dist.routeRate-0.18)*22:dist.routeRate*8;
@@ -2482,7 +2482,8 @@
         (state.heat||0)>85?"stół jest gorący: wady termiczne":
         dist.centerRate>0.42?"blueprint jest środkowy: partia będzie monotonna, ale stabilna":
         "blueprint zrównoważony: wady głównie z tempa i kontroli jakości"};
-    _factoryForecastCache={key,value:forecast};
+    if(_factoryForecastCache.size>256)_factoryForecastCache.clear();
+    _factoryForecastCache.set(key,forecast);
     return forecast;
   }
   function factoryBatchCost(profileId,size,state){
@@ -5473,7 +5474,8 @@
         }
         let consolation = "";
         if (c.target > 0 && c.progress >= c.target * 0.7 && reason !== "przegrzanie") {
-          const back = Math.floor(c.stake / 2);
+          // Cap laczny 75% stawki: celowe oblanie z ubezpieczeniem nie jest darmowe.
+          const back = Math.max(0, Math.min(Math.floor(c.stake / 2), Math.floor(c.stake * 0.75) - refund));
           state.coins += back;
           state.parts += 1;
           consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;

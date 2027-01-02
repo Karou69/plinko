@@ -2662,3 +2662,15 @@ test("Debug8: capy lifetime/import i zegar offline wstecz", () => {
   const a2 = C.applyOffline(r2, 1000000 + 3600 * 1000);
   assert.ok(a2.seconds > 0 && r2.offlineAgeSeconds > 90000, "wiek offline nie resetuje sie");
 });
+
+test("Debug9: ubezpieczenie+pocieszenie cap 75% stawki, samo pocieszenie 50%", () => {
+  const mk = (insurance) => { const s = C.defaultState(0); s.coins = 10000;
+    if (insurance) s.upgrades.contract = "insurance";
+    s.activeContract = { id: "x", type: "earn", title: "t", stake: 1000, target: 100,
+      progress: 90, ballsLeft: 0, totalBalls: 5, edges: 0, edgeLimit: 3,
+      stage: s.stage, rewardCoins: 0, rewardParts: 0 };
+    const before = s.coins; C.finishContract(s, false, "brak kulek");
+    return s.coins - before; };
+  assert.equal(mk(true), 750);
+  assert.equal(mk(false), 500);
+});

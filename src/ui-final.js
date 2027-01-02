@@ -100,7 +100,7 @@ export function initUiFinal(doc = document) {
     const label = btn.textContent || "";
     const match = label.match(/(?:stawka|za|-\s?)(\d+)\s*monet/); // data-cost ma pierwszenstwo (fmt "110 tys.")
     const cost = Number(btn.dataset.cost || (match ? match[1] : 0));
-    const balance = Number((window.__plinkoTest && window.__plinkoTest.state && window.__plinkoTest.state.coins) || 0);
+    const balance = Number((window.__plinkoTest && window.__plinkoTest.coins && window.__plinkoTest.coins()) || 0);
     if (cost) {
       const now = Date.now();
       while (spendLog.length && now - spendLog[0].at > 10000) spendLog.shift();

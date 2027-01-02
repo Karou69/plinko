@@ -7,6 +7,28 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const C = require("../src/core.js");
 
+// Sekcje standalone: node scripts/simulate-personas.mjs [p1|p9|p9-p14|p9,p12,boss|all]
+// Bez argumentu caly monolit P1-P14+boss (jak dawniej). Standalone omija
+// wczesniejsze sekcje, wiec P9+ nie czeka na P1-P8 (timeout Debug8).
+const SECTION_IDS=["p1","p2","p3","p4","p5","p6","p7","p8","p9","p10","p11","p12","p13","p14","boss"];
+const _sel=(process.argv[2]||"all").toLowerCase();
+const _wanted=new Set();
+for(const part of _sel.split(",")){
+  const m=part.match(/^p(\d+)-p(\d+)$/);
+  if(part==="all")SECTION_IDS.forEach(id=>_wanted.add(id));
+  else if(m){for(let i=+m[1];i<=+m[2];i++)_wanted.add("p"+i);}
+  else _wanted.add(part);
+}
+const _unknown=[..._wanted].filter(id=>!SECTION_IDS.includes(id));
+if(_unknown.length||!_wanted.size){
+  console.error("Nieznana sekcja: "+_unknown.join(",")+" | uzycie: node scripts/simulate-personas.mjs ["+SECTION_IDS.join("|")+"|p9-p14|all]");
+  process.exit(2);
+}
+const want=(id)=>_wanted.has(id);
+const _t0=Date.now();
+console.log("Sekcje person: "+SECTION_IDS.filter(want).join(","));
+process.on("exit",(code)=>{if(code===0)console.log(`PERSONY WYBRANE OK (${SECTION_IDS.filter(want).join(",")}) w ${((Date.now()-_t0)/1000).toFixed(1)}s`);});
+
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -24,6 +46,17 @@ const PERSONAS = {
   experiment:{ label: "eksperymentalna", aim: [70, 350],  power: [0.1, 1],    material: "light",    spendAt: 3, objective: "crossings" },
   optimal:   { label: "optymalna",       aim: [195, 225], power: [0.3, 0.5],  material: "standard", spendAt: 3, objective: "coinsChain" }
 };
+
+// Wspoldzielone przez P4-P10 (hoist: standalone P9+ bez sekcji P4).
+const P4_PERSONAS={
+  fast:{label:"szybka",policy:"sprinter",threshold:8,pack:10,preset:"zigzag",law:["mirror","right"]},
+  safe:{label:"bezpieczna",policy:"guardian",threshold:16,pack:10,preset:"funnel",law:["sticky","center"]},
+  economic:{label:"ekonomiczna",policy:"cartographer",threshold:16,pack:10,preset:"edges",law:["well","center"]},
+  experiment:{label:"eksperymentalna",policy:"archivist",threshold:28,pack:10,preset:"zigzag",law:["mirror","left"]},
+  optimal:{label:"optymalna",policy:"cartographer",threshold:16,pack:100,preset:"funnel",law:["well","center"]}
+};
+
+const SEEDS = 24;
 
 function runSeries(personaId, law, zone, seed, balls = 35, fieldsEnabled = true) {
   const persona = PERSONAS[personaId];
@@ -106,7 +139,7 @@ function score(personaId, r) {
   }
 }
 
-const SEEDS = 24;
+if (want("p1")) {
 const laws = ["sticky", "mirror", "well"];
 const zones = ["left", "center", "right"];
 const combos = [];
@@ -187,7 +220,9 @@ assert.ok(Math.abs(ablationDelta) >= 0.05 || decisionsOn > decisionsOff + 2,
 assert.ok(Object.values(personaBest).every((r) => r.interventions > 0.2),
   "każda persona sensownie wydaje łańcuch na interwencje");
 console.log("PERSONY P1 OK — werdykt wstępny: KEEP (do potwierdzenia feelu na telefonie Kamila)");
+} // koniec sekcji p1
 
+if (want("p2")) {
 // ---------- Persony P2: rekurencja lite ----------
 console.log("\nPersony P2 rekurencja lite (24 seedy × 160 ręcznych kulek, głęboki slot + mini-stół fizyczny + poziom 2):");
 const P2_PERSONAS = {
@@ -427,7 +462,9 @@ for (const heat of [35,55,80]) {
   console.log(`ciepło ${heat}%: `+row.join(" | "));
 }
 console.log("Wniosek diagnozy: sticky wygrywał głównie tłumieniem toru i brakiem kosztu aktywacji; średni ładunek był daleko od kapa +18%. P3: ładunek maleje z czasem w strefie, powyżej 75% ciepła cap i tłumienie słabną, a kontrakty tras premiują prawa inne niż lepkie.");
+} // koniec sekcji p2
 
+if (want("p3")) {
 // ---------- Persony P3: topologia lite ----------
 console.log("\nPersony P3 topologia lite (24 seedy × 120 ręcznych kulek, blueprinty + kontrakt trasy):");
 const P3_PERSONAS={
@@ -540,16 +577,11 @@ console.log("PERSONY P3 OK — werdykt wstępny: KEEP warunkowy topologii lite (
 // ---------- Diagnoza edges P4 ----------
 console.log("\nDiagnoza edges P4: przed funnel 50/120, zigzag 49/120, edges 20/120 (17%), wynik edges 14,30.");
 console.log("Przyczyna: impuls był generyczny, lewa szyna urywała się na s7, prawa dochodziła do s11, a trasy krawędzi lądowały w niskich slotach bez własnej nagrody. P4: zewnętrzna krawędź ładuje kulkę, odbija ją do środka i daje +1 Spoiwo premii kontraktu krawędzi; przeciążenie kasuje odbicie. Funnel/zigzag bez nerfa.");
+} // koniec sekcji p3
 
+if (want("p4")) {
 // ---------- Persony P4: skala prestiżu i polityki proste ----------
 console.log("\nPersony P4 skala prestiżu (24 seedy × 210 ręcznych kulek, paczki aktywne, bramki):");
-const P4_PERSONAS={
-  fast:{label:"szybka",policy:"sprinter",threshold:8,pack:10,preset:"zigzag",law:["mirror","right"]},
-  safe:{label:"bezpieczna",policy:"guardian",threshold:16,pack:10,preset:"funnel",law:["sticky","center"]},
-  economic:{label:"ekonomiczna",policy:"cartographer",threshold:16,pack:10,preset:"edges",law:["well","center"]},
-  experiment:{label:"eksperymentalna",policy:"archivist",threshold:28,pack:10,preset:"zigzag",law:["mirror","left"]},
-  optimal:{label:"optymalna",policy:"cartographer",threshold:16,pack:100,preset:"funnel",law:["well","center"]}
-};
 function runScalePersona(personaId,seed,balls=210,scaleEnabled=true){
   const persona=P4_PERSONAS[personaId],base=PERSONAS[personaId],rand=rng(seed);
   const s=C.defaultState(0);s.contractsDone=30;s.mutationOffers=[];s.prestiges=2;s.sparks=160;
@@ -654,7 +686,9 @@ assert.ok(maxPolicyShare<=0.6,"jedna polityka nie dominuje ponad 60% buildów P4
 assert.ok(Object.values(p4Best).every(r=>r.cyclesDone>5&&r.packsDone>0.5),"każda persona rozwiązuje paczki aktywną grą");
 assert.ok(scaleDecOn>scaleDecOff+2,"ablacja skali zmienia decyzje");
 console.log("PERSONY P4 OK — werdykt wstępny: KEEP warunkowy skali prestiżu (nie final product, feel do testu z Puszkiem)");
+} // koniec sekcji p4
 
+if (want("p5")) {
 // ---------- Persony P5: żywy stół lite ----------
 console.log("\nPersony P5 żywy stół (16 seedów × 105 ręcznych kulek, postawy i adaptacja):");
 const P5_MODES=["feed","train","heal","adaptive"];
@@ -764,7 +798,9 @@ assert.ok(maxModeShare<=0.6,"jedna postawa P5 nie dominuje ponad 60% buildów");
 assert.ok(Object.values(p5Best).every(r=>r.requestsDone>1&&r.causeRate>0.9&&r.decisions>5),"każda persona spełnia prośby i widzi przyczyny P5");
 assert.ok(livingDecOn>livingDecOff+2,"ablacja żywego stołu zmienia decyzje");
 console.log("PERSONY P5 OK — werdykt wstępny: KEEP warunkowy żywego stołu lite (nie final product, feel do testu z Puszkiem)");
+} // koniec sekcji p5
 
+if (want("p6")) {
 // ---------- Persony P6: ewolucja lite ----------
 console.log("\nPersony P6 ewolucja (16 seedów × 105 ręcznych kulek, strategie hodowli):");
 const P6_STRATEGIES={
@@ -866,7 +902,9 @@ assert.ok(maxStrategyShare<=0.6,"jedna strategia P6 nie dominuje ponad 60% build
 assert.ok(Object.values(p6Best).every(r=>r.generation>2&&r.diversity>1&&r.decisions>5),"każda persona hoduje cechy i decyduje P6");
 assert.ok(evoDecOn>evoDecOff+2,"ablacja ewolucji zmienia decyzje");
 console.log("PERSONY P6 OK — werdykt wstępny: KEEP warunkowy ewolucji lite (nie final product, feel do testu z Puszkiem)");
+} // koniec sekcji p6
 
+if (want("p7")) {
 // ---------- Persony P7: klauzule kontraktów ----------
 console.log("\nPersony P7 klauzule (16 seedów × 105 ręcznych kulek, strategie negocjacji):");
 const P7_STRATEGIES={
@@ -995,7 +1033,9 @@ assert.ok(clauseWins.refuse>0,"odmowa/brak klauzuli wygrywa część seedów");
 assert.ok(Object.values(p7Best).every(r=>r.decisions>5&&r.aimChanges>0),"każda persona negocjuje i zmienia serię pod klauzule");
 assert.ok(clauseDecOn>clauseDecOff+2,"ablacja klauzul zmienia decyzje");
 console.log("PERSONY P7 OK — werdykt wstępny: KEEP warunkowy klauzul kontraktów (nie final product, feel do testu z Puszkiem)");
+} // koniec sekcji p7
 
+if (want("p8")) {
 // ---------- Persony P8: frakcje + reaktory statystyczne ----------
 // Negocjacje klauzul liczymy osobno od decyzji w serii (review P7 Puszka):
 // decyzje/35 poniżej to zobowiązanie + reaktor + akcje frakcji + aim pod popyt,
@@ -1135,7 +1175,9 @@ assert.ok(factionWins.neutral>0,"neutralność/brak frakcji wygrywa część see
 assert.ok(Object.values(p8Best).every(r=>r.cyclesDone>=100&&r.decisions>3),"każda persona rozwiązuje reaktor aktywną serią");
 assert.ok(factionDecOn>factionDecOff+1,"ablacja frakcji zmienia decyzje");
 console.log("PERSONY P8 OK — werdykt wstępny: KEEP warunkowy frakcji i reaktorów (nie final product, feel do testu z Puszkiem)");
+} // koniec sekcji p8
 
+if (want("p9")) {
 // ---------- Persony P9: fabryka stołów lite ----------
 // Kontekst seeda zmienia blueprint (preset topologii), ciepło i frakcję,
 // więc profil linii wygrywa tylko, gdy pasuje do stołu gracza. Odmowa
@@ -1310,7 +1352,9 @@ assert.ok(factoryWins.refuse>0,"odmowa/brak fabryki wygrywa część seedów");
 assert.ok(Object.values(p9Best).every(r=>r.batchesDone>=3&&r.decisions>5),"każda persona testuje partie aktywną serią");
 assert.ok(factoryDecOn>factoryDecOff+1,"ablacja fabryki zmienia decyzje");
 console.log("PERSONY P9 OK — werdykt wstępny: KEEP warunkowy fabryki stołów lite (nie final product, feel do testu z Puszkiem)");
+} // koniec sekcji p9
 
+if (want("p10")) {
 // ---------- Persony P10: sny + Kompilator polityk ----------
 // Offline daje tylko hipotezy; test i reguły działają wyłącznie na
 // ręcznych kulkach. Odmowa oszczędza części/Precedensy i wygrywa seedy,
@@ -1489,7 +1533,9 @@ assert.ok(Object.values(p10Best).every(r=>r.confirmed>=1&&r.decisions>5),"każda
 assert.ok(dreamDecOn>dreamDecOff+1,"ablacja snów/Kompilatora zmienia decyzje");
 assert.ok(dreamOn>dreamOff,"ablacja P10: warstwa placi wynikiem, nie tylko decyzjami");
 console.log("PERSONY P10 OK — werdykt wstępny: KEEP warunkowy snów i Kompilatora polityk (nie final product, feel do testu z Puszkiem)");
+} // koniec sekcji p10
 
+if (want("p11")) {
 // ---------- Persony P11: konstytucja + czas lite ----------
 // 16 seedów × 5 person = 80 kombinacji (review Puszka: nie 60).
 // Prawdziwe API rdzenia, outcome z rozkładu persony; ablacja osobno
@@ -1602,8 +1648,10 @@ assert.ok(p11DecOn>p11DecOff+1,"ablacja P11 zmienia decyzje");
 assert.ok(p11On>p11Off,"ablacja P11: warstwa placi wynikiem");
 assert.ok(p11Wins.refuse<=24,"odmowa P11 nie dominuje (<=30% z 80)");
 console.log("PERSONY P11 OK — KEEP warunkowy konstytucji i czasu lite (nie final product)");
+} // koniec sekcji p11
 
 
+if (want("p12")) {
 // ---------- Persony P12: kolaps + atlas ----------
 // 16 seedów × 5 person = 80, prawdziwe API, 70 ręcznych kulek (2 serie).
 console.log("\nPersony P12 kolaps+atlas (16 seedów × 5 person = 80, 70 ręcznych kulek):");
@@ -1706,8 +1754,10 @@ assert.ok(Math.max(...Object.values(p12Wins))/80<=0.6,"jedna strategia P12 nie d
 assert.ok(p12Wins.refuse>0,"odmowa/brak kolapsu wygrywa część z 80 seedów");
 assert.ok(p12DecOn>p12DecOff+1,"ablacja P12 zmienia decyzje");
 console.log("PERSONY P12 OK — KEEP warunkowy kolapsu i atlasu (nie final product)");
+} // koniec sekcji p12
 
 
+if (want("p13")) {
 // ---------- Persony P13: rynek + pogoda ----------
 // 16 seedów × 5 person = 80, prawdziwe API, 70 ręcznych kulek (2 epoki).
 // Część wyceniana rynkowo 25 monet w wyniku persony.
@@ -1801,8 +1851,10 @@ assert.ok(p13Wins.refuse>=5,"trzymanie/brak rynku wygrywa >=5/80 seedów");
 assert.ok(p13Within130.length===6,"wszystkie strategie P13 w 130% optimum");
 assert.ok(p13DecOn>p13DecOff+1,"ablacja P13 zmienia decyzje");
 console.log("PERSONY P13 OK — KEEP warunkowy rynku i pogody (nie final product)");
+} // koniec sekcji p13
 
 
+if (want("p14")) {
 // ---------- Persony P14: orbity + echa + wszechświaty ----------
 // 16 seedów × 5 person = 80, prawdziwe API, 70 ręcznych kulek.
 console.log("\nPersony P14 orbity+echa+wszechświaty (16 seedów × 5 person = 80, 70 ręcznych kulek):");
@@ -1918,8 +1970,10 @@ assert.ok(p14RoutePareto,"trasy P14 mają oś Pareto (Spoiwo/odciążenie), nie 
 assert.ok(p14AvgB.route>Math.max(...Object.entries(p14AvgB).filter(([k])=>k!=="route").map(([,v])=>v)),"trasy najlepsze na osi Spoiwa w tabeli80");
 assert.ok(p14DecOn>p14DecOff+1,"ablacja P14 zmienia decyzje");
 console.log("PERSONY P14 OK — KEEP warunkowy orbit, ech i wszechświatów (nie final product)");
+} // koniec sekcji p14
 
 
+if (want("boss")) {
 // ---------- Persony bossa Regulatora ----------
 // 16 seedów × 5 person = 80, prawdziwe API, 70 ręcznych kulek (2 próby).
 console.log("\nPersony bossa Regulatora (16 seedów × 5 person = 80, 70 ręcznych kulek):");
@@ -2026,3 +2080,4 @@ assert.ok(bossWithin130.length===6,"wszystkie strategie bossa w 130% optimum");
 assert.ok(bossAvg.adaptive>=bossOptimum/1.1,"adaptacyjna bossa srednia w 110% optimum (remisy wygranych z centrum)");
 assert.ok(bossDecOn>bossDecOff+1,"ablacja bossa zmienia decyzje");
 console.log("PERSONY BOSS OK — KEEP warunkowy Regulatora (nie final product)");
+} // koniec sekcji boss

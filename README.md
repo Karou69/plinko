@@ -3,7 +3,11 @@
 Rozbudowana gra incremental/idle o budowie stołu Plinko, kontraktach, cieple
 reaktora, generatorach idle, wielu drzewach rozwoju, doktrynach prestiżu
 galaktykach zmieniających fizykę, polach lokalnych, Łańcuchu Rezonansu
-rekurencji lite, topologii stołu lite, skali prestiżu z politykami prostymi, żywego stołu lite i ewolucji lite (P0+P1+P2+P3+P4+P5+P6).
+rekurencji lite, topologii stołu lite, skali prestiżu z politykami prostymi,
+żywego stołu lite, ewolucji lite, klauzul kontraktów, frakcji i reaktorów,
+fabryki stołów, snów i Kompilatora polityk, konstytucji i czasu, kolapsu
+i atlasu, rynku i pogody, orbit/ech/wszechświatów oraz bossa Regulatora
+(P0–P14 + Boss).
 
 Plan przebudowy i decyzje projektowe: [`docs/REBUILD_PLAN.md`](docs/REBUILD_PLAN.md).
 
@@ -33,7 +37,9 @@ npm test               # testy czystej logiki i migracji
 npm run simulate       # symulacja fizyki i bota aktywnego gracza
 npm run benchmark      # zgodność JS/WASM hot path + osobne pomiary wydajności
 npm run headless       # start gry, migracja, zrzut, zapis i WASM bez przeglądarki
-npm run simulate:personas # persony P1-P6: prawa, rekurencja, blueprinty, polityki, żywy stół, ewolucja
+npm run simulate:personas # persony P1-P14+boss (monolit)
+node scripts/simulate-personas.mjs p9 # jedna sekcja standalone (p1..p14, boss, p9-p14)
+npm run simulate:personas-p9plus # sekcje P9-P14+boss bez czekania na P1-P8
 npm run simulate:edges    # diagnoza presetów topologii (Puszek), warunki kontrolowane/dopasowane
 npm run simulate:policies # diagnoza polityk P4 (Puszek), horyzonty 35/120/500/2000 kulek
 npm run simulate:live-table # kryteria P5 żywego stołu (Puszek), API i progi pass/fail
@@ -59,7 +65,10 @@ Stary zapis `plinko_imperium_ad_v7` nie jest kasowany: przy pierwszej migracji
 gra kopiuje go do `plinko_imperium_ad_v7_backup` i przenosi część postępu
 (monety w skali logarytmicznej, Iskry, Rdzenie, etap, osiągnięcia na części).
 Migracja zobaczy stary zapis tylko przy tym samym pakiecie aplikacji, podpisie
-i originie `file://` co poprzednia instalacja.
+i originie `file://` co poprzednia instalacja. Cloud backup Androida celowo
+nie niesie localStorage WebView (`app_webview`), żeby stary backup nie cofał
+postępu; device transfer na nowy telefon zapis przenosi, a ręcznie robi to
+eksport/import w grze.
 
 ## Pola lokalne i Łańcuch Rezonansu (P0+P1)
 
