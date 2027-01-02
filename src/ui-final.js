@@ -80,22 +80,6 @@ export function initUiFinal(doc = document) {
   // duplikowaly Kontrakty/Stol pod nawigacja. Jedna nawigacja na dole.
   const toast = doc.getElementById("toast");
   if (toast && toast.addEventListener) toast.addEventListener("click", () => toast.classList.remove("show"));
-  if (toast) {
-    let ownWrite = false, last = "";
-    if (typeof MutationObserver !== "undefined") new MutationObserver(() => {
-      const text = toast.textContent;
-      if (ownWrite || !text || text === last) return;
-      last = text;
-      queueToast(text, (msg) => {
-        if (msg === toast.textContent) return;
-        ownWrite = true;
-        toast.textContent = msg;
-        toast.classList.add("show");
-        setTimeout(() => { ownWrite = false; }, 50);
-      });
-    }).observe(toast, { childList: true, characterData: true, subtree: true });
-  }
-
   const spendLog = [];
   doc.addEventListener("click", (event) => {
     const btn = event.target.closest && event.target.closest("button");
