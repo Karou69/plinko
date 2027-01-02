@@ -273,3 +273,6 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 }
 
 .battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;min-height:0;margin:6px 0}.toast-slot:empty{display:none}
+
+/* Cheat/maska kosztów: długi tekst kosztu nie robi ściany liczb na cały ekran */
+.card button,.policy-btn,.primary-btn,.ghost-btn,.danger-btn{max-height:110px;overflow:hidden;overflow-wrap:anywhere;line-height:1.3}

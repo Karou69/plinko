@@ -2794,3 +2794,47 @@ test("Debug27: czesciowy zapis bez seenUnlocks, kontrakt po killu, odmowa fabryk
   const buy = C.buyGenerator(g, "feeder");
   assert.equal(buy.ok, false); assert.match(buy.reason, /Limit idle/);
 });
+
+test("Debug28: CCD - szybka kulka nie przelatuje przez naprawiony zderzak, cooldown nie wylacza fizyki", () => {
+  const mk = () => {
+    const s = C.defaultState(0);
+    s.placedModules = { s1: { type: "bumper", hp: 18 } };
+    return { s, board: C.createBoard(s) };
+  };
+  const ball = (over) => ({ x: 210, y: 80, vx: 0, vy: 2400, r: 10, material: "standard",
+    power: 1, valueMult: 1, bonusCoins: 0, events: [], hitCooldowns: {}, age: 0,
+    captured: 0, splitDone: false, settled: false, slotIndex: null, heatAtDrop: 0, ...over });
+  { // JS substeps: 80px/klatke przez zderzak s1 (210,150)
+    const { s, board } = mk(); const b = ball({});
+    const ev = C.stepBall(s, board, b, 1 / 30, { bubbles: {}, rng: C.mulberry32(1) });
+    assert.ok(ev.includes("bumper") || b.y < 190, "CCD substeps: brak przelotu, y=" + b.y);
+  }
+  { // cooldown po trafieniu: fizyka nadal odbija, bez nagrody
+    const { s, board } = mk(); const b = ball({ y: 140, vy: 600, age: 1, hitCooldowns: { s1: 99 } });
+    const vm = b.valueMult;
+    C.stepBall(s, board, b, 1 / 120, { bubbles: {}, rng: C.mulberry32(1) });
+    assert.ok(b.vy < 0 || b.y <= 124, "cooldown: kulka odbita/wypchnieta, vy=" + b.vy + " y=" + b.y);
+    assert.equal(b.valueMult, vm, "cooldown: bez nagrody za odbicie");
+  }
+  { // WASM sweep: segment przeszedl przez zderzak, koniec juz za nim
+    const { s, board } = mk(); const b = ball({ y: 230, vy: 2400, _prevX: 210, _prevY: 70 });
+    const ev = C.stepBall(s, board, b, 1 / 120, { bubbles: {}, rng: C.mulberry32(1) },
+      { externalIntegrate: true, pegHits: 0, fieldHits: 0, fieldTimeDelta: 0 });
+    assert.ok(ev.includes("bumper") && b.y < 190, "sweep CCD cofa na powierzchnie, y=" + b.y);
+  }
+});
+
+test("Debug28: settleBall idempotentne, porazka bossa = retry bez softlocka", () => {
+  const s = C.defaultState(0); const before = s.coins;
+  const out = { ballId: "test-1", coins: 10, slotIndex: 3, events: [], material: "standard", countsForContract: false };
+  C.settleBall(s, out); const after1 = s.coins;
+  const dup = C.settleBall(s, out);
+  assert.equal(dup.duplicate, true); assert.equal(s.coins, after1); assert.ok(after1 > before);
+  s.coins = 100000; s.signals = 3; C.refreshOffers(s);
+  const boss = s.offers.find((c) => c.boss); assert.ok(boss, "boss w ofertach przy 3 sygnalach");
+  assert.equal(C.startContract(s, boss.id).ok, true);
+  const r = C.finishContract(s, false, "test");
+  assert.match(r.message, /PORAŻKA/); assert.match(r.message, /ponownie/); assert.match(r.message, /softlocka/);
+  assert.equal(s.signals, 3); assert.equal(s.activeContract, null);
+  assert.ok(s.offers.some((c) => c.boss), "boss dostepny ponownie po porazce");
+});

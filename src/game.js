@@ -286,6 +286,7 @@
       if (ball.settled || ball.captured > 0) { ball._nativeIndex = -1; continue; }
       const off = base + n * stride;
       const mat = ownCat(C.MATERIALS,ball.material);
+      ball._prevX = ball.x; ball._prevY = ball.y;
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
@@ -410,9 +411,11 @@
     return true;
   }
   function settleBall(ball) {
+    if (ball._settledOnce) return;
+    ball._settledOnce = true;
     const coins = C.payoutForBall(state, ball);
     const result = C.settleBall(state, {
-      coins, slotIndex: ball.slotIndex, events: ball.events,
+      ballId: ball.id, coins, slotIndex: ball.slotIndex, events: ball.events,
       material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
       contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
       automated: !!ball.automated, reserved: !!ball.reserved, fieldCrossings: ball.fieldCrossings || 0,
@@ -1127,17 +1130,17 @@
       const forecast = C.sampleDistribution(state, { depth: 1, blueprint: bp, samples: 120, seed: 777, aimX: 315 });
       return `<div class="recursion-bar decision" aria-label="Decyzja rekurencji">
         <div class="chain-head"><strong>▼ Wypłać czy nurkuj?</strong><span>${p.heldCoins} monet wstrzymanych</span></div>
-        <p>Wypłata: +${p.heldCoins} monet, +1 Głębia, slot otwarty. Nurkowanie: mini-stół ${bp.innerSlots.map((s) => s.glyph + "×" + s.mult).join(" ")};
+        <p>Wypłata: +${p.heldCoins} monet, +1 Głębia, slot otwarty i wracasz do gry. Nurkowanie: wchodzisz do mini-stołu wewnątrz slotu (1 kulka), potem wypłacasz albo idziesz poziom 2 — wstrzymane monety nie giną. Mini-stół ${bp.innerSlots.map((s) => s.glyph + "×" + s.mult).join(" ")};
         prognoza samplera dla prawego celu EV ×${forecast.meanMult.toFixed(2)} (${forecast.samples} widm), potem pieczęć slotu na 2 kulki.</p>
         <div class="recursion-actions">
           <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}<br><small>+1 Głębia</small></button>
-          <button type="button" data-action="recursion-dive">▼ Nurkuj<br><small>mini-stół fizyczny</small></button>
+          <button type="button" data-action="recursion-dive">▼ Nurkuj do mini-stołu<br><small>1 kulka w środku, potem wyjście</small></button>
         </div></div>`;
     }
     if (p.phase === "innerReady" || p.phase === "innerFlying") {
       return `<div class="recursion-bar decision" aria-label="Mini-stół rekurencji">
-        <div class="chain-head"><strong>▼ Wnętrze slotu</strong><span>${p.heldCoins} monet w grze</span></div>
-        <p>${innerBall ? "Kulka spada w mini-stole…" : "Wybierz stronę mini-stołu i upuść kulkę. Sloty są opisane nazwą i mnożnikiem, nie tylko kolorem."}</p>
+        <div class="chain-head"><strong>▼ Mini-stół (wnętrze slotu)</strong><span>${p.heldCoins} monet w grze</span></div>
+        <p>${innerBall ? "Kulka spada w mini-stole… po lądowaniu wybierzesz: wyjść i wypłacić albo poziom 2." : "Jesteś w mini-stole. Wybierz stronę i upuść 1 kulkę; po niej wyjdziesz do wypłaty albo poziomu 2. Sloty opisane nazwą i mnożnikiem, nie tylko kolorem."}</p>
         <div class="recursion-actions three">
           <button type="button" data-action="recursion-aim" data-id="left" ${innerBall ? "disabled" : ""}>← Lewa</button>
           <button type="button" data-action="recursion-aim" data-id="center" ${innerBall ? "disabled" : ""}>Środek</button>
@@ -1152,7 +1155,7 @@
         <p>Poziom 2 jest statystyczny: ${dist.outcomes.map((o) => `${o.glyph} ${esc(o.name)} ×${o.mult} ${Math.round(o.probability * 100)}%`).join(" · ")}.
         EV ×${dist.ev.toFixed(2)}, mediana ×${dist.medianMult}. Po nurkowaniu slot zapieczętowany na 2 kulki.</p>
         <div class="recursion-actions">
-          <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}</button>
+          <button type="button" data-action="recursion-cash">↩ Wyjdź i wypłać ${p.heldCoins}</button>
           <button type="button" data-action="recursion-level2">▼ Poziom 2<br><small>ryzyko zapaści</small></button>
         </div></div>`;
     }
@@ -1490,7 +1493,7 @@
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
-      return `<h2>Aktywny kontrakt</h2><p class="sub">Stawka już zapłacona. Porażka ją zabiera, sukces daje części i sygnał do bossa.</p>
+      return `<h2>Aktywny kontrakt</h2><p class="sub">Stawka już zapłacona. Sukces: nagroda + sygnał. Porażka: stawka przepada, +1 dane badawcze, blisko celu zwrot do połowy +1 część.${c.boss ? " Boss blokuje stół/build tylko do końca próby; po porażce retry bez softlocka." : ""}</p>
         <div class="card ${c.boss ? "boss" : ""}"><h4>${esc(c.title)}</h4><p>${esc(c.desc)}</p>
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
@@ -1502,7 +1505,7 @@
         <h4>${c.boss ? "👑 " : ""}${esc(c.title)}${c.anomaly ? " · anomalia" : ""}</h4><p>${esc(c.desc)}</p>
         <div class="meta"><span class="pill">Koszt teraz: stawka ${c.stake} monet</span><span class="pill">${c.totalBalls || c.ballsLeft} kulek</span>
         <span class="pill">Wygrana: ${c.rewardCoins} monet + ${c.rewardParts} części</span>
-        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
+        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet, +1 dane badawcze${c.boss ? ", sygnały zostają 3/3" : ""}</span><span class="pill">Blisko celu (≥70%): zwrot do połowy stawki +1 część</span>${c.boss ? '<span class="pill">Boss blokuje stół i build tylko na czas próby; porażka = retry po zmianie buildu, bez softlocka</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
       ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(bossHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}
@@ -1863,7 +1866,7 @@
         <li>Zapłacisz teraz <strong>${c.stake} monet</strong> stawki.</li>
         <li>Masz <strong>${c.totalBalls || c.ballsLeft} kulek</strong> kontraktu.</li>
         <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong> i następny etap.</li>
-        <li>Porażka: <strong>tracisz stawkę</strong>, a stół i build są zablokowane do końca bossa.</li></ul>`,
+        <li>Porażka: <strong>tracisz stawkę</strong>, ale sygnały zostają 3/3, stół i build się odblokują i możesz zmienić build/mutacje oraz spróbować ponownie za nową stawkę. <strong>Bez softlocka.</strong></li></ul>`,
         `Zapłać ${c.stake} i graj z bossem`, accept);
     }
     else if (action === "abandon") {
@@ -2172,6 +2175,7 @@
       const m = ownCat(C.MUTATIONS,id);
       if (!m) return;
       handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe.");
+      rebuildBoard(); // collidery modułów odbudowane po zmianie mutacji
     }
     else if (action === "reroll-mutations") {
       handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje za 2 dane badawcze.");

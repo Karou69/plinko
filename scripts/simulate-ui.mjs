@@ -225,7 +225,7 @@ const pendingDive = C.settleBall(T.state, { coins: 60, slotIndex: 3, events: [],
 T.refresh();
 check("drugie wejście w głęboki slot znowu pyta", pendingDive.recursionPending && /Nurkuj/.test(T.bannerHtml()));
 click("recursion-dive");
-check("nurkowanie otwiera mini-stół", T.recursion().pending.phase === "innerReady" && /Wnętrze slotu/.test(T.bannerHtml()));
+check("nurkowanie otwiera mini-stół", T.recursion().pending.phase === "innerReady" && /Mini-stół/.test(T.bannerHtml()));
 click("recursion-aim", "right");
 click("recursion-drop-inner");
 check("kulka mini-stołu leci fizycznie", !!T.innerBall() && T.recursion().pending.phase === "innerFlying");
