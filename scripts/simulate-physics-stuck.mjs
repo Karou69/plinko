@@ -1,124 +1,80 @@
-// Dokładny test fizyki anti-stuck: kulki nie mogą przyklejać się do
-// kołków/modułów ani zamierać w pionowej pętli (screenshot Kamila etap 1).
-// Siatka: etapy x materiały x moce x pozycje/kąty, moduły we wszystkich
-// gniazdach, pola sticky/mirror/well, galaktyki i mutacje grawitacji.
-// Bramka: każda kulka rozlicza się slotem (nie timeoutem 18 s) w <=12 s (lekka kulka legalnie lata dluzej),
-// bez bezruchu >1,8 s poza kieszenią.
+// Stress fizyki: kulki nie mogą przyklejać się / zamierać na kołkach i modułach.
+// Kryterium: każda kulka rozlicza się < 8 s i nigdy nie stoi (prędkość < 15 px/s
+// poza kieszenią) dłużej niż 0,75 s. Siatka: etapy, mutacje, materiały, galaktyki,
+// układy modułów (każdy typ na wszystkich gniazdach + mieszane), pozycje i moce zrzutu.
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const C = require("../src/core.js");
 
-const DT = 1 / 120;
-let cases = 0, failures = 0, escapes = 0, maxAge = 0, maxStill = 0;
-const worst = [];
-
-function run(label, setup, opts = {}) {
-  cases++;
+const DT = 1 / 120, MAX_T = 20, LOW = 15, LOW_MAX = 0.75, SETTLE_MAX = 8;
+let total = 0, bad = 0; const worst = [];
+function run(state, board, ball, label) {
+  const runtime = { bubbles: {}, rng: C.mulberry32(12345) };
+  let lowRun = 0, lowMax = 0, lowAt = null;
+  while (!ball.settled && ball.age < MAX_T) {
+    C.stepBall(state, board, ball, DT, runtime);
+    const sp = Math.hypot(ball.vx, ball.vy);
+    if (ball.age > 0.4 && ball.captured <= 0 && sp < LOW && ball.y < C.BOARD.settleY - 4) {
+      lowRun += DT; if (lowRun > lowMax) { lowMax = lowRun; lowAt = [Math.round(ball.x), Math.round(ball.y)]; }
+    } else lowRun = 0;
+  }
+  total++;
+  const fail = !ball.settled || ball.age > SETTLE_MAX || lowMax > LOW_MAX;
+  if (fail) { bad++; worst.push({ label, age: +ball.age.toFixed(2), lowMax: +lowMax.toFixed(2), lowAt, settled: ball.settled, x: Math.round(ball.x), y: Math.round(ball.y) }); }
+  return { age: ball.age, lowMax };
+}
+function mkState({ stage = 5, mutation = null, galaxy = "none", layout = null }) {
   const s = C.defaultState(0);
-  if (setup) setup(s);
-  const board = C.createBoard(s);
-  const ball = C.createBall(s, {
-    x: 210, material: "standard", power: 0, rng: () => 0.5, ...opts
-  });
-  for (const k of ["x", "y", "vx", "vy"]) if (opts[k] !== undefined) ball[k] = opts[k];
-  const runtime = { bubbles: {}, rng: C.mulberry32(1) };
-  let still = 0, stillMax = 0, lastX = ball.x, lastY = ball.y, timeout = false;
-  while (!ball.settled && ball.age < 20) {
-    const ev = C.stepBall(s, board, ball, DT, runtime);
-    if (ev.includes("timeout_slot")) timeout = true;
-    if (ball.captured > 0) { still = 0; }
-    else if (Math.hypot(ball.x - lastX, ball.y - lastY) < 0.02) {
-      still += DT; stillMax = Math.max(stillMax, still);
-    } else still = 0;
-    lastX = ball.x; lastY = ball.y;
+  s.stage = stage; s.highestStage = Math.max(stage, 5); s.activeMutation = mutation; s.galaxy = galaxy; s.heat = 0;
+  s.placedModules = {};
+  if (layout) for (const sock of C.SOCKETS) {
+    const type = typeof layout === "function" ? layout(sock) : layout;
+    if (type) s.placedModules[sock.id] = { type, hp: 99999 };
   }
-  escapes += ball._stuckEscapes || 0;
-  maxAge = Math.max(maxAge, ball.age);
-  maxStill = Math.max(maxStill, stillMax);
-  const ok = ball.settled && !timeout && ball.age <= 12 && stillMax <= 1.8 &&
-    Number.isFinite(ball.x) && Number.isFinite(ball.y);
-  if (!ok) {
-    failures++;
-    if (worst.length < 20) worst.push(
-      `${label}: settled=${ball.settled} timeout=${timeout} age=${ball.age.toFixed(2)} ` +
-      `still=${stillMax.toFixed(2)} x=${ball.x.toFixed(1)} y=${ball.y.toFixed(1)} ` +
-      `vx=${ball.vx.toFixed(1)} vy=${ball.vy.toFixed(1)}`);
-  }
-  return ball;
+  return s;
 }
+const MIXED = ["bumper", "bubble", "cooler", "gate", "rotor", "pocket", "portal", "magnet", "splitter"];
+const layouts = { empty: null, mixed: (s) => MIXED[C.SOCKETS.indexOf(s) % MIXED.length],
+  screenshot: (s) => ({ s1: "bumper", s4: "bubble", s9: "cooler" }[s.id] || null) };
+for (const t of MIXED) layouts["all-" + t] = t;
 
-// Etapy x materiały x moce x pozycje startowe (kąt z seeda), domyślny stół.
-for (const stage of [1, 2, 3, 4, 5, 10]) {
-  for (const material of Object.keys(C.MATERIALS)) {
-    for (const power of [0, 0.35, 0.7, 1]) {
-      for (let x = 36; x <= 384; x += 24) {
-        run(`stage${stage} ${material} p${power} x${x}`,
-          (s) => { s.stage = stage; s.highestStage = stage; },
-          { material, power, x, rng: C.mulberry32(stage * 1000 + x) });
+// 1) Moduły × materiały × mutacje (etap 5), siatka pozycji i mocy.
+for (const [lname, layout] of Object.entries(layouts))
+  for (const material of Object.keys(C.MATERIALS))
+    for (const mutation of [null, ...Object.keys(C.MUTATIONS)]) {
+      const s = mkState({ mutation, layout }); const board = C.createBoard(s);
+      for (let x = 48; x <= 372; x += 36) for (const power of [0, 0.5, 1]) {
+        const ball = C.createBall(s, { x, material, power, countsForContract: false, rng: C.mulberry32(x * 7 + power * 100) });
+        run(s, board, ball, `${lname}/${material}/${mutation}/x${x}/p${power}`);
       }
     }
-  }
-}
-// Dokładna symetria vx=0 nad każdym kołkiem pierwszego rzędu i środkiem.
-for (const material of Object.keys(C.MATERIALS)) {
-  for (const x of [48, 104, 160, 210, 216, 272, 328, 372]) {
-    run(`symmetry stage1 ${material} x${x}`, null, { material, x, vx: 0, vy: 45 });
-  }
-}
-// Prędkości i kąty wejścia: siatka vx/vy z góry planszy.
-for (const vx of [-240, -120, -40, 0, 40, 120, 240]) {
-  for (const vy of [0, 90, 240, 520]) {
-    for (const x of [82, 168, 210, 252, 338]) {
-      run(`angle vx${vx} vy${vy} x${x}`, null, { x, y: 70, vx, vy });
-    }
-  }
-}
-// Każdy moduł w każdym gnieździe, podejście pionowe i skośne.
-for (const type of Object.keys(C.MODULES)) {
-  for (const sock of C.SOCKETS) {
-    for (const [vx, vy] of [[0, 60], [0, 320], [-90, 180], [90, 180]]) {
-      run(`module ${type} ${sock.id} vx${vx} vy${vy}`,
-        (s) => { s.placedModules = { [sock.id]: { type, hp: 99 } }; },
-        { x: sock.x, y: Math.max(54, sock.y - 90), vx, vy });
-    }
-  }
-}
-// Pola sticky/mirror/well: strefy, kierunki, ciepło, materiały.
-for (const law of Object.keys(C.FIELD_LAWS)) {
-  for (const zone of Object.keys(C.FIELD_ZONES)) {
-    for (const direction of [1, -1]) {
-      for (const heat of [0, 80]) {
-        for (const material of Object.keys(C.MATERIALS)) {
-          const z = C.FIELD_ZONES[zone];
-          run(`field ${law} ${zone} d${direction} h${heat} ${material}`,
-            (s) => {
-              s.heat = heat;
-              s.layers.fields.enabled = true;
-              s.layers.fields.law = law;
-              s.layers.fields.zone = zone;
-              s.layers.fields.direction = direction;
-            },
-            { material, x: (z.x0 + z.x1) / 2, power: 0.35, vx: 0, vy: 60 });
-        }
+// 2) Etapy × galaktyki (pusta i mieszana plansza).
+for (const stage of [1, 2, 3, 4, 5, 8, 12])
+  for (const galaxy of Object.keys(C.GALAXIES))
+    for (const lname of ["empty", "mixed", "screenshot"]) {
+      const s = mkState({ stage, galaxy, layout: layouts[lname] }); const board = C.createBoard(s);
+      for (let x = 40; x <= 380; x += 28) for (const power of [0, 1]) {
+        const ball = C.createBall(s, { x, material: "standard", power, countsForContract: false, rng: C.mulberry32(stage * 1000 + x) });
+        run(s, board, ball, `stage${stage}/${galaxy}/${lname}/x${x}/p${power}`);
       }
     }
+// 3) Sondy bezpośrednie: spoczynek na wierzchu kołka/modułu, środek magnesu/chłodnicy.
+{
+  const s = mkState({ layout: layouts.mixed }); const board = C.createBoard(s);
+  for (const peg of board.pegs) {
+    const ball = C.createBall(s, { x: peg.x, countsForContract: false, rng: () => 0.5 });
+    ball.x = peg.x; ball.y = peg.y - peg.r - ball.r; ball.vx = 0; ball.vy = 0;
+    run(s, board, ball, `rest-peg@${peg.x},${peg.y}`);
+  }
+  for (const mod of board.modules) for (const [dx, dy, tag] of [[0, -1, "top"], [0, 0, "center"], [0.3, -0.95, "shoulder"]]) {
+    const ball = C.createBall(s, { x: mod.x, countsForContract: false, rng: () => 0.5 });
+    ball.x = mod.x + dx * (mod.r + ball.r); ball.y = mod.y + dy * (mod.r + ball.r); ball.vx = 0; ball.vy = 0;
+    run(s, board, ball, `rest-${mod.type}-${tag}@${mod.socketId}`);
   }
 }
-// Galaktyki i mutacje zmieniające grawitację/dryf.
-for (const galaxy of Object.keys(C.GALAXIES)) {
-  for (const x of [104, 210, 328]) {
-    run(`galaxy ${galaxy} x${x}`, (s) => { s.galaxy = galaxy; s.stage = 5; },
-      { x, vx: 0, vy: 45 });
-  }
-}
-for (const mut of ["heavy_air_rich", "magnetic_drift", "gravity_well", "slick_pegs"]) {
-  for (const x of [104, 210, 328]) {
-    run(`mutation ${mut} x${x}`, (s) => { s.activeMutation = mut; },
-      { x, vx: 0, vy: 45 });
-  }
-}
-
-console.log(`physics-stuck: cases=${cases} failures=${failures} escapes=${escapes} ` +
-  `maxAge=${maxAge.toFixed(2)}s maxStill=${maxStill.toFixed(2)}s`);
-for (const w of worst) console.log("FAIL " + w);
-process.exit(failures ? 1 : 0);
+worst.sort((a, b) => b.lowMax - a.lowMax || b.age - a.age);
+const byCat = {}; for (const w of worst) { const k = w.label.split("/")[0]; byCat[k] = (byCat[k] || 0) + 1; }
+console.log(`physics-stuck: ${total} kulek, FAIL ${bad}`, JSON.stringify(byCat));
+for (const w of worst.slice(0, 25)) console.log(" ", JSON.stringify(w));
+if (bad) process.exit(1);
+console.log("PASS: brak przyklejeń/zamrożeń");

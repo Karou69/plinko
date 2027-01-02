@@ -7326,7 +7326,6 @@ button[data-cooldown] { opacity: .6; }
       topologyEdges: [], topologyNodes: [], topologyHits: 0, topologyOverloads: 0, topologyCooldowns: {},
       contractId: state.activeContract ? state.activeContract.id : null,
       countsForContract: options.countsForContract !== false,
-      _verticalContacts: 0, _stuckEscapes: 0,
       settled: false,
       slotIndex: null
     };
@@ -7348,77 +7347,17 @@ button[data-cooldown] { opacity: .6; }
       ball.vy -= (1 + restitution) * dot * ny;
     }
   }
-
-  // Anti-stuck: dokładna symetria (vx=0) potrafiła zostawić kulkę
-  // balansującą na kołku albo odbijającą się pionowo na module aż do
-  // timeoutu 18 s. Kierunek ucieczki jest deterministyczny: do środka,
-  // a na środku naprzemiennie, żeby symulacje pozostały powtarzalne.
-  function antiStuckSide(ball) {
-    if (ball.x < BOARD.width / 2 - 8) return 1;
-    if (ball.x > BOARD.width / 2 + 8) return -1;
-    return (ball._stuckEscapes || 0) % 2 === 0 ? 1 : -1;
-  }
-  function resetStuckWindow(ball) {
-    ball._stuckStartAge = ball.age || 0;
-    ball._stuckStartX = ball.x; ball._stuckStartY = ball.y;
-    ball._stuckMinX = ball.x; ball._stuckMaxX = ball.x;
-    ball._stuckMinY = ball.y; ball._stuckMaxY = ball.y;
-    ball._stuckReversals = 0;
-    ball._stuckPrevVy = ball.vy || 0;
-  }
-  function escapeStuck(ball, events, vyFloor) {
-    const side = antiStuckSide(ball);
-    // Eskalacja: dolina między dwoma kołkami (etap 4+) odbijała słaby
-    // impuls z powrotem. Powtórka w <2,5 s = mocniejszy wyrzut i podrzut
-    // w górę, żeby kulka wyszła z doliny zamiast oscylować w niej.
-    const recent = Number.isFinite(ball._lastEscapeAge) &&
-      (ball.age || 0) - ball._lastEscapeAge < 2.5;
-    ball._escapeStreak = recent ? (ball._escapeStreak || 0) + 1 : 0;
-    ball._lastEscapeAge = ball.age || 0;
-    ball._stuckEscapes = (ball._stuckEscapes || 0) + 1;
-    const boost = 1 + Math.min(3, ball._escapeStreak) * 0.75;
-    ball.vx = side * Math.max(84, Math.abs(ball.vx || 0) + 64) * boost;
-    if (ball._escapeStreak >= 1) ball.vy = Math.min(ball.vy || 0, -240);
-    else if (vyFloor) ball.vy = Math.max(ball.vy || 0, vyFloor);
-    ball._verticalContacts = 0;
-    resetStuckWindow(ball);
-    if (Array.isArray(ball.events)) ball.events.push("anti_stuck");
-    events.push("anti_stuck");
-  }
-  function noteVerticalContact(ball, ny, events) {
-    if (ny < -0.72 && Math.abs(ball.vx || 0) < 30) {
-      ball._verticalContacts = (ball._verticalContacts || 0) + 1;
-      if (ball._verticalContacts >= 2) escapeStuck(ball, events, 90);
-    } else if (Math.abs(ball.vx || 0) >= 45) {
-      ball._verticalContacts = 0;
-    }
-  }
-  // Watchdog dla ścieżki WASM (kołki liczy natywny rdzeń) i pułapek bez
-  // kontaktu fizycznego (magnes): zamrożenie albo pionowa pętla w oknie
-  // 1,6 s. Prosty pionowy spadek przez lukę nie ma nawrotów vy i nie
-  // jest ruszany.
-  function trackStuck(ball, events) {
-    if (ball.settled || ball.captured > 0) { resetStuckWindow(ball); return; }
-    if (!Number.isFinite(ball._stuckStartAge) || (ball.age || 0) < ball._stuckStartAge) {
-      resetStuckWindow(ball); return;
-    }
-    ball._stuckMinX = Math.min(ball._stuckMinX, ball.x);
-    ball._stuckMaxX = Math.max(ball._stuckMaxX, ball.x);
-    ball._stuckMinY = Math.min(ball._stuckMinY, ball.y);
-    ball._stuckMaxY = Math.max(ball._stuckMaxY, ball.y);
-    const prevVy = ball._stuckPrevVy || 0;
-    if ((prevVy > 25 && ball.vy < -25) || (prevVy < -25 && ball.vy > 25)) {
-      ball._stuckReversals = (ball._stuckReversals || 0) + 1;
-    }
-    if (Math.abs(ball.vy || 0) > 25) ball._stuckPrevVy = ball.vy;
-    if ((ball.age || 0) - ball._stuckStartAge < 1.6) return;
-    const net = Math.hypot(ball.x - ball._stuckStartX, ball.y - ball._stuckStartY);
-    const xRange = ball._stuckMaxX - ball._stuckMinX;
-    const yRange = ball._stuckMaxY - ball._stuckMinY;
-    const frozen = net < 28 && yRange < 70;
-    const verticalLoop = xRange < 14 && (ball._stuckReversals || 0) >= 2 && yRange > 70;
-    if (frozen || verticalLoop) escapeStuck(ball, events, 110);
-    else resetStuckWindow(ball);
+  // Kontakt spoczynkowy: kulka balansująca na wierzchu kołka/modułu miała
+  // prędkość normalną kasowaną co krok przez grawitację i zamierała do
+  // timeoutu 18 s (zgłoszenie Kamila, screenshot 2.01.2027). Wolna kulka
+  // na górnej półkuli dostaje ślizg styczny, więc zawsze zjeżdża na bok.
+  function slideOffTop(ball, nx, ny) {
+    if (ny > -0.55) return;
+    const sp2 = ball.vx * ball.vx + ball.vy * ball.vy;
+    if (sp2 > 3600) return;
+    let side = nx > 0.04 ? 1 : nx < -0.04 ? -1 : (ball.x < BOARD.width / 2 ? -1 : 1);
+    if (Math.abs(ball.vx) < 48) ball.vx = side * 48;
+    if (ball.vy < 26) ball.vy = 26;
   }
 
   function stickyChargeDelta(ball, dt, heat) {
@@ -7551,11 +7490,10 @@ button[data-cooldown] { opacity: .6; }
       ball.captured -= dt;
       ball.x += (ball.captureX - ball.x) * Math.min(1, dt * 8);
       if (ball.captured <= 0) {
+        const sock = SOCKETS.find((s) => s.id === ball.captureSocket);
+        if (sock) ball.y = Math.max(ball.y, sock.y + 19 + ball.r + 2);
         ball.vx = (BOARD.width / 2 - ball.x) * 0.55;
-        // Kieszeń na środku wyrzucała vx=0 prosto z powrotem w siebie.
-        if (Math.abs(ball.vx) < 64) ball.vx = antiStuckSide(ball) * 64;
-        ball.vy = 90;
-        resetStuckWindow(ball);
+        ball.vy = 130;
         if (ball.captureSocket) ball.hitCooldowns[ball.captureSocket] = ball.age + 1.2;
         events.push("pocket_eject");
       }
@@ -7580,7 +7518,8 @@ button[data-cooldown] { opacity: .6; }
       }
     } else {
     applyFieldPhysics(state, ball, dt, events);
-    let gravity = 620 * material.gravity * galaxy.gravity * (ball.gravityScale || 1);
+    let gravity = 620 * material.gravity * galaxy.gravity * (ball.gravityScale || 1) *
+      (1 + Math.max(0, ball.age - 3.5) * 0.55); // długa kulka opada coraz szybciej, nie lata 15 s
     if (state.activeMutation === "heavy_air_rich") gravity *= 1.25;
     if (state.activeContract && state.activeContract.rule === "heavy_air") gravity *= 1.3;
     ball.vy += gravity * dt;
@@ -7605,7 +7544,7 @@ button[data-cooldown] { opacity: .6; }
         ball.x = peg.x + nx * min;
         ball.y = peg.y + ny * min;
         reflect(ball, nx, ny, pegRestitution(state, ball.material, galaxy));
-        noteVerticalContact(ball, ny, events);
+        slideOffTop(ball, nx, ny);
         ball.valueMult += (ball.material === "light" ? 0.018 : 0.011) * (state.activeMutation === "slick_pegs" ? 1.8 : 1);
         events.push("peg");
       }
@@ -7653,6 +7592,9 @@ button[data-cooldown] { opacity: .6; }
       // przelatywała przez naprawiony zderzak przez 0,55 s po trafieniu.
       const onCooldown = cooldown > ball.age;
 
+      // Aura chłodnicy/magnesu NIE zastępuje ciała fizycznego: wcześniej
+      // `continue` pozwalało kulce wejść w środek modułu, a magnes trzymał
+      // ją w równowadze z grawitacją (przyklejenie ze screenshotu Kamila).
       if (mod.type === "cooler" && dist < 72 && !(state.activeContract && state.activeContract.rule === "no_cooler")) {
         state.heat = Math.max(0, state.heat - 7.5 * dt);
         if (!onCooldown && dist < mod.r + ball.r + 8) {
@@ -7661,9 +7603,8 @@ button[data-cooldown] { opacity: .6; }
           events.push("cooler");
           damageModule(state, mod.socketId, 0.25);
         }
-        continue;
       }
-      if (mod.type === "magnet" && dist < 92 && dist > 4) {
+      if (mod.type === "magnet" && dist < 92 && dist > mod.r + ball.r) {
         const pull = (ball.material === "copper" ? 210 : 145) * dt;
         ball.vx += (-dx / dist) * pull;
         ball.vy += (-dy / dist) * pull * 0.55;
@@ -7674,17 +7615,24 @@ button[data-cooldown] { opacity: .6; }
           ball.valueMult += 0.08;
           damageModule(state, mod.socketId, 0.35);
         }
-        continue;
       }
       if (dist >= mod.r + ball.r || dist === 0) continue;
       const nx = dx / dist, ny = dy / dist;
-      if (mod.type !== "pocket" && mod.type !== "portal") noteVerticalContact(ball, ny, events);
+      if (mod.type === "cooler" || mod.type === "magnet") {
+        ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
+        ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
+        reflect(ball, nx, ny, 0.66);
+        slideOffTop(ball, nx, ny);
+        continue;
+      }
+      if (mod.type === "gate" && onCooldown) continue; // bramka przepuszcza, nie odbija na cooldownie
       if (onCooldown) {
         // Fizyczne odbicie bez nagrody: wypchnij na powierzchnię i odbij,
         // tylko jeśli kulka faktycznie leci w moduł.
         ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
         ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
         if (ball.vx * nx + ball.vy * ny < 0) reflect(ball, nx, ny, 0.85);
+        slideOffTop(ball, nx, ny);
         continue;
       }
       ball.hitCooldowns[mod.socketId] = ball.age + 0.55;
@@ -7710,12 +7658,15 @@ button[data-cooldown] { opacity: .6; }
           state.heat = Math.max(0, state.heat - 4);
           damageModule(state, mod.socketId, 1);
         }
+        ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
+        ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
         reflect(ball, nx, ny, 0.62);
+        slideOffTop(ball, nx, ny);
       } else if (mod.type === "gate") {
         if (Math.abs(ball.vx) < 85) {
           ball.valueMult += 0.28;
           ball.vx *= 0.35;
-          ball.vy = Math.max(ball.vy, 150);
+          ball.vy = Math.max(ball.vy, 190);
         } else {
           reflect(ball, nx, ny, 0.78);
           ball.vx += Math.sign(ball.vx || nx) * 55;
@@ -7723,20 +7674,23 @@ button[data-cooldown] { opacity: .6; }
         }
         damageModule(state, mod.socketId, 0.7);
       } else if (mod.type === "rotor") {
+        ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
+        ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
         const tx = -ny, ty = nx;
         ball.vx += tx * 150;
         ball.vy += ty * 70 - 35;
         ball.valueMult += ball.material === "heavy" ? 0.1 : 0.3;
         reflect(ball, nx, ny, 0.7);
+        slideOffTop(ball, nx, ny);
         damageModule(state, mod.socketId, 0.8);
-      } else if (mod.type === "pocket") {
+      } else if (mod.type === "pocket" && (ball._captures = (ball._captures || 0) + 1) <= 2) {
         ball.captured = 0.85;
         ball.captureSocket = mod.socketId;
         ball.captureX = mod.x + (BOARD.width / 2 - mod.x) * 0.28;
         ball.vx = 0; ball.vy = 0;
         ball.valueMult += 0.38 * (1 + masteryLevel(state, "modules", "pocket") * 0.1);
         damageModule(state, mod.socketId, 1);
-      } else if (mod.type === "portal") {
+      } else if (mod.type === "portal" && (ball._portals = (ball._portals || 0) + 1) <= 3) {
         const portals = board.modules.filter((m) => m.type === "portal" && m.socketId !== mod.socketId && state.placedModules[m.socketId] && state.placedModules[m.socketId].hp > 0);
         if (portals.length) {
           const target = portals[0];
@@ -7752,7 +7706,10 @@ button[data-cooldown] { opacity: .6; }
         state.heat = clamp(state.heat + 1.2, 0, 100);
         damageModule(state, mod.socketId, 1);
       } else if (mod.type === "splitter") {
+        ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
+        ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
         reflect(ball, nx, ny, 0.8);
+        slideOffTop(ball, nx, ny);
         if (!ball.splitDone) {
           ball.splitDone = true;
           ball.spawnChild = true;
@@ -7761,11 +7718,46 @@ button[data-cooldown] { opacity: .6; }
         }
         damageModule(state, mod.socketId, 1.2);
       } else {
+        ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
+        ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
         reflect(ball, nx, ny, material.restitution);
+        slideOffTop(ball, nx, ny);
       }
     }
 
-    trackStuck(ball, events);
+    // Watchdog anty-zamrożenie (też ścieżka WASM): żadna kombinacja
+    // modułów/pól/mutacji nie może trzymać kulki w miejscu. Po 0,35 s
+    // stania impuls w bok+dół, po 5,5 s podłoga prędkości pionowej.
+    if (ball.captured <= 0 && ball.age > 0.4) {
+      if (ball.age > 4 && ball.vy < -115) ball.vy = -115;
+      if (ball.age > 5.0 && ball.y < BOARD.settleY && ball.age > (ball._unstickGrace || 0)) {
+        ball.vy = clamp(ball.vy, 175, 300);
+        ball.vx *= Math.pow(0.02, dt);
+      }
+      const sp2 = ball.vx * ball.vx + ball.vy * ball.vy;
+      ball._still = sp2 < 625 ? (ball._still || 0) + dt : 0;
+      if (ball._still > 0.35) {
+        ball._still = 0;
+        ball.vx = (ball.x < BOARD.width / 2 ? 1 : -1) * 125;
+        ball.vy = Math.max(ball.vy, 80);
+        events.push("unstick");
+      }
+      // Dolina między dwoma kołkami / pionowa pętla bumpera: prędkość jest,
+      // ale kulka siedzi w jednym miejscu. Kotwica: 1,4 s w promieniu 55 px
+      // od punktu startu = wyskok w bok, każdy kolejny mocniejszy.
+      const adx = ball.x - (ball._anchorX ?? ball.x), ady = ball.y - (ball._anchorY ?? ball.y);
+      if (ball._anchorX === undefined || adx * adx + ady * ady > 2304) {
+        ball._anchorX = ball.x; ball._anchorY = ball.y; ball._anchorT = 0;
+      } else if ((ball._anchorT = (ball._anchorT || 0) + dt) > 1.0 && ball.y < BOARD.settleY - 8) {
+        ball._anchorT = 0; ball._anchorX = ball.x; ball._anchorY = ball.y;
+        const n = ball._unsticks = (ball._unsticks || 0) + 1;
+        ball.y -= 14;
+        ball.vx = (ball.x < BOARD.width / 2 ? -1 : 1) * (160 + 55 * n);
+        ball.vy = -(120 + 40 * n);
+        ball._unstickGrace = ball.age + 0.7;
+        events.push("unstick");
+      }
+    } else { ball._still = 0; ball._anchorT = 0; ball._anchorX = ball.x; ball._anchorY = ball.y; }
     const slotCount = ball.slotCount || (ball.tableDepth === 1 ? 5 : 7);
     if (ball.y >= BOARD.settleY) {
       ball.settled = true;
@@ -8805,7 +8797,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
-      f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav * (ball.gravityScale || 1);
+      f32[off + 6] = mat.gravity * galaxy.gravity * heavyAir * mutGrav * (ball.gravityScale || 1) *
+        (1 + Math.max(0, ball.age - 3.5) * 0.55);
       i32[off + 7] = 1; i32[off + 8] = 0;
       i32[off + 9] = ball.fieldInside ? 1 : 0; i32[off + 10] = 0;
       f32[off + 11] = ball.fieldTime || 0;
@@ -10813,7 +10806,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   dropBtn.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     charging = true; chargeStarted = performance.now(); power = 0;
-    dropBtn.setPointerCapture(event.pointerId);
+    try { dropBtn.setPointerCapture(event.pointerId); } catch (_) {}
   });
   function releaseDrop() {
     if (!charging) return;
