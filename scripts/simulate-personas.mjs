@@ -2016,6 +2016,7 @@ console.log(`Ablacja Regulatora: wynik ${bossOn.toFixed(2)} vs bez ${bossOff.toF
 assert.ok(bossWithin130.length>=4,"co najmniej 4 strategie bossa w 130% optimum");
 assert.ok(Math.max(...Object.values(bossWins))/80<=0.6,"jedna strategia bossa nie dominuje ponad 60%");
 assert.ok(bossWins.edge>=5,"edge Regulatora wygrywa >=5/80");
+assert.ok(bossWins.diversity>=5,"diversity Regulatora wygrywa >=5/80");
 assert.ok(bossWins.adaptive>=5,"adaptive Regulatora wygrywa >=5/80");
 assert.ok(bossWins.refuse>=5,"odmowa Regulatora wygrywa >=5/80 seedów");
 assert.ok(bossWithin130.length===6,"wszystkie strategie bossa w 130% optimum");

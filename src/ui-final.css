@@ -22,9 +22,11 @@ button[data-cooldown] { opacity: .6; }
   .panel { top: max(4dvh, env(safe-area-inset-top)); }
 }
 
+.contract-banner .banner-inner { position: relative; }
 .contract-banner.ui-banner-collapsed .banner-inner::after {
-  content: "⌄ więcej"; display: block; color: var(--accent);
-  font-size: 11px; font-weight: 700; margin-top: 2px; }
+  content: "⌄ więcej"; position: absolute; right: 10px; bottom: 4px;
+  color: var(--accent); background: var(--bg); padding-left: 8px;
+  font-size: 11px; font-weight: 700; }
 
 /* Audyt SS-P10: zwijane sekcje paneli, brak poziomego scrolla 360/380. */
 .panel { overflow-x: hidden; }
@@ -35,10 +37,12 @@ button[data-cooldown] { opacity: .6; }
 
 /* SS debug3: zwiniety banner nie tnie linii w polowie. */
 .contract-banner.ui-banner-collapsed .banner-inner p {
-  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 64px; }
 .contract-banner.ui-banner-collapsed .progress,
 .contract-banner.ui-banner-collapsed .next-unlock,
 .contract-banner.ui-banner-collapsed .goal-progress,
+.contract-banner.ui-banner-collapsed .chain-bar,
+.contract-banner.ui-banner-collapsed .recursion-bar,
 .contract-banner.ui-banner-collapsed .goal-btn { display: none; }
 @media (max-height: 700px) {
   .contract-banner { height: 4.4rem; flex-basis: 4.4rem; }

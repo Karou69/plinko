@@ -392,7 +392,7 @@
       condition:"kulka przechodzi co najmniej 2 krawędzie",breach:"środek bez trasy",
       desc:"Konstytucja przepływu: blueprint ma prowadzić kulki, nie dekorować stół."},
     no_monoculture:{id:"no_monoculture",name:"Artykuł różnorodności",glyph:"✦",target:6,maxBreaches:3,
-      condition:"różne sloty w serii (cel 6 z 7)",breach:"ten sam slot 4 razy z rzędu",
+      condition:"różne sloty w serii (cel 5 z 7)",breach:"ten sam slot 4 razy z rzędu",
       desc:"Zakaz monokultury: seria ma odwiedzać stół, nie jeden slot."},
     edge_rights:{id:"edge_rights",name:"Artykuł krawędzi",glyph:"◐",target:8,maxBreaches:3,
       condition:"kulka ląduje w skrajnym slocie",breach:"środek przy cieple co najmniej 75%",
@@ -490,7 +490,7 @@
       condition:"kulka ląduje w tym samym slocie co poprzednia",
       desc:"Echo pamięta poprzedni slot: powtarzalność jest celem."},
     diversity_echo:{id:"diversity_echo",name:"Echo różnorodności",glyph:"✦",target:6,
-      condition:"różne sloty w serii (cel 6 z 7)",
+      condition:"różne sloty w serii (cel 5 z 7)",
       desc:"Echo odwiedza cały stół, monokultura nie wraca."},
     chain_echo:{id:"chain_echo",name:"Echo łańcucha",glyph:"⛓",target:5,
       condition:"kulka spełnia warunek Łańcucha Rezonansu",
@@ -534,8 +534,8 @@
     cool_cap:{id:"cool_cap",name:"Limit ciepła Regulatora",glyph:"✚",target:18,
       condition:"kulka rozlicza się przy cieple poniżej 65%",
       desc:"Regulator stawia limit ciepła: gorąca kulka płaci 2 monety i nie liczy się."},
-    diversity_audit:{id:"diversity_audit",name:"Audyt różnorodności Regulatora",glyph:"✦",target:6,
-      condition:"różne sloty w serii (cel 6 z 7)",
+    diversity_audit:{id:"diversity_audit",name:"Audyt różnorodności Regulatora",glyph:"✦",target:5,
+      condition:"różne sloty w serii (cel 5 z 7)",
       desc:"Regulator audytuje monokulturę: stół ma być odwiedzony cały."}
   });
   const REGULATOR_RULE_IDS = Object.freeze(Object.keys(REGULATOR_RULES));
@@ -694,7 +694,7 @@
     if (isObj(raw)) {
       for (const [id, value] of Object.entries(raw).slice(0, 32)) {
         if (id !== "__proto__" && id !== "constructor" && id !== "prototype" && id !== "fields" && id !== "chain" && id !== "recursion" && id !== "topology" && id !== "scale" && id !== "liveTable" && id !== "evolution" && id !== "contractClauses" && id !== "factions" && id !== "factory" && id !== "dreams" && id !== "policyCompiler" && id !== "constitution" && id !== "time" && id !== "collapse" && id !== "atlas" && id !== "market" && id !== "weather" && id !== "orbits" && id !== "echoes" && id !== "universes" && id !== "bossRegulator" && isObj(value)) {
-          try { out[id] = JSON.parse(JSON.stringify(value)); } catch (_) { /* pomiń uszkodzony namespace */ }
+          try { const t=JSON.stringify(value); if(t.length<=16384) out[id]=JSON.parse(t); } catch (_) { /* pomiń uszkodzony/za duzy namespace */ }
         }
       }
     }
@@ -4050,7 +4050,7 @@
     if(a.progress<35)return null;
     br.active=null;
     if(a.hits>=a.target){
-      br.wins++;state.parts+=8+(a.id==="edge_tax"?4:0);layers.contractClauses.precedent+=3;
+      br.wins++;state.parts+=8+(a.id==="edge_tax"||a.id==="diversity_audit"?4:0);layers.contractClauses.precedent+=3;
       if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
       let recovered=false;
       if(br.awaitingRecovery){br.recoveries++;br.awaitingRecovery=false;recovered=true;}
@@ -4236,15 +4236,17 @@
     if(gate){
       // Epizod bramki liczymy po id, nie po tekście: komunikat z liczbą
       // zmienia się co kulkę i zawyżał gateStops bez nowej decyzji gracza.
-      if(sc.lastGateId!==gate.id){sc.gateStops+=1;sc.lastGateId=gate.id;}
+      if(!Array.isArray(sc.gateEpisode))sc.gateEpisode=[];
+      if(!sc.gateEpisode.includes(gate.id)){sc.gateEpisode.push(gate.id);sc.gateStops+=1;sc.lastGateId=gate.id;}
       sc.lastGate=gate.reason;sc.lastOutcome=gate.reason;
       return{ok:false,gate,detail:gate.reason,queueRemaining:sc.queueRemaining};
     }
-    sc.lastGate=null;sc.lastGateId=null;
+    sc.lastGate=null;sc.lastGateId=null;sc.gateEpisode=[];
     const model=scaleModel(state);
     if(!model.ready){
       const reason=model.reason;
-      if(sc.lastGateId!=="threshold"){sc.gateStops+=1;sc.lastGateId="threshold";
+      if(!Array.isArray(sc.gateEpisode))sc.gateEpisode=[];
+      if(!sc.gateEpisode.includes("threshold")){sc.gateEpisode.push("threshold");sc.gateStops+=1;sc.lastGateId="threshold";
         emitEvent(state,"scale.gate_stop","policy",reason);}
       sc.lastGate=reason;sc.lastOutcome=reason;
       return{ok:false,gate:{id:"threshold",reason},detail:reason,queueRemaining:sc.queueRemaining};
@@ -5135,8 +5137,9 @@
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 1e6);
     s.schemaVersion = clamp(int(s.schemaVersion, 1), 1, 999);
     s.layers = sanitizeLayers(raw.layers);
-    s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41,
-      ...(isObj(raw.rngStreams) ? raw.rngStreams : {}) };
+    const RNG_KEYS=["contracts","fields","chain","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","bossRegulator"];
+    s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41 };
+    if (isObj(raw.rngStreams)) for (const k of RNG_KEYS) if (k in raw.rngStreams) s.rngStreams[k]=raw.rngStreams[k];
     for (const k of Object.keys(s.rngStreams)) s.rngStreams[k] = int(s.rngStreams[k], 1);
     s.eventLog = Array.isArray(raw.eventLog) ? raw.eventLog.slice(-40).filter(isObj).map((e) => ({
       type: String(e.type || "event").slice(0, 64), cause: String(e.cause || "system").slice(0, 32),
@@ -5150,7 +5153,7 @@
     return s;
   }
 
-  function migrateLegacy(raw, now) {
+  function migrateLegacy(raw, now, legacyKey) {
     if (!isObj(raw)) return defaultState(now);
     const s = defaultState(now);
     const oldCoins = Math.max(0, num(raw.coins, 0));
@@ -5169,17 +5172,17 @@
     s.materials.light += Math.min(6, Math.floor(oldStage / 3));
     s.materials.copper += oldSparks >= 14 ? 3 : 0;
     s.theme = raw.theme === "dark" ? "dark" : "amoled";
-    s.migratedFrom = "plinko_imperium_ad_v7";
+    s.migratedFrom = LEGACY_KEYS.includes(legacyKey) ? legacyKey : "plinko_imperium_ad_v7";
     s.offers = generateOffers(s);
     return sanitizeState(s, now);
   }
 
-  function parseSave(rawText, legacyText, now) {
+  function parseSave(rawText, legacyText, now, legacyKey) {
     if (rawText) {
       try { return sanitizeState(JSON.parse(rawText), now); } catch (_) { /* nowa gra poniżej */ }
     }
     if (legacyText) {
-      try { return migrateLegacy(JSON.parse(legacyText), now); } catch (_) { /* nowa gra poniżej */ }
+      try { return migrateLegacy(JSON.parse(legacyText), now, legacyKey); } catch (_) { /* nowa gra poniżej */ }
     }
     return defaultState(now);
   }

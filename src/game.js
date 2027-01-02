@@ -58,13 +58,13 @@
       try { localStorage.setItem(C.SAVE_KEY + "_corrupt_backup", raw); } catch (_) {}
       let backup = null;
       try { backup = localStorage.getItem(C.SAVE_KEY + "_backup"); } catch (_) {}
-      state = C.parseSave(backup, legacyText, Date.now());
+      state = C.parseSave(backup, legacyText, Date.now(), legacyKey);
       state.saveRecoveredFromCorrupt = true;
       state.saveRecoveredFromBackup = !!backup;
     } else {
-      try { state = C.parseSave(raw, legacyText, Date.now()); }
+      try { state = C.parseSave(raw, legacyText, Date.now(), legacyKey); }
       catch (_) {
-        state = C.parseSave(null, legacyText, Date.now());
+        state = C.parseSave(null, legacyText, Date.now(), legacyKey);
         state.saveRecoveredFromCorrupt = true;
       }
     }
@@ -2252,7 +2252,8 @@
     askConfirm("Zresetować zapis przebudowy?",
       "<p>Stracisz cały postęp przebudowy: etapy, waluty, drzewa, moduły i odblokowania. Motyw zostanie. Stary zapis sprzed przebudowy nie zostanie skasowany. Tego nie da się cofnąć.</p>",
       "Resetuj zapis", () => {
-    try { localStorage.removeItem(C.SAVE_KEY); } catch (_) {}
+    for (const k of [C.SAVE_KEY, C.SAVE_KEY + "_backup", C.SAVE_KEY + "_corrupt_backup", C.SAVE_KEY + "_oversize_backup"])
+      try { localStorage.removeItem(k); } catch (_) {}
     const keepTheme = state.theme;
     state = C.defaultState(Date.now());
     state.theme = keepTheme;

@@ -2606,3 +2606,14 @@ test("Debug3: prototype-ID odrzucane przez API katalogów, eksport/import z chec
   assert.equal(imp.state.activeMutation, null); assert.equal(imp.state.doctrine, null);
   assert.equal(imp.state.galaxy, "none"); assert.deepEqual(imp.state.ownedModules, {});
 });
+
+test("Debug5: sanitize limity namespace/rng, legacy klucz", () => {
+  const big = C.sanitizeState({ layers: { future: { blob: "x".repeat(20000) }, small: { a: 1 } },
+    rngStreams: { contracts: 5, evil1: 1, evil2: 2 } }, 0);
+  assert.equal(big.layers.future, undefined);
+  assert.deepEqual(big.layers.small, { a: 1 });
+  assert.equal(big.rngStreams.contracts, 5);
+  assert.equal(big.rngStreams.evil1, undefined);
+  const m = C.parseSave(null, JSON.stringify({ coins: 5000, stage: 8 }), 0, "plinko_imperium_opt_v6");
+  assert.equal(m.migratedFrom, "plinko_imperium_opt_v6");
+});
