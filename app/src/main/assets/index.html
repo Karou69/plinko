@@ -361,7 +361,6 @@ button[data-cooldown] { opacity: .6; }
 .contract-banner.ui-banner-collapsed .banner-inner:has(.recursion-bar.decision)::after{display:none}
 @media (max-width:400px){.deep-slot-row{grid-template-columns:repeat(4,1fr)}}
 #toast{pointer-events:none}
-#toast{max-height:25%}
 </style>
   </head>
 <body>
@@ -1404,7 +1403,7 @@ button[data-cooldown] { opacity: .6; }
       blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
       phase:b.phase==="decision"&&int(b.perfBalls,0)>=((own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0))?"decision":"testing",
       progress:clamp(int(b.progress,0),0,20),need:(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)+(int(b.size,50)>=200?7:int(b.size,50)<=10?-2:0),
-      perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),
+      perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),perfSamples:clamp(int(b.perfSamples,0),0,20),
       routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
       hotBalls:clamp(int(b.hotBalls,0),0,20),centerBalls:clamp(int(b.centerBalls,0),0,20),
       edgeBalls:clamp(int(b.edgeBalls,0),0,20),
@@ -3063,7 +3062,7 @@ button[data-cooldown] { opacity: .6; }
           return{ok:false,reason:`Przeróbka kosztuje ${cost.parts} części i 1 biomasę. Masz ${state.parts} i ${layers.evolution.biomass}.`};
         state.parts-=cost.parts;layers.evolution.biomass-=cost.biomass;
         fc.partsSpent+=cost.parts;fc.biomassSpent+=cost.biomass;
-        b.reworked=true;b.phase="testing";b.progress=0;b.need=3;b.perf=0;b.perfBalls=0;
+        b.reworked=true;b.phase="testing";b.progress=0;b.need=3;b.perf=0;b.perfBalls=0;b.perfSamples=0;b.hotBalls=0;b.routeBalls=0;b.coolBalls=0;b.centerBalls=0;b.edgeBalls=0;b.slots=[];
         fc.decisions++;fc.interventions++;fc.reworked++;
         fc.lastOutcome=`Przeróbka partii za ${cost.parts} części i 1 biomasę: przyczyna wady (${b.defectCause||"jakość poniżej progu"}) idzie na warsztat, `+
           `potrzebne 3 ręczne kulki testu poprawki. Build bez strat.`;
@@ -5665,7 +5664,7 @@ button[data-cooldown] { opacity: .6; }
     s.lastEmitterX = clamp(num(s.lastEmitterX, 210), 36, 384);
     s.lastEmitterPower = clamp(num(s.lastEmitterPower, 0.35), 0, 1);
     if (!(own(MATERIALS,s.lastMaterial)?MATERIALS[s.lastMaterial]:undefined)) s.lastMaterial = "standard";
-    s.lastSavedAt = int(s.lastSavedAt, now || Date.now());
+    s.lastSavedAt = Math.min(int(s.lastSavedAt, now || Date.now()), (now || Date.now()) + 3600000);
     if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
     // Debug6 P1: znane warstwy szly przez spread, wiec extra pola rosly bez limitu.
     const prune=(v,d)=>{if(typeof v==="string")return v.slice(0,512);if(Array.isArray(v))return v.slice(0,128).map(x=>prune(x,d+1));if(isObj(v)){if(d>6)return{};const o={};for(const[k,x]of Object.entries(v).slice(0,128)){if(k==="__proto__"||k==="constructor"||k==="prototype")continue;o[k]=prune(x,d+1);}return o;}return v;};
