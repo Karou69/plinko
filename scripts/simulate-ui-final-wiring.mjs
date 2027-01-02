@@ -20,5 +20,8 @@ check("banner mini-stolu cap pod plansze 170",css.includes("calc(100dvh - 470px)
 check("wieksza plansza pusty toast zwiniety",css.includes(".toast-slot{height:0"));
 check("toast cap26 z ID",css.includes("#toast.toast-slot.show{height:auto;max-height:26px"));
 check("menu pod notchem safe-area",css.includes("env(safe-area-inset-top,0px) + 12px"));
+check("animacje panel/zakladki/toast transform+opacity",css.includes("@keyframes panel-in")&&css.includes(".tabs button.active::after")&&css.includes(".toast-slot.show{opacity:1;transform:none}"));
+check("animacje bez layout thrash",!/@keyframes[^}]*\b(width|height|top|left|margin|padding)\s*:/.test(css.slice(css.indexOf("animacje zakladek"))));
+check("animacje reduced-motion",css.includes("prefers-reduced-motion:reduce")&&css.includes("animation:none!important"));
 if(failed)process.exit(1);
 console.log("UI FINAL WIRING OK");

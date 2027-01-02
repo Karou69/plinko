@@ -413,7 +413,7 @@ button[data-cooldown] { opacity: .6; }
   .toast-slot{height:18px;max-height:18px;padding:1px 8px}
   /* Toast w layoucie, nie overlay: nie przykrywa slotow/dolu planszy,
      plansza chwilowo sie kurczy przez flex+fitBoard. */
-  .toast-slot.show{position:relative;bottom:auto;width:100%;height:auto;max-height:64px;overflow-y:auto;background:var(--bg);border:1px solid var(--line2);border-radius:12px}
+  #toast.toast-slot.show{position:relative;bottom:auto;width:100%;height:auto;max-height:26px;overflow-y:auto;background:var(--bg);border:1px solid var(--line2);border-radius:12px}
   .controls .action-row{margin-top:2px}
   .secondary-btn,.drop-btn{min-height:48px}
 }
@@ -442,6 +442,40 @@ button[data-cooldown] { opacity: .6; }
 .panel{top:max(36px,calc(env(safe-area-inset-top,0px) + 12px));bottom:max(8px,calc(env(safe-area-inset-bottom,0px) + 8px))}
 @media (max-height:700px){
   .panel{top:max(36px,calc(env(safe-area-inset-top,0px) + 12px))}
+}
+
+/* Kamil: animacje zakladek/paneli/toast 120Hz. Tylko transform+opacity
+   (compositor, bez layout thrash: zero animacji width/height/top/left),
+   krotkie 140-200ms, will-change tylko na czas animacji wejscia.
+   Logika bez zmian: panel otwiera/zamyka sie od razu (Back/backdrop),
+   animacja jest czysto wizualna i nie blokuje klikniec. */
+@keyframes panel-in{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes backdrop-in{from{opacity:0}to{opacity:1}}
+@keyframes section-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes confirm-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.panel.open{animation:panel-in .19s cubic-bezier(.2,.9,.25,1) both}
+.panel-backdrop:not([hidden]){animation:backdrop-in .16s ease-out both}
+.panel-section[open]>*:not(summary){animation:section-in .16s ease-out both}
+.confirm-overlay:not([hidden]) .confirm-box{animation:confirm-in .18s cubic-bezier(.2,.9,.25,1) both}
+/* Zakladki: wskaznik i etykieta plynnie, nacisk bez przesuwania layoutu. */
+.tabs button{transition:color .15s ease-out}
+.tabs button::after{content:"";position:absolute;left:50%;bottom:6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent);opacity:0;transform:scale(0);transition:transform .16s cubic-bezier(.2,.9,.25,1),opacity .16s ease-out}
+.tabs button.active::after{opacity:1;transform:scale(1)}
+.tabs button>span{transition:transform .16s ease-out}
+.tabs button.active>span{transform:translateY(-1px)}
+.tabs button:active>span{transform:scale(.94)}
+.tree-tabs button{transition:color .15s ease-out,border-color .15s ease-out,transform .12s ease-out}
+.tree-tabs button:active{transform:scale(.96)}
+/* Toast w layoucie (wysokosc bez animacji), wjazd tylko transform+opacity. */
+.toast-slot{opacity:0;transform:translateY(-4px);transition:opacity .18s ease-out,transform .18s ease-out}
+.toast-slot.show{opacity:1;transform:none}
+/* Przyciski akcji: mikro-feedback nacisku, bez zmiany rozmiaru w layoucie. */
+.material-btn,.secondary-btn,.drop-btn,.primary-btn,.ghost-btn{transition:transform .1s ease-out,opacity .12s ease-out,border-color .15s ease-out}
+.material-btn:active,.secondary-btn:active,.primary-btn:active,.ghost-btn:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){
+  .panel.open,.panel-backdrop:not([hidden]),.panel-section[open]>*:not(summary),.confirm-overlay:not([hidden]) .confirm-box{animation:none!important}
+  .tabs button,.tabs button::after,.tabs button>span,.tree-tabs button,.toast-slot,.material-btn,.secondary-btn,.drop-btn,.primary-btn,.ghost-btn{transition:none!important}
+  .tabs button.active>span,.tabs button:active>span,.tree-tabs button:active,.material-btn:active,.secondary-btn:active,.primary-btn:active,.ghost-btn:active{transform:none!important}
 }
 </style>
   </head>
