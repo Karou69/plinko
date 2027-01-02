@@ -125,7 +125,7 @@ function spend() {
         s.layers.contractClauses.precedent >= 8 && s.layers.evolution.biomass >= 5) {
       if (C.applyFaction(s, "archivists").ok) { decisions++; mark("zmiana zobowiązania: Archiwiści Cykli"); }
     }
-    if (!fa.reactor && fa.packsDone < 2 && !(s.activeContract && s.activeContract.boss) &&
+    if (!fa.reactor && fa.cyclesDone < 300 && !(s.activeContract && s.activeContract.boss) &&
         !(s.mutationOffers || []).length &&
         s.layers.contractClauses.precedent >= 10 && s.layers.evolution.biomass >= 6) {
       const size = fa.packsDone === 0 && s.layers.contractClauses.precedent >= 25 && s.layers.evolution.biomass >= 12 ? 1000 : 100;
@@ -316,6 +316,14 @@ function spend() {
     for (const treeId of ["sparks", "cores", "challenges"])
       for (const node of C.TREES[treeId].nodes)
         if (C.buyTreeNode(s, treeId, node.id).ok) { changed = true; mark("drzewo " + treeId + ": " + node.id); }
+    // Generatory najpierw brakujace typy (inaczej badania/build zjadaja
+    // monety i factory/aux nigdy nie wchodza przed prestizem).
+    for (const g of Object.values(C.GENERATORS).sort((a,b)=>
+        ((seen.generators.has(a.id))-(seen.generators.has(b.id))) || a.baseCost-b.baseCost)) {
+      if (s.stage >= g.unlockStage && s.coins > C.generatorCost(s, g.id) + 120 &&
+          (seen.generators.size >= Object.keys(C.GENERATORS).length || !seen.generators.has(g.id)))
+        if (C.buyGenerator(s, g.id).ok) { changed = true; seen.generators.add(g.id); mark("generator: " + g.id); }
+    }
     // Build: wszystkie pary, wybór pod bota (regen/cooling/sight/durability/negotiator).
     const buildPick = { supply: "regen", heat: "cooling", aim: "sight", workshop: "durability", contract: "negotiator" };
     for (const pair of C.UPGRADE_PAIRS)
@@ -325,14 +333,6 @@ function spend() {
     for (const node of [...C.TREES.research.nodes].sort((a, b) => a.cost - b.cost))
       if (!C.hasNode(s, "research", node.id) && s.coins > node.cost + 120)
         if (C.buyTreeNode(s, "research", node.id).ok) { changed = true; mark("badanie: " + node.id); }
-    // Generatory: najlepszy zwrot, z rezerwą.
-    const genDefs = Object.values(C.GENERATORS).filter((g) => s.stage >= g.unlockStage);
-    const missingType = genDefs.some((g) => !(s.generators[g.id] > 0));
-    for (const g of genDefs) {
-      if (missingType && s.generators[g.id] > 0) continue;
-      if (s.coins > C.generatorCost(s, g.id) + 120)
-        if (C.buyGenerator(s, g.id).ok) { changed = true; seen.generators.add(g.id); mark("generator: " + g.id); }
-    }
     // Moduły: kupuj brakujące typy, stawiaj, naprawiaj.
     for (const m of Object.values(C.MODULES)) {
       if (s.stage >= m.unlockStage && !(s.ownedModules[m.id] > 0) && s.parts >= C.moduleCostParts(s, m.id))
@@ -527,7 +527,7 @@ while (activeSec < maxActive) {
     C.TREES.challenges.nodes.every((n) => C.hasNode(s, "challenges", n.id)) &&
     C.TREES.research.nodes.every((n) => C.hasNode(s, "research", n.id)) &&
     C.UPGRADE_PAIRS.every((p) => s.upgrades[p.id]) &&
-    seen.modules.size >= 9 && seen.generators.size >= 6 &&
+    seen.modules.size >= 9 && seen.generators.size >= Object.keys(C.GENERATORS).length &&
     seen.doctrines.size >= 4 && s.permanentMutations.length >= 4 &&
     s.layers.topology.routesDone >= 6 && s.layers.topology.decisions >= 12 &&
     s.layers.scale.cyclesDone >= 1200 && s.layers.scale.packsDone >= 7 && s.layers.scale.policyChanges >= 2 &&
@@ -569,7 +569,9 @@ while (activeSec < maxActive) {
   // Decyzja o prestiżu: po bossie etapu 5 (etap 6) albo gdy run się dłuży na etapie 5.
   const wantPrestige = !permanentDone && !s.activeContract && C.prestigeGain(s) > 0 &&
     (s.stage >= 6 || (s.stage >= 5 && s.signals === 0 && s.bossesDone >= 4 && run > 0 && s.galaxy === "none"));
-  if (wantPrestige || (!permanentDone && !s.activeContract && s.stage >= 6)) {
+  // Na etapie 6 najpierw kup brakujace generatory (aux_reactor), potem prestiz.
+  const farmGenerators = s.stage >= 6 && seen.generators.size < Object.keys(C.GENERATORS).length;
+  if ((wantPrestige || (!permanentDone && !s.activeContract && s.stage >= 6)) && !farmGenerators) {
     offline(1, ["safe", "experimental", "risky"][run % 3]);
     spend();
     const doctrine = doctrines[run % 4];
@@ -825,6 +827,17 @@ console.log(JSON.stringify({
   dyzury: [...seen.duty], zapisRozmiar: savedText.length, reloadOk, migracjaTheme: legacy.theme
 }, null, 2));
 if (!reloadOk) throw new Error("Reload późnego zapisu nie zgadza się");
-if (!milestones["ENDGAME (checklista)"]) throw new Error("Full sim nie doszedl do ENDGAME (cap czasu/stuck)");
+if (!milestones["ENDGAME (checklista)"]) {
+  const missing = [];
+  if (seen.generators.size < Object.keys(C.GENERATORS).length) missing.push("generatory " + [...seen.generators].join(","));
+  if (seen.modules.size < 9) missing.push("moduly " + seen.modules.size);
+  if (s.layers.scale.cyclesDone < 1200) missing.push("scale.cycles " + s.layers.scale.cyclesDone);
+  if (s.layers.factions.cyclesDone < 300) missing.push("factions.cycles " + s.layers.factions.cyclesDone);
+  if (s.layers.evolution.generation < 18) missing.push("evolution.gen " + s.layers.evolution.generation);
+  if (C.evolutionConfig(s).diversity < 6) missing.push("evolution.diversity " + C.evolutionConfig(s).diversity);
+  if (!C.TREES.research.nodes.every((n) => C.hasNode(s, "research", n.id))) missing.push("research");
+  if (!C.UPGRADE_PAIRS.every((p) => s.upgrades[p.id])) missing.push("build");
+  throw new Error("Full sim nie doszedl do ENDGAME (cap czasu/stuck); brakuje: " + (missing.join("; ") || "inny warunek checklisty"));
+}
 finite();
 console.log("FULL SIM DONE");

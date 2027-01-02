@@ -33,11 +33,8 @@
     let raw = null;
     try { raw = localStorage.getItem(C.SAVE_KEY); } catch (_) {}
     let state;
-    const rawValid = (() => { try { const v=raw&&JSON.parse(raw);
-      // Debug12: walidacja semantyczna - pusty/uszkodzony obiekt nie nadpisuje backupu A/B.
-      if(!(!!v&&typeof v==="object"&&!Array.isArray(v)&&v.version===C.SAVE_VERSION
-        &&Number.isFinite(v.coins)&&Number.isFinite(v.parts)&&!!v.layers&&typeof v.layers==="object")) return false;
-      C.sanitizeState(v, Date.now()); return true; } catch (_) { return false; } })();
+    const rawValid = (() => { try { return !!raw && C.isCompleteSave(JSON.parse(raw)); }
+      catch (_) { return false; } })();
     if (raw && !rawValid) {
       // Uszkodzony zapis glowny: kopia do odzyskania + fallback na backup A/B,
       // nie cicha nowa gra, jesli backup istnieje.
@@ -67,6 +64,7 @@
   }
 
   let state = loadGame();
+  const _backupGuardDrops = state.saveRecoveredFromBackup ? state.drops : null;
   const exhaustedContract = C.settleExhaustedContract(state);
   const offlineReport = C.applyOffline(state, Date.now());
   // Zapis od razu po offline (save zdefiniowane nizej, wywolane po definicji):
@@ -108,7 +106,7 @@
       // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
       // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
       const prev = localStorage.getItem(C.SAVE_KEY);
-      if (prev && prev !== text) { try { const pv=JSON.parse(prev); if(pv&&typeof pv==="object"&&pv.version===C.SAVE_VERSION&&Number.isFinite(pv.coins)&&Number.isFinite(pv.parts)&&pv.layers&&typeof pv.layers==="object") localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      if (prev && prev !== text && !(_backupGuardDrops !== null && state.drops === _backupGuardDrops)) { try { if (C.isCompleteSave(JSON.parse(prev))) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
       try { localStorage.setItem(C.SAVE_KEY, text); }
       catch (_) {
         // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
@@ -198,6 +196,31 @@
     }, 650);
   }
   let _confirmCallback = null;
+  // Historia Android Back: osobny wpis panelu i modala, synchronizacja przy
+  // recznym zamknieciu (X/backdrop/Escape/anuluj) bez petli popstate.
+  const _histStack = []; let _histSyncPops = 0;
+  function _histPush(kind) {
+    if (typeof history === "undefined" || !history.pushState) return;
+    try { history.pushState({ plinko: kind }, ""); _histStack.push({ kind, stale: false }); } catch (e) {}
+  }
+  function _histConsume(kind) { // reczne zamkniecie: zdejmij wlasny wpis
+    for (let i = _histStack.length - 1; i >= 0; i--) {
+      if (_histStack[i].kind !== kind || _histStack[i].stale) continue;
+      if (i === _histStack.length - 1) {
+        _histSyncPops++;
+        try { history.back(); } catch (e) { _histSyncPops--; _histStack.pop(); }
+      } else _histStack[i].stale = true; // wpis pod modalem: popstate go pominie
+      return;
+    }
+  }
+  function _onPopState() {
+    const entry = _histStack.pop();
+    if (_histSyncPops > 0) { _histSyncPops--; return; }
+    if (!entry) return;
+    if (entry.stale) { try { history.back(); } catch (e) {} return; }
+    if (entry.kind === "modal") closeConfirm(false, true);
+    else if (entry.kind === "panel") setPanel(false, true);
+  }
   if ($("confirmOverlay")) $("confirmOverlay").hidden = true;
   function askConfirm(title, bodyHtml, okText, onOk) {
     const overlay = $("confirmOverlay");
@@ -205,15 +228,17 @@
     $("confirmTitle").textContent = title;
     $("confirmBody").innerHTML = bodyHtml;
     $("confirmOk").textContent = okText || "Potwierdzam";
+    if (!_confirmCallback) _histPush("modal");
     _confirmCallback = onOk;
     overlay.hidden = false;
     if (overlay.classList) overlay.classList.add("open");
     const _cb = $("confirmCancel"); if (_cb && _cb.focus) _cb.focus();
   }
-  function closeConfirm(run) {
+  function closeConfirm(run, fromPop) {
     const overlay = $("confirmOverlay");
     if (overlay) { overlay.hidden = true; if (overlay.classList) overlay.classList.remove("open"); }
     const cb = _confirmCallback; _confirmCallback = null;
+    if (cb && !fromPop) _histConsume("modal");
     if (run && cb) cb();
   }
   function lockedCard(layerId, extra) {
@@ -1800,10 +1825,9 @@
   }
 
   let panelOpen = false;
-  function setPanel(open) {
-    if (open && !panelOpen && typeof history !== "undefined" && history.pushState) {
-      try { history.pushState({ plinkoPanel: true }, ""); } catch (e) {}
-    }
+  function setPanel(open, fromPop) {
+    if (open && !panelOpen) _histPush("panel");
+    if (!open && panelOpen && !fromPop) _histConsume("panel");
     panelOpen = open;
     $("panel").classList.toggle("open", open);
     const backdrop = $("panelBackdrop");
@@ -2231,7 +2255,7 @@
     if (event.key === "Escape" && charging) { charging = false; power = 0; refreshHUD(); } else if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
   });
   if (typeof window !== "undefined" && window.addEventListener) {
-    window.addEventListener("popstate", () => { if (_confirmCallback) closeConfirm(false); else if (panelOpen) setPanel(false); });
+    window.addEventListener("popstate", _onPopState);
   }
   // Klik w banner tylko rozwija tekst (ui-final overlay); panel otwiera
   // wylacznie przycisk celu. Glitch Oli: klik wlaczal tez panel.
@@ -2469,6 +2493,8 @@
     innerBall: () => innerBall,
     fieldPreview: () => fieldPreview,
     confirmOpen: () => !$("confirmOverlay").hidden,
+    panelOpen: () => panelOpen,
+    histDepth: () => _histStack.length,
     confirmHtml: () => $("confirmBody").innerHTML,
     confirm: (ok) => closeConfirm(!!ok),
     refresh: () => refreshUI()

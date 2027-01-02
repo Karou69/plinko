@@ -634,7 +634,7 @@
         archived:null,applied:0,refused:0,manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
       market:{enabled:true,unlockedEver:false,prices:null,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Rynek otworzy się po kolapsie, wpisie atlasu, po 11 prestiżach albo przy 3200 Iskrach. Ceny epoki zobaczysz przed serią; offline daje raport, nie transakcje.",
-        archived:null,epoch:0,ballsLeft:35,tradesLeft:3,trades:0,hedge:null,refused:0,impact:0,
+        archived:null,epoch:0,ballsLeft:35,tradesLeft:3,trades:0,hedge:null,refused:0,refusedEpoch:-1,tradedEpoch:-1,impact:0,
         manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastTrade:null},
       weather:{enabled:true,unlockedEver:false,forecast:null,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Pogoda otworzy się z rynkiem: prognoza epoki i następnej przed serią, postawa zmienia ryzyko, odmowa bez kary.",
@@ -1131,6 +1131,9 @@
       {kind:mk.lastTrade.kind,price:int(mk.lastTrade.price,0),
        epoch:int(mk.lastTrade.epoch,0)}:null;
     out.market.manualBallsAtRefuse=clamp(int(mk.manualBallsAtRefuse,-999),-999,1000000000);
+    out.market.refusedEpoch=clamp(int(mk.refusedEpoch,-1),-1,out.market.epoch);
+    out.market.tradedEpoch=clamp(int(mk.tradedEpoch,-1),-1,out.market.epoch);
+    if(out.market.refusedEpoch===out.market.tradedEpoch)out.market.refusedEpoch=-1;
     out.market.awaitingRecovery=!!mk.awaitingRecovery;
     out.market.archived=isObj(mk.archived)?{epoch:clamp(int(mk.archived.epoch,0),0,1000000000),
       ballsLeft:clamp(int(mk.archived.ballsLeft,35),1,35),
@@ -2469,10 +2472,12 @@
   function factoryForecast(state,profileId,size){
     const prof=(own(FACTORY_PROFILES,profileId)?FACTORY_PROFILES[profileId]:undefined)||FACTORY_PROFILES.balanced;
     const bpId=factoryBlueprintId(state),layers=ensureLayers(state);
-    const key=[bpId,prof.id,size,state.stage||1,Math.round(state.heat||0),
-      Math.round(layers.liveTable.satiety),layers.factions.faction,state.galaxy||"none",
-      state.doctrine||"none",state.activeMutation||"none",state.lastEmitterX||210,
-      state.lastEmitterPower||0,state.materials?JSON.stringify(state.materials):""].join("#");
+    // Klucz bez ulotnych pol (cieplo co kulke, materialy): inaczej cache
+    // nigdy nie trafia i preview symuluje 40 kulek na kazde wywolanie (P9 hang).
+    const key=[bpId,prof.id,size,state.stage||1,Math.round((state.heat||0)/10),
+      Math.round(layers.liveTable.satiety/10),layers.factions.faction,state.galaxy||"none",
+      state.doctrine||"none",state.activeMutation||"none",Math.round((state.lastEmitterX||210)/10),
+      Math.round((state.lastEmitterPower||0)*10),state.materials&&state.materials.copper>0?1:0].join("#");
     if(_factoryForecastCache.has(key))return _factoryForecastCache.get(key);
     const distMaterial=prof.material==="copper"&&!(state.materials&&state.materials.copper>0)?"standard":prof.material;
     const distKey=key.split("#").filter((_,i)=>i!==1&&i!==2).join("#")+"#"+distMaterial;
@@ -3573,21 +3578,24 @@
     const raw=typeof choice==="string"?choice:choice&&(choice.action||choice.id)||"";
     const pr=marketPrices(state);mk.prices=pr;
     if(raw==="refuse"||raw==="hold"||raw==="manual"){
-      if(mk.manualBalls-mk.manualBallsAtRefuse<35&&mk.refused>0)
+      if(mk.tradedEpoch===mk.epoch)
+        return{ok:false,reason:"W tej epoce była już transakcja: odmowa oznacza brak transakcji, nie liczy się po handlu."};
+      if(mk.refusedEpoch===mk.epoch||(mk.manualBalls-mk.manualBallsAtRefuse<35&&mk.refused>0))
         return{ok:false,reason:"Trzymanie części już zapisane na tę epokę: bez spamu decyzji."};
-      mk.decisions++;mk.refused++;mk.unlockedEver=true;mk.manualBallsAtRefuse=mk.manualBalls;
+      mk.decisions++;mk.refused++;mk.refusedEpoch=mk.epoch;mk.unlockedEver=true;mk.manualBallsAtRefuse=mk.manualBalls;
       mk.lastOutcome=`Rynek: trzymasz części w epoce ${pr.epoch} (sprzedaż ${pr.partsSell}, następna ${pr.nextSell}). Bez kary.`;
       emitEvent(state,"market.refused","player",mk.lastOutcome);
       return{ok:true,action:"refuse",prices:pr,detail:mk.lastOutcome};
     }
     if(raw==="sell"||raw==="buy"){
+      if(mk.refusedEpoch===mk.epoch)return{ok:false,reason:"Odmówiłeś transakcji w tej epoce: handel wraca w następnej epoce."};
       if(mk.tradesLeft<=0)return{ok:false,reason:"Limit 3 transakcji w epoce wyczerpany: ceny zmienią się po serii, arbitraż bez kosztu nie działa."};
       if(raw==="sell"&&state.parts<5)return{ok:false,reason:`Sprzedaż paczki wymaga 5 części. Masz ${state.parts}.`};
       if(raw==="buy"&&state.coins<pr.partsBuy*5)return{ok:false,reason:`Kupno paczki kosztuje ${pr.partsBuy*5} monet. Masz ${state.coins}.`};
       let coinsDelta=0;
       if(raw==="sell"){state.parts-=5;coinsDelta=pr.partsSell*5;state.coins+=coinsDelta;}
       else{state.coins-=pr.partsBuy*5;coinsDelta=-pr.partsBuy*5;state.parts+=5;}
-      mk.tradesLeft--;mk.trades++;mk.impact=clamp((mk.impact||0)+(raw==="sell"?-2:2),-6,6);mk.decisions++;mk.interventions++;mk.unlockedEver=true;
+      mk.tradesLeft--;mk.trades++;mk.tradedEpoch=mk.epoch;mk.impact=clamp((mk.impact||0)+(raw==="sell"?-2:2),-6,6);mk.decisions++;mk.interventions++;mk.unlockedEver=true;
       mk.lastTrade={kind:raw,price:raw==="sell"?pr.partsSell:pr.partsBuy,epoch:mk.epoch};
       mk.lastOutcome=raw==="sell"
         ?`Rynek: sprzedano 5 części po ${pr.partsSell} = +${coinsDelta} monet. Transakcji w epoce zostało ${mk.tradesLeft}.`
@@ -3596,10 +3604,11 @@
       return{ok:true,action:raw,prices:pr,coinsDelta,detail:mk.lastOutcome};
     }
     if(raw==="hedge"){
+      if(mk.refusedEpoch===mk.epoch)return{ok:false,reason:"Odmówiłeś transakcji w tej epoce: zabezpieczenie wraca w następnej epoce."};
       if(mk.hedge)return{ok:false,reason:`Zabezpieczenie już działa na cenę ${mk.hedge.price}: jedno na epokę.`};
       if(mk.tradesLeft<=0)return{ok:false,reason:"Limit 3 transakcji w epoce wyczerpany: zabezpieczenie też jest transakcją."};
       if(state.parts<1)return{ok:false,reason:`Zabezpieczenie kosztuje 1 część. Masz ${state.parts}.`};
-      state.parts-=1;mk.tradesLeft--;mk.hedge={price:pr.partsSell,epoch:mk.epoch};
+      state.parts-=1;mk.tradesLeft--;mk.tradedEpoch=mk.epoch;mk.hedge={price:pr.partsSell,epoch:mk.epoch};
       mk.decisions++;mk.interventions++;mk.unlockedEver=true;
       mk.lastOutcome=`Rynek: zabezpieczenie ceny sprzedaży ${pr.partsSell} za 1 część. Przy zmianie epoki rynek dopłaci różnicę ×3, jeśli cena spadnie (następna prognoza ${pr.nextSell}).`;
       emitEvent(state,"market.hedge","player",mk.lastOutcome);
@@ -5276,9 +5285,22 @@
     return sanitizeState(s, now);
   }
 
+  // Kompletny zapis v8: pola rdzenia + namespace'y warstw. Stary v8 bez
+  // seenUnlocks/offline/nowszych warstw przechodzi (sanitize je uzupelni),
+  // ale layers:{} / brak rdzenia to uszkodzenie, nie zapis do backupu.
+  function isCompleteSave(v) {
+    if (!isObj(v) || v.version !== SAVE_VERSION) return false;
+    if (![v.coins, v.parts, v.stage, v.balls].every(Number.isFinite)) return false;
+    if (!isObj(v.materials) || !isObj(v.ownedModules) || !isObj(v.placedModules)
+      || !isObj(v.generators) || !isObj(v.trees) || !Array.isArray(v.offers)) return false;
+    if (!isObj(v.layers) || !isObj(v.layers.fields) || !isObj(v.layers.chain)) return false;
+    try { sanitizeState(v, Date.now()); return true; } catch (_) { return false; }
+  }
   function parseSave(rawText, legacyText, now, legacyKey) {
     if (rawText) {
-      try { return sanitizeState(JSON.parse(rawText), now); } catch (_) { /* nowa gra poniżej */ }
+      try { const v = JSON.parse(rawText);
+        if (isObj(v) && v.version === SAVE_VERSION && !isCompleteSave(v)) throw new Error("incomplete v8");
+        return sanitizeState(v, now); } catch (_) { /* backup/legacy/nowa gra poniżej */ }
     }
     if (legacyText) {
       try { return migrateLegacy(JSON.parse(legacyText), now, legacyKey); } catch (_) { /* nowa gra poniżej */ }
@@ -6818,7 +6840,7 @@
     // substep było mniejsze niż promień kulki. Zewnętrzna integracja WASM
     // ma własny sweep segmentu poniżej (pozycja już przesunięta).
     if (!(options && options.externalIntegrate) && !ball._ccd && ball.captured <= 0 && dt > 0) {
-      const speed = Math.hypot(ball.vx || 0, ball.vy || 0);
+      const _vx=ball.vx||0,_vy=ball.vy||0; const speed = Math.sqrt(_vx*_vx+_vy*_vy);
       const steps = Math.min(96, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
       if (steps > 1) {
         ball._ccd = true;
@@ -6924,7 +6946,8 @@
       const placed = state.placedModules[mod.socketId];
       if (!placed || placed.hp <= 0) continue;
       const dx = ball.x - mod.x, dy = ball.y - mod.y;
-      const dist = Math.hypot(dx, dy);
+      if (dx > 92 || dx < -92 || dy > 92 || dy < -92) continue;
+      const dist = Math.sqrt(dx * dx + dy * dy);
       const cooldown = ball.hitCooldowns[mod.socketId] || 0;
       if (dist < mod.r + ball.r + 4) applyTopologyHit(state, board, ball, mod, events);
       // Cooldown bramkuje nagrodę/uszkodzenie, NIE fizykę: wcześniej kulka
@@ -7589,7 +7612,7 @@
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,
     SCALE_POLICIES, SCALE_PACKS, SCALE_THRESHOLDS, LIVING_STANCES, LIVING_MOODS, EVOLUTION_TRAITS, EVOLUTION_TRAIT_IDS, CONTRACT_CLAUSES, CONTRACT_CLAUSE_IDS, FACTIONS, FACTION_IDS, REACTOR_SIZES, REACTOR_RISKS, FACTORY_PROFILES, FACTORY_PROFILE_IDS, FACTORY_BATCH_SIZES, DREAM_KINDS, DREAM_KIND_IDS, POLICY_RULES, POLICY_RULE_IDS, CONSTITUTION_RULES, CONSTITUTION_RULE_IDS, TIME_MODES, TIME_MODE_IDS, COLLAPSE_LAWS, COLLAPSE_LAW_IDS, ATLAS_ENTRIES, ATLAS_ENTRY_IDS, WEATHER_KINDS, WEATHER_KIND_IDS, WEATHER_STANCES, WEATHER_STANCE_IDS, ORBITS, ORBIT_IDS, ECHOES, ECHO_IDS, UNIVERSES, UNIVERSE_IDS, REGULATOR_RULES, REGULATOR_RULE_IDS, DECISION_DEFINITION, decisionRate,
-    clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, parseSave, saveChecksum, exportSave, importSave,
+    clamp, mulberry32, defaultState, sanitizeState, migrateLegacy, isCompleteSave, parseSave, saveChecksum, exportSave, importSave,
     maxBalls, regenSeconds, maxActiveBalls, coolingRate, heatPayoutMultiplier,
     spreadMultiplier, pegRestitutionMultiplier, pegRestitution, moduleMaxHp, moduleCostParts, materialCraftCost,
     unlockedModuleTypes, placedCount, availableModuleCount,

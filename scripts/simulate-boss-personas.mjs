@@ -47,7 +47,7 @@ function runBossPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
   s.layers.constitution.legitimacy=3;
   if(ctx<=1){s.parts=10;s.layers.contractClauses.precedent=2;s.layers.constitution.legitimacy=99;}
   if(!layersEnabled)C.setLayerEnabled(s,"bossRegulator",false);
-  let decisions=0,interventions=0;
+  let decisions=0,interventions=0,bailoutCount=0,bailoutCoins=0;
   const start={coins:s.coins,parts:s.parts,precedent:s.layers.contractClauses.precedent,legitimacy:s.layers.constitution.legitimacy};
   const step=()=>{
     if(!layersEnabled)return;
@@ -85,16 +85,16 @@ function runBossPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
       slotIndex:aimSlot,events:[],material:"standard",heatAtSettle:s.heat,automated:false,
       countsForContract:true,topologyEdges:[],fieldCrossings:rand()<0.3?1:0});
     interventions+=Math.max(0,br.interventions-before);
-    if(s.coins<300)s.coins=300;
+    if(s.coins<300){bailoutCoins+=300-s.coins;bailoutCount++;s.coins=300;}
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
   }
   const br=s.layers.bossRegulator,partsValue=ctx<=1?14:6;
-  const net=(s.coins-start.coins)+(s.parts-start.parts)*partsValue
+  const net=(s.coins-start.coins-bailoutCoins)+(s.parts-start.parts)*partsValue
     +(s.layers.contractClauses.precedent-start.precedent)*8
     +(s.layers.constitution.legitimacy-start.legitimacy)*8;
   const score=net/balls+br.wins*0.5-br.failures*0.4+br.recoveries*0.2;
   return{persona:personaId,strategy:strategyId,score,decisions,interventions,
-    wins:br.wins,failures:br.failures,recoveries:br.recoveries};
+    wins:br.wins,failures:br.failures,recoveries:br.recoveries,bailoutCount,bailoutCoins};
 }
 const BOSS_SEEDS=16,bossWins={},bossScores={};
 for(const id of Object.keys(BOSS_STRATEGIES)){bossWins[id]=0;bossScores[id]=[];}
@@ -131,4 +131,6 @@ assert.ok(bossWins.refuse>=5,"odmowa Regulatora wygrywa >=5/80 seedów");
 assert.ok(bossWithin130.length===6,"wszystkie strategie bossa w 130% optimum");
 assert.ok(bossAvg.adaptive>=bossOptimum/1.1,"adaptacyjna bossa srednia w 110% optimum (remisy wygranych z centrum)");
 assert.ok(bossDecOn>bossDecOff+1,"ablacja bossa zmienia decyzje");
+{let bc=0,bn=0;for(const id of Object.keys(BOSS_STRATEGIES))for(let seed=1;seed<=4;seed++){const r=runBossPersona("economic",id,seed*99991);bc+=r.bailoutCount;bn+=r.bailoutCoins;}
+console.log(`Bailouty boss (probka 24 przebiegi): ${bc} dopłat, ${bn} monet, odliczone od net`);}
 console.log("PERSONY BOSS OK — KEEP warunkowy Regulatora (nie final product)");

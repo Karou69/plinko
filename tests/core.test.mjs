@@ -2685,10 +2685,10 @@ test("Debug10: P12-P14/boss spam decyzji, preview=kod, atlas/hedge sanitize", ()
   assert.equal(w.layers.weather.refused, 0, "pierwsza decyzja to ride, none w tym samym oknie bez odmowy");
   assert.equal(C.orbitsUnlocked(w), false, "cykl postaw bez kulki nie odblokowuje orbit");
   assert.equal(w.layers.weather.stance, "none", "zmiana postawy nadal wolna, gracz nie uwieziony w ride");
-  // spam odmow rynku takze po transakcji
+  // odmowa po transakcji nie jest refuse (semantyka GPT audit)
   const m = rich(); assert.equal(C.applyMarketChoice(m, "sell").ok, true);
   for (let i = 0; i < 20; i++) C.applyMarketChoice(m, "refuse");
-  assert.equal(m.layers.market.refused, 1);
+  assert.equal(m.layers.market.refused, 0);
   // preview pogody/hedge/bossa zgodne z kodem
   const pv = C.previewWeather(rich()).detail;
   assert.match(pv, /schronienie 4 części/); assert.match(pv, /kotwica 2 części/);
@@ -2855,4 +2855,29 @@ test("Debug28 audit: onboarding nie przykrywa aktywnego kontraktu", () => {
   const g = C.currentGoal(s);
   assert.match(g.kicker, /Pierwszy kontrakt/);
   assert.doesNotMatch(g.title, /pierwszą kulkę/);
+});
+
+test("GPT audit P1: niekompletny v8 layers{} odrzucony, stary kompletny v8 przechodzi", () => {
+  assert.equal(C.isCompleteSave({ version: 8, coins: 100, parts: 20, layers: {} }), false);
+  const good = C.sanitizeState(C.defaultState(0), 1000); good.coins = 777;
+  assert.equal(C.isCompleteSave(JSON.parse(JSON.stringify(good))), true);
+  const old = JSON.parse(JSON.stringify(good));
+  delete old.seenUnlocks; delete old.offlineAgeSeconds; delete old.layers.market; delete old.layers.bossRegulator;
+  assert.equal(C.isCompleteSave(old), true, "stary v8 bez nowych pol/warstw kompatybilny");
+  assert.equal(C.parseSave(JSON.stringify(old), null, 1000).coins, 777);
+  const poisoned = C.parseSave(JSON.stringify({ version: 8, coins: 100, parts: 20, layers: {} }), null, 1000);
+  assert.notEqual(poisoned.coins, 100, "niekompletny zapis nie staje sie stanem gry");
+});
+
+test("GPT audit P13: refuse zamyka handel epoki, handel kasuje refuse", () => {
+  const s = marketState();
+  assert.equal(C.applyMarketChoice(s, "refuse").ok, true);
+  assert.equal(C.applyMarketChoice(s, "buy").ok, false);
+  assert.equal(C.applyMarketChoice(s, "sell").ok, false);
+  assert.equal(C.applyMarketChoice(s, "hedge").ok, false);
+  assert.equal(s.layers.market.trades, 0);
+  const t = marketState();
+  assert.equal(C.applyMarketChoice(t, "sell").ok, true);
+  assert.equal(C.applyMarketChoice(t, "refuse").ok, false);
+  assert.equal(t.layers.market.refused, 0);
 });

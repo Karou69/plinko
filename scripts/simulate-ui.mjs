@@ -20,6 +20,7 @@ function makeElement(id) {
       contains(c) { return this._set.has(c); }
     },
     addEventListener(type, fn) { (this._listeners[type] ||= []).push(fn); },
+    click() { for (const fn of this._listeners.click || []) fn({ target: this }); },
     setAttribute() {},
     setPointerCapture() {},
     getBoundingClientRect() { return { width: 380, height: 579, left: 16, top: 180 }; },
@@ -38,7 +39,13 @@ const tabs = ["contracts", "idle", "table", "trees", "prestige"].map((tab) => {
   const el = makeElement("tab-" + tab); el.dataset.tab = tab; return el;
 });
 const resourcesEl = makeElement("resources");
-const documentClicks = [];
+const documentClicks = []; const documentKeys = []; const windowListeners = {};
+// P1 poisoning: niekompletny main + dobry backup przed startem bundle
+{ const C0 = (()=>{ const m={exports:{}}; const fn=new Function("module","exports",fs.readFileSync(new URL("../src/core.js",import.meta.url),"utf8")); fn(m,m.exports); return m.exports; })();
+  const good=C0.sanitizeState(C0.defaultState(0),1000); good.coins=42; good.lastSavedAt=Date.now(); good.createdAt=Date.now();
+  storage.set(C0.SAVE_KEY, JSON.stringify({version:8,coins:100,parts:20,layers:{}}));
+  storage.set(C0.SAVE_KEY+"_backup", JSON.stringify(good));
+  globalThis.__poisonBackup = storage.get(C0.SAVE_KEY+"_backup"); }
 let rafCallback = null;
 let nowMs = 1000;
 const sandbox = {
@@ -59,12 +66,14 @@ const sandbox = {
     },
     querySelector(sel) { return sel === ".resources" ? resourcesEl : makeElement("meta"); },
     querySelectorAll(sel) { return sel === ".tabs button" ? tabs : []; },
-    addEventListener(type, fn) { if (type === "click") documentClicks.push(fn); }
+    addEventListener(type, fn) { if (type === "click") documentClicks.push(fn); if (type === "keydown") documentKeys.push(fn); }
   },
   window: null,
   requestAnimationFrame(cb) { rafCallback = cb; return 1; },
   confirm: () => { throw new Error("Gra nie powinna używać natywnego confirm()"); },
-  addEventListener() {},
+  history: { _stack: [], pushState(st) { this._stack.push(st); },
+    back() { this._stack.pop(); for (const fn of (windowListeners.popstate||[])) fn({}); } },
+  addEventListener(type, fn) { (windowListeners[type] ||= []).push(fn); },
   devicePixelRatio: 2
 };
 sandbox.__PLINKO_TEST_HOOK__ = true;
@@ -85,6 +94,8 @@ function click(action, id, extra = {}) {
   const btn = { dataset: { action, id, ...extra }, disabled: false };
   for (const fn of documentClicks) fn({ target: { closest: () => btn }, preventDefault() {}, stopImmediatePropagation() {} });
 }
+check("P1 poisoning: stan z dobrego backupu (42), nie z layers{} (100)", T.state.coins === 42);
+check("P1 poisoning: backup nietkniety po starcie", storage.get(C.SAVE_KEY + "_backup") === globalThis.__poisonBackup);
 const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 // --- Nowa gra: mało systemów, jasny pierwszy krok ---
@@ -665,6 +676,32 @@ click("boss-apply", "intervene:anchor");
 check("interwencja kotwicy z panelu", T.bossRegulator().active.anchored === true);
 check("viewport 360x640: przyciski bossa co najmniej 48px w CSS",
   /min-height: 48px/.test(fs.readFileSync(new URL("../src/ui-final.css", import.meta.url), "utf8")));
+
+// --- Android Back: panel/modal historia (mock DOM + mock history) ---
+const hist = sandbox.history;
+const back = () => hist.back();
+const esc = () => { for (const fn of documentKeys) fn({ key: "Escape" }); };
+T.openPanel("contracts");
+check("Back: panel otwarty = 1 wpis historii", T.panelOpen() && hist._stack.length === 1);
+click("close-panel");
+check("Back: X zamyka panel i zdejmuje wpis", !T.panelOpen() && hist._stack.length === 0 && T.histDepth() === 0);
+T.openPanel("contracts");
+for (const fn of elements.get("panelBackdrop")._listeners.click || []) fn({});
+check("Back: backdrop zamyka panel i zdejmuje wpis", !T.panelOpen() && hist._stack.length === 0);
+T.openPanel("contracts"); esc();
+check("Back: Escape zamyka panel i zdejmuje wpis", !T.panelOpen() && hist._stack.length === 0);
+T.openPanel("contracts"); back();
+check("Back: systemowy Back zamyka panel", !T.panelOpen() && hist._stack.length === 0);
+T.openPanel("contracts"); click("reset-save");
+check("Back: modal nad panelem = 2 wpisy", T.confirmOpen() && T.panelOpen() && hist._stack.length === 2);
+back();
+check("Back: Back zamyka modal, panel zostaje z wpisem", !T.confirmOpen() && T.panelOpen() && hist._stack.length === 1);
+back();
+check("Back: kolejny Back zamyka panel", !T.panelOpen() && hist._stack.length === 0);
+T.openPanel("contracts"); click("reset-save"); T.confirm(false);
+check("Back: anulowanie modala zdejmuje tylko wpis modala", !T.confirmOpen() && T.panelOpen() && hist._stack.length === 1);
+back();
+check("Back: po anulowaniu Back zamyka panel", !T.panelOpen() && hist._stack.length === 0);
 
 // --- Zapis: odblokowania, motyw, galaktyka po przeładowaniu ---
 const saved = JSON.parse(storage.get(C.SAVE_KEY));
