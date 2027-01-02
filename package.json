@@ -12,6 +12,7 @@
     "headless": "node scripts/headless-check.mjs",
     "simulate:full": "node scripts/simulate-full.mjs",
     "simulate:ui": "node scripts/simulate-ui.mjs",
+    "simulate:debug29-economy": "node scripts/simulate-debug29-economy.mjs",
     "build:native:strict": "node scripts/build-native.mjs --strict",
     "check:native": "node scripts/build-native.mjs --check",
     "simulate:personas": "node scripts/simulate-personas.mjs",

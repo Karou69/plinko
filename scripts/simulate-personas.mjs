@@ -1335,14 +1335,14 @@ if(process.env.PLINKO_P9_WORKER==="1"){
   const {readFileSync}=await import("node:fs");
   const tasks=JSON.parse(readFileSync(0,"utf8"));
   const results=tasks.map(t=>({i:t.i,r:_runP9Task(t)}));
-  console.log("P9RESULT:"+JSON.stringify({results,bailoutCount,bailoutCoins}));
-  process.exit(0);
+  process.stdout.write("P9RESULT:"+JSON.stringify({results,bailoutCount,bailoutCoins})+"\n",()=>process.exit(0));
 }
 console.log(`P9 bailouty przed strategiami: ${bailoutCount} dopłat, ${bailoutCoins} monet`);const _p9t=Date.now();
 if(process.env.PLINKO_P9_SERIAL==="1"){
   _p9Results=_p9Tasks.map((t,i)=>({i,r:_runP9Task(t)}));
 }else{
   const {spawn}=await import("node:child_process");
+  const {fileURLToPath}=await import("node:url");
   const {cpus}=await import("node:os");
   const workers=Math.max(1,Math.min(Number(process.env.PLINKO_P9_WORKERS)||4,4,_p9Tasks.length));
   const chunks=Array.from({length:workers},()=>[]);

@@ -2474,10 +2474,10 @@
     const bpId=factoryBlueprintId(state),layers=ensureLayers(state);
     // Klucz bez ulotnych pol (cieplo co kulke, materialy): inaczej cache
     // nigdy nie trafia i preview symuluje 40 kulek na kazde wywolanie (P9 hang).
-    const key=[bpId,prof.id,size,state.stage||1,Math.round((state.heat||0)/10),
-      Math.round(layers.liveTable.satiety/10),layers.factions.faction,state.galaxy||"none",
-      state.doctrine||"none",state.activeMutation||"none",Math.round((state.lastEmitterX||210)/10),
-      Math.round((state.lastEmitterPower||0)*10),state.materials&&state.materials.copper>0?1:0].join("#");
+    const key=[bpId,prof.id,size,state.stage||1,Math.round((state.heat||0)*10),
+      Math.round(layers.liveTable.satiety*10),layers.factions.faction,state.galaxy||"none",
+      state.doctrine||"none",state.activeMutation||"none",Math.round((state.lastEmitterX||210)*10),
+      Math.round((state.lastEmitterPower||0)*100),state.materials&&state.materials.copper>0?1:0].join("#");
     if(_factoryForecastCache.has(key))return _factoryForecastCache.get(key);
     const distMaterial=prof.material==="copper"&&!(state.materials&&state.materials.copper>0)?"standard":prof.material;
     const distKey=key.split("#").filter((_,i)=>i!==1&&i!==2).join("#")+"#"+distMaterial;
@@ -3605,7 +3605,7 @@
       if(raw==="sell"&&state.parts<5)return{ok:false,reason:`Sprzedaż paczki wymaga 5 części. Masz ${state.parts}.`};
       if(raw==="buy"&&state.coins<pr.partsBuy*5)return{ok:false,reason:`Kupno paczki kosztuje ${pr.partsBuy*5} monet. Masz ${state.coins}.`};
       let coinsDelta=0;
-      if(raw==="sell"){state.parts-=5;coinsDelta=pr.partsSell*5;state.coins+=coinsDelta;}
+      if(raw==="sell"){state.parts-=5;coinsDelta=pr.partsSell*5;state.coins+=coinsDelta;trackCoinSource(state,"market",coinsDelta);}
       else{state.coins-=pr.partsBuy*5;coinsDelta=-pr.partsBuy*5;state.parts+=5;}
       mk.tradesLeft--;mk.trades++;mk.tradedEpoch=mk.epoch;mk.impact=clamp((mk.impact||0)+(raw==="sell"?-2:2),-6,6);mk.decisions++;mk.interventions++;mk.unlockedEver=true;
       mk.lastTrade={kind:raw,price:raw==="sell"?pr.partsSell:pr.partsBuy,epoch:mk.epoch};
@@ -5103,7 +5103,7 @@
       offlineAgeSeconds: 0,
       // Debug29: cap offline na łączny okres nieobecności od ręcznego zrzutu.
       offlinePeriodSeconds: 0,
-      coinSources: { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, other: 0 },
+      coinSources: { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, market: 0, other: 0 },
       offlineCoinAcc: 0,
       offlinePartAcc: 0,
       offlineDataAcc: 0,
@@ -5258,10 +5258,10 @@
     s.offlineAgeSeconds = clamp(num(s.offlineAgeSeconds, 0), 0, 10 * 365 * 24 * 3600);
     s.offlinePeriodSeconds = clamp(num(s.offlinePeriodSeconds, 0), 0, 10 * 365 * 24 * 3600);
     s.coinSources = isObj(s.coinSources) ? s.coinSources : {};
-    for (const k of ["ball", "autoBall", "contract", "idle", "offline", "factory", "other"])
+    for (const k of ["ball", "autoBall", "contract", "idle", "offline", "factory", "market", "other"])
       s.coinSources[k] = clamp(int(s.coinSources[k], 0), 0, 9e15);
     for (const k of Object.keys(s.coinSources))
-      if (!["ball", "autoBall", "contract", "idle", "offline", "factory", "other"].includes(k)) delete s.coinSources[k];
+      if (!["ball", "autoBall", "contract", "idle", "offline", "factory", "market", "other"].includes(k)) delete s.coinSources[k];
     s.offlineCoinAcc = clamp(num(s.offlineCoinAcc, 0), 0, 0.999999);
     s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 0.999999);
     s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 0.999999);
@@ -5571,7 +5571,7 @@
     let coreEarned = false;
     let researchDataGained = 0;
     if (success) {
-      state.coins += c.rewardCoins;
+      state.coins += c.rewardCoins; trackCoinSource(state, "contract", c.rewardCoins);
       state.parts += c.rewardParts;
       state.contractsDone += 1;
       if (c.boss) {
@@ -5603,13 +5603,13 @@
         let refund = 0;
         if (state.upgrades && state.upgrades.contract === "insurance") {
           refund = Math.floor(c.stake / 2);
-          state.coins += refund;
+          state.coins += refund; trackCoinSource(state, "contract", refund);
         }
         let consolation = "";
         if (c.target > 0 && c.progress >= c.target * 0.7 && reason !== "przegrzanie") {
           // Cap laczny 75% stawki: celowe oblanie z ubezpieczeniem nie jest darmowe.
           const back = Math.max(0, Math.min(Math.floor(c.stake / 2), Math.floor(c.stake * 0.75) - refund));
-          state.coins += back;
+          state.coins += back; trackCoinSource(state, "contract", back);
           state.parts += 1;
           consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;
         }
@@ -5619,7 +5619,7 @@
     const clauseResult = settleContractClauses(state,c,success,abandoned);
     if (clauseResult && !abandoned) {
       const net = clauseResult.bonusCoins - clauseResult.penaltyCoins;
-      state.coins = Math.max(0,state.coins + net);
+      state.coins = Math.max(0,state.coins + net); if (net > 0) trackCoinSource(state, "contract", net);
       state.parts += clauseResult.bonusParts;
       message += " " + clauseResult.detail;
     } else if (clauseResult && abandoned) {
@@ -6121,19 +6121,19 @@
   function trackCoinSource(state, source, amount) {
     const n = clamp(int(amount, 0), 0, 9e15);
     if (!n) return;
-    if (!isObj(state.coinSources)) state.coinSources = { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, other: 0 };
+    if (!isObj(state.coinSources)) state.coinSources = { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, market: 0, other: 0 };
     if (!(source in state.coinSources)) source = "other";
     state.coinSources[source] = clamp((state.coinSources[source] || 0) + n, 0, 9e15);
   }
   function coinSourceShares(state) {
     const src = isObj(state.coinSources) ? state.coinSources : {};
-    const total = ["ball", "autoBall", "contract", "idle", "offline", "factory", "other"]
+    const total = ["ball", "autoBall", "contract", "idle", "offline", "factory", "market", "other"]
       .reduce((n, k) => n + clamp(int(src[k], 0), 0, 9e15), 0);
     const share = (k) => total > 0 ? clamp(int(src[k], 0), 0, 9e15) / total : 0;
     return { total, idle: share("idle"), offline: share("offline"),
       idlePlusOffline: share("idle") + share("offline"),
       ball: share("ball"), autoBall: share("autoBall"), contract: share("contract"),
-      factory: share("factory"), other: share("other") };
+      factory: share("factory"), market: share("market"), other: share("other") };
   }
 
   function tick(state, dt, options) {
@@ -6613,7 +6613,7 @@
       galaxiesDone: state.galaxiesDone,
       achievements: state.achievements,
       lifetimeCoins: state.lifetimeCoins,
-      coinSources: isObj(state.coinSources) ? { ...state.coinSources } : { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, other: 0 },
+      coinSources: isObj(state.coinSources) ? { ...state.coinSources } : { ball: 0, autoBall: 0, contract: 0, idle: 0, offline: 0, factory: 0, market: 0, other: 0 },
       ownedModules: state.ownedModules,
       automation: { ...state.automation, on: false },
       trees: { research: [], sparks: (state.trees && state.trees.sparks) || [], cores: (state.trees && state.trees.cores) || [], challenges: (state.trees && state.trees.challenges) || [] },

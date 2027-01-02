@@ -3069,3 +3069,23 @@ test("Debug29 fullsim: tiery generatorow kupowalne po kolei pod capem idle", () 
   s41.generators = Object.fromEntries(Object.keys(C.GENERATORS).map((id) => [id, 100]));
   assert.ok(C.idleRates(s41).coinsPerSec < 20);
 });
+
+test("Audyt agentow: forecast cache exact heat/satiety, coin sources contract/market", () => {
+  const s = factoryState();
+  s.heat = 85; s.layers.liveTable.satiety = 50;
+  const a = C.previewFactory(s, { size: 50, profile: "cool" }).forecast;
+  s.heat = 89;
+  const b = C.previewFactory(s, { size: 50, profile: "cool" }).forecast;
+  assert.ok(b.qualityMean < a.qualityMean - 5, `heat 85->89 zmienia prognoze ${a.qualityMean}->${b.qualityMean}`);
+  s.heat = 40; s.layers.liveTable.satiety = 30;
+  const c = C.previewFactory(s, { size: 50, profile: "cool" }).forecast;
+  s.layers.liveTable.satiety = 34;
+  const d = C.previewFactory(s, { size: 50, profile: "cool" }).forecast;
+  assert.ok(d.qualityMean > c.qualityMean + 3, "satiety 30->34 zmienia prognoze");
+  const m = C.defaultState(0);
+  m.prestiges = 20; m.parts = 20; m.coins = 1000;
+  const sell = C.applyMarketChoice(m, "sell");
+  assert.equal(sell.ok, true, sell.reason);
+  assert.equal(m.coinSources.market, sell.coinsDelta);
+  assert.ok(C.coinSourceShares(m).market > 0);
+});
