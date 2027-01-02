@@ -11,7 +11,7 @@
   function fitBoard() {
     const availW = Math.max(0, (boardWrap.clientWidth || 360) - 2);
     const availH = Math.max(0, (boardWrap.clientHeight || 480) - 2);
-    const w = Math.max(120, Math.min(availW, availH * 420 / 640)); // bez min 180: max-height CSS sciskal plansze w elipsy na 360x640 (SS debug3)
+    const w = Math.min(availW, availH * 420 / 640); // bez dolnego min: przy duzych insetach plansza ma sie zmniejszyc, nie wyjsc poza wrap
     canvas.style.width = w + "px";
     canvas.style.height = (w * 640 / 420) + "px";
     canvas.__cw = w; canvas.__ch = w * 640 / 420;
@@ -97,7 +97,7 @@
     const now = Date.now();
     if (!force && now - saveTimer < 1500) return;
     saveTimer = now;
-    state.lastSavedAt = now;
+    state.lastSavedAt = Math.max(state.lastSavedAt || 0, now); // high-water: zegar wstecz nie cofa offline
     const text = JSON.stringify(C.sanitizeState(state, now));
     try {
       // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
@@ -1715,6 +1715,7 @@
       <div class="card"><p>Reset kasuje tylko zapis przebudowy. Stary zapis sprzed przebudowy zostaje.</p>
       <button class="ghost-btn" data-action="export-save">Eksportuj zapis (kopiuj tekst)</button>
       <button class="ghost-btn" data-action="import-save">Importuj zapis z tekstu…</button>
+      <button class="ghost-btn" data-action="restore-pre-import">Przywróć zapis sprzed importu</button>
       <textarea id="saveText" rows="3" style="width:100%;min-height:48px" aria-label="Tekst zapisu do eksportu/importu" placeholder="Tu pojawi się eksport; tu wklej zapis do importu"></textarea>
       <button class="danger-btn" data-action="reset-save">Resetuj zapis przebudowy…</button></div>
       <div class="card"><p>Zrzuty: ${state.drops} · środek: ${state.centerHits} · kontrakty: ${state.contractsDone} wygranych / ${state.contractsFailed} oblane<br>
@@ -2141,10 +2142,20 @@
       if (!r.ok) { toast("Import odrzucony: " + r.reason); return; }
       askConfirm("Importować zapis?", "<p>Obecny postęp zostanie zastąpiony importowanym zapisem. Poprzedni zapis trafi do slotu backup.</p>",
         "Importuj zapis", () => {
+          try { const cur = localStorage.getItem(C.SAVE_KEY); if (cur) localStorage.setItem(C.SAVE_KEY + "_pre_import", cur); } catch (_) {}
           state = r.state; balls = []; innerBall = null; innerBoard = null;
           applyTheme(); rebuildBoard(); save(true); refreshUI();
           toast("Zapis zaimportowany.");
         });
+    }
+    else if (action === "restore-pre-import") {
+      let raw = null; try { raw = localStorage.getItem(C.SAVE_KEY + "_pre_import"); } catch (_) {}
+      if (!raw) { toast("Brak zapisu sprzed importu."); return; }
+      const r = C.importSave(raw, Date.now());
+      if (!r.ok) { toast("Zapis sprzed importu uszkodzony: " + r.reason); return; }
+      askConfirm("Przywrócić zapis sprzed importu?", "<p>Obecny postęp zostanie zastąpiony zapisem sprzed ostatniego importu.</p>",
+        "Przywróć", () => { state = r.state; balls = []; innerBall = null; innerBoard = null;
+          applyTheme(); rebuildBoard(); save(true); refreshUI(); toast("Przywrócono zapis sprzed importu."); });
     }
     else if (action === "reset-save") $("resetBtn").click();
   });

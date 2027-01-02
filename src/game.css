@@ -252,3 +252,22 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   .secondary-btn,.drop-btn{font-size:13px}
   .tabs button{font-size:10px}
 }
+
+/* Debug13 UI: toast nie przykrywa calej planszy i da sie zamknac klikiem. */
+.toast{max-height:42%;overflow-y:auto;pointer-events:auto;cursor:pointer;z-index:5}
+/* Locked tab: klodka + czytelna etykieta, nie 4 identyczne klodki. */
+.tabs button.locked{color:var(--muted)}
+.tabs button.locked>span{font-size:9px;line-height:1.15}
+.tabs button.locked .lock{display:block;font-size:16px;line-height:1.1;margin:0}
+.tabs button.locked .lock-text{display:none!important}
+/* Panel nie wystaje spod gornej krawedzi na tytul. */
+.panel{top:max(8px,env(safe-area-inset-top))}
+/* Poziomy scroll podzakladek drzew ma wskazowke zanikania krawedzi. */
+.tree-tabs{mask-image:linear-gradient(90deg,#000 92%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent)}
+@media (max-height:700px){
+  #app{gap:3px}
+  .resources>div{padding:1px}
+  .heat-track{margin-top:2px}
+  .action-row{margin-top:4px}
+  .material-row{gap:4px}
+}

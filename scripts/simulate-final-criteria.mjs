@@ -32,14 +32,14 @@ console.log("Wersja:",pkg.version);
 console.log("\nChecklista final product (docs/FINAL_PRODUCT_CRITERIA.md):");
 const items=[
   ["1 warstwy P0-P14+boss KEEP/iterate","raporty etapow, iterate nazwane w RAPORT-P12/P13/P14/BOSS"],
-  ["2 aktywna droga >4,19 h decyzjami","full sim: aktywne 6,88 h, decyzje 3207, negocjacje 743 osobno"],
-  ["3 bramki epizodow <=260","full sim: 224"],
+  ["2 aktywna droga >4,19 h decyzjami","full sim: aktywne 8,41 h, decyzje 3513, negocjacje 912 osobno"],
+  ["3 bramki epizodow <=260","full sim: 227"],
   ["4 roznorodnosc 130%, dominacja <=60%, odmowa wygrywa","persony etapow 80 seedow kazdy; P14 trasy 6/6 w130% + Pareto Spoiwa tabela80; slabosc P13 jazda/odmowa"],
   ["5 ablacje zmieniaja decyzje/wynik","persony etapow: decyzje rosna po wlaczeniu kazdej warstwy"],
   ["6 offline raport, odblokowania aktywne","exploity: automatyka/offline nie farmia P11-P14+boss"],
   ["7 save/reload/migracje/archiwa","testy migracji P12-P14+boss, save-kill w exploitach"],
-  ["8 AMOLED, >=48dp, sekcje paneli","harness 32+4, UI sim, panele zwijane SS-P10"],
-  ["9 spam bez double spend","exploity 46/46 per-case prawdziwe API exit1"],
+  ["8 AMOLED, >=48dp, sekcje paneli","screenshoty prawdziwe 44 PNG, UI sim, panele zwijane SS-P10"],
+  ["9 spam bez double spend","exploity 71/71 per-case prawdziwe API exit1"],
   ["10 APK lokalny, wersja i hash","APK reczny kazdego etapu, SHA w raportach"],
   ["11 telefon Aleksandry","bez pelnego testu przed finalem; glitch-hunt P10 zrobiony, pelny test po finalu"],
   ["12 werdykt Muse Kamila + Puszek","BLOCKER: brak wspolnego werdyktu po review 50/50"]

@@ -55,6 +55,10 @@ export function initUiFinal(doc = document) {
   if (doc.body) doc.body.classList.add("ui-amoled");
   const banner = doc.getElementById("contractBanner");
   collapseBanner(banner);
+  if (banner && banner.setAttribute) { banner.setAttribute("role", "button"); banner.setAttribute("tabindex", "0"); banner.setAttribute("aria-label", "Cel: pokaż lub ukryj szczegóły"); }
+  if (banner && banner.addEventListener) banner.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); banner.click(); }
+  });
   if (banner && banner.addEventListener) banner.addEventListener("click", (event) => {
     if (event.target && event.target.closest && event.target.closest("button")) return;
     const collapsed = banner.classList.toggle("ui-banner-collapsed");
@@ -75,6 +79,7 @@ export function initUiFinal(doc = document) {
   // Glitch-hunt Oli P10: zadnych podzakladek doklejanych do .tabs —
   // duplikowaly Kontrakty/Stol pod nawigacja. Jedna nawigacja na dole.
   const toast = doc.getElementById("toast");
+  if (toast && toast.addEventListener) toast.addEventListener("click", () => toast.classList.remove("show"));
   if (toast) {
     let ownWrite = false, last = "";
     if (typeof MutationObserver !== "undefined") new MutationObserver(() => {

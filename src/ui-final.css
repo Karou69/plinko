@@ -65,3 +65,11 @@ button[data-cooldown] { opacity: .6; }
 /* Debug8 font130: zwiniety banner pokazuje tylko kicker+tytul+opis;
    kolejne akapity (postep kontraktu itd.) nie moga wystawiac pol linii. */
 .contract-banner.ui-banner-collapsed .banner-inner p:nth-of-type(n+2) { display: none; }
+
+/* Debug13: zwiniety banner = kicker/tytul w jednej linii + opis ellipsis,
+   bez pol linii; nizszy banner oddaje wysokosc planszy na 360x640. */
+.contract-banner.ui-banner-collapsed .banner-inner h2{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:64px}
+@media (max-height:700px){
+  .contract-banner{height:3.55rem;flex-basis:3.55rem}
+  .contract-banner .banner-inner{max-height:3.55rem}
+}

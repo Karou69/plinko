@@ -804,7 +804,7 @@
     out.scale.packSize = SCALE_PACKS.includes(int(sc.packSize,10)) ? int(sc.packSize,10) : 10;
     out.scale.queueRemaining = clamp(int(sc.queueRemaining,0),0,out.scale.packSize); // Debug12: kolejka tylko z oplaconej paczki
     out.scale.queueTotal = out.scale.queueRemaining>0?out.scale.packSize:clamp(int(sc.queueTotal,0),0,1000);
-    out.scale.progress = clamp(num(sc.progress,0),0,20);
+    out.scale.progress = clamp(num(sc.progress,0),0,19); // Debug13: import nie domyka chunka bez kulki
     for (const k of ["packsDone","cyclesDone","prestigesFromPacks","sparksFromPacks","gateStops","decisions","policyChanges"])
       out.scale[k]=clamp(int(sc[k],0),0,1000000000000);
     out.scale.lastGate = typeof sc.lastGate==="string" ? sc.lastGate.slice(0,180) : null;
@@ -832,9 +832,10 @@
     const cleanDream=d=>isObj(d)&&SOCKETS.some(x=>x.id===d.from)&&SOCKETS.some(x=>x.id===d.to)&&d.from!==d.to?{
       from:d.from,to:d.to,moduleType:own(MODULES,d.moduleType)?d.moduleType:null,allowed:!!d.allowed,
       reason:typeof d.reason==="string"?d.reason.slice(0,180):"Zapowiedziane przestawienie po śnie."}:null;
-    const cleanRequest=r=>isObj(r)&&(own(LIVING_STANCES,r.stance)?LIVING_STANCES[r.stance]:undefined)?{stance:r.stance,
-      target:clamp(int(r.target,3),1,9),progress:clamp(int(r.progress,0),0,9),
-      ballsLeft:clamp(int(r.ballsLeft,7),0,20)}:null;
+    const cleanRequest=r=>{if(!isObj(r)||!(own(LIVING_STANCES,r.stance)?LIVING_STANCES[r.stance]:undefined))return null;
+      const target=clamp(int(r.target,3),1,9);
+      return{stance:r.stance,target,progress:clamp(int(r.progress,0),0,Math.max(0,target-1)),
+      ballsLeft:clamp(int(r.ballsLeft,7),0,20)};};
     out.liveTable={...base.liveTable,...lv};
     out.liveTable.enabled=lv.enabled!==false; out.liveTable.unlockedEver=!!lv.unlockedEver;
     out.liveTable.bond=clamp(int(lv.bond,0),0,12); out.liveTable.archivedBond=clamp(int(lv.archivedBond,0),0,4);
@@ -876,7 +877,7 @@
     const cleanPending=p=>isObj(p)&&(own(EVOLUTION_TRAITS,p.trait)?EVOLUTION_TRAITS[p.trait]:undefined)?{trait:p.trait,
       parent:typeof p.parent==="string"?p.parent.slice(0,120):"dzika linia stołu",
       cause:typeof p.cause==="string"?p.cause.slice(0,200):(own(EVOLUTION_TRAITS,p.trait)?EVOLUTION_TRAITS[p.trait]:undefined).cause,
-      chance:clamp(num(p.chance,60),5,100),evidence:clamp(int(p.evidence,3),0,99),
+      chance:clamp(num(p.chance,60),5,95),evidence:clamp(int(p.evidence,3),0,5),
       generation:clamp(int(p.generation,1),0,1000000000),announcedAt:clamp(int(p.announcedAt,0),0,1000000000)}:null;
     out.evolution={...base.evolution,...ev};
     out.evolution.enabled=ev.enabled!==false;out.evolution.unlockedEver=!!ev.unlockedEver;
@@ -891,7 +892,7 @@
     for(const k of ["decisions","interventions","failures","recoveries","manualBalls"])
       out.evolution[k]=clamp(int(ev[k],0),0,1000000000);
     out.evolution.biomass=clamp(int(ev.biomass,0),0,60);
-    out.evolution.evidence=cleanCounts(ev.evidence,99);
+    out.evolution.evidence=cleanCounts(ev.evidence,5);
     out.evolution.suppressed=cleanCounts(ev.suppressed,1000000000);
     out.evolution.triggerCounts=cleanCounts(ev.triggerCounts,1000000000);
     out.evolution.awaitingRecovery=!!ev.awaitingRecovery;
@@ -930,9 +931,9 @@
       if(isObj(src))for(const id of Object.keys(o))o[id]=clamp(int(src[id],0),-10,30);return o;};
     const cleanReactor=r=>isObj(r)&&REACTOR_SIZES.includes(int(r.size,0))?{
       size:int(r.size,10),risk:(own(REACTOR_RISKS,r.risk)?REACTOR_RISKS[r.risk]:undefined)?r.risk:"balanced",
-      remaining:clamp(int(r.remaining,0),0,1000),total:clamp(int(r.total,r.size),0,1000),
-      progress:clamp(int(r.progress,0),0,20),need:clamp(int(r.need,7),7,14),
-      chunk:clamp(int(r.chunk,10),1,100),perf:clamp(num(r.perf,0),0,20),perfBalls:clamp(int(r.perfBalls,0),0,20),
+      remaining:clamp(int(r.remaining,0),0,int(r.size,10)),total:int(r.size,10),
+      progress:clamp(int(r.progress,0),0,13),need:int(r.size,10)>=1000?14:int(r.size,10)>=100?10:7,
+      chunk:Math.ceil(int(r.size,10)/(int(r.size,10)>=1000?10:int(r.size,10)>=100?5:1)),perf:clamp(num(r.perf,0),0,20),perfBalls:clamp(int(r.perfBalls,0),0,20),
       sparks:clamp(int(r.sparks,0),0,1000000000),chunksDone:clamp(int(r.chunksDone,0),0,20)}:null;
     out.factions={...base.factions,...fa};
     out.factions.enabled=fa.enabled!==false;out.factions.unlockedEver=!!fa.unlockedEver;
@@ -956,8 +957,8 @@
     const cleanBatch=b=>isObj(b)&&FACTORY_BATCH_SIZES.includes(int(b.size,0))?{
       size:int(b.size,10),profile:own(FACTORY_PROFILES,b.profile)?b.profile:"balanced",
       blueprintId:typeof b.blueprintId==="string"?b.blueprintId.slice(0,160):null,
-      phase:b.phase==="decision"?"decision":"testing",
-      progress:clamp(int(b.progress,0),0,20),need:clamp(int(b.need,7),1,20),
+      phase:b.phase==="decision"&&int(b.progress,0)>=(own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7)?"decision":"testing",
+      progress:clamp(int(b.progress,0),0,20),need:own(FACTORY_PROFILES,b.profile)?FACTORY_PROFILES[b.profile].need:7,
       perf:clamp(num(b.perf,0),0,40),perfBalls:clamp(int(b.perfBalls,0),0,20),
       routeBalls:clamp(int(b.routeBalls,0),0,20),coolBalls:clamp(int(b.coolBalls,0),0,20),
       hotBalls:clamp(int(b.hotBalls,0),0,20),centerBalls:clamp(int(b.centerBalls,0),0,20),
@@ -969,8 +970,8 @@
       cost:isObj(b.cost)?{parts:clamp(int(b.cost.parts,0),0,999),precedent:clamp(int(b.cost.precedent,0),0,99),
         biomass:clamp(int(b.cost.biomass,0),0,99),coins:clamp(int(b.cost.coins,0),0,1000000000),sparks:clamp(int(b.cost.sparks,0),0,1000000)}:{parts:0,precedent:0,biomass:0,coins:0,sparks:0},
       snapshot:isObj(b.snapshot)&&isObj(b.snapshot.forecast)?{blueprintId:typeof b.snapshot.blueprintId==="string"?b.snapshot.blueprintId.slice(0,160):null,
-        forecast:{qualityMean:clamp(num(b.snapshot.forecast.qualityMean,50),20,95),
-          shipCoins:clamp(int(b.snapshot.forecast.shipCoins,0),0,int(b.size,10)*5000),
+        forecast:{qualityMean:clamp(num(b.snapshot.forecast.qualityMean,50),40,95),
+          shipCoins:clamp(int(b.snapshot.forecast.shipCoins,0),0,int(b.size,10)*20), // Debug13: legit preview ~5/stol
           shipParts:clamp(int(b.snapshot.forecast.shipParts,0),0,Math.max(1,Math.round(int(b.size,10)/14))+2),
           brandGain:clamp(int(b.snapshot.forecast.brandGain,1),0,2),
           tables:clamp(int(b.snapshot.forecast.tables,0),0,int(b.size,10))}}:null}:null;
@@ -1001,7 +1002,7 @@
       const def=DREAM_KINDS[pr.kind],progress=clamp(int(t.progress,0),0,Math.max(0,def.need-1));
       return{...pr,need:def.need,target:def.target,
       phase:t.phase==="decision"&&progress>=def.need-1?"decision":"testing",
-      progress,hits:clamp(int(t.hits,0),0,progress),
+      progress,hits:clamp(int(t.hits,0),0,Math.min(progress,Math.max(0,def.target-1))),
       slots:Array.isArray(t.slots)?[...new Set(t.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
       reinterpreted:!!t.reinterpreted};};
     const cleanInsights=src=>{const o={};if(isObj(src))for(const id of DREAM_KIND_IDS)
@@ -3579,8 +3580,9 @@
     }
     if(raw==="hedge"){
       if(mk.hedge)return{ok:false,reason:`Zabezpieczenie już działa na cenę ${mk.hedge.price}: jedno na epokę.`};
+      if(mk.tradesLeft<=0)return{ok:false,reason:"Limit 3 transakcji w epoce wyczerpany: zabezpieczenie też jest transakcją."};
       if(state.parts<1)return{ok:false,reason:`Zabezpieczenie kosztuje 1 część. Masz ${state.parts}.`};
-      state.parts-=1;mk.hedge={price:pr.partsSell,epoch:mk.epoch};
+      state.parts-=1;mk.tradesLeft--;mk.hedge={price:pr.partsSell,epoch:mk.epoch};
       mk.decisions++;mk.interventions++;mk.unlockedEver=true;
       mk.lastOutcome=`Rynek: zabezpieczenie ceny sprzedaży ${pr.partsSell} za 1 część. Przy zmianie epoki rynek dopłaci różnicę ×3, jeśli cena spadnie (następna prognoza ${pr.nextSell}).`;
       emitEvent(state,"market.hedge","player",mk.lastOutcome);
@@ -3895,6 +3897,12 @@
     let detail=null;
     if(un.enabled&&universesUnlocked(state)){
       un.manualBalls++;
+      // Debug13: wszechswiat nie jest darmowy na zawsze - upkeep co serie 35.
+      if(un.active!=="home"&&un.manualBalls-(un.lastChangeManualBalls||0)>0&&(un.manualBalls-(un.lastChangeManualBalls||0))%35===0){
+        if(state.parts>=2){state.parts-=2;un.lastOutcome="Upkeep wszechświata: -2 części za kolejną serię 35 kulek.";}
+        else{un.active="home";un.lastChangeManualBalls=un.manualBalls;un.lastOutcome="Brak części na upkeep wszechświata: powrót do domowych praw, bez kary.";}
+        detail=un.lastOutcome;emitEvent(state,"universes.upkeep","universes",detail);
+      }
       if(un.active==="inverted"){
         if(slot===0||slot===6){un.interventions++;if(un.manualBalls%3===0)state.parts+=1;}
         else if(slot===3)state.heat=clamp(state.heat+2,0,100);
@@ -5152,15 +5160,20 @@
       return out;
     };
     s.offers = Array.isArray(s.offers) ? s.offers.slice(0, 3).map(validContract).filter(Boolean) : [];
+    for (const o of s.offers) { o.progress = 0; o.ballsLeft = o.totalBalls; if ((s.signals || 0) < 3) o.boss = false; }
     s.activeContract = validContract(s.activeContract);
+    if (s.activeContract) {
+      if ((s.signals || 0) < 3 && s.activeContract.boss && !(s.bossesDone > 0)) s.activeContract.boss = false;
+      s.activeContract.progress = Math.min(s.activeContract.progress, Math.max(0, s.activeContract.target - 1));
+    }
     s.achievements = Array.isArray(s.achievements) ? [...new Set(s.achievements.filter((x) => typeof x === "string" && x.length <= 64))].slice(0, 64) : [];
     s.generators = isObj(s.generators) ? { ...s.generators } : {};
     for (const k of Object.keys(s.generators)) {
       if (!(own(GENERATORS,k)?GENERATORS[k]:undefined)) delete s.generators[k];
       else s.generators[k] = clamp(int(s.generators[k], 0), 0, 999);
     }
-    s.idleCoinAcc = clamp(num(s.idleCoinAcc, 0), 0, 1e9);
-    s.idlePartAcc = clamp(num(s.idlePartAcc, 0), 0, 1e6);
+    s.idleCoinAcc = clamp(num(s.idleCoinAcc, 0), 0, 0.999999);
+    s.idlePartAcc = clamp(num(s.idlePartAcc, 0), 0, 0.999999);
     s.trees = isObj(s.trees) ? Object.fromEntries(Object.keys(TREES).map((k) => [k, s.trees[k]])) : {};
     for (const treeId of Object.keys(TREES)) {
       const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
@@ -5189,9 +5202,9 @@
     // Stary zapis v8 bez pól audytu 3: wiek offline zaczyna od zera,
     // emiter od środka planszy. Brak pól nie może dawać NaN ani crasha.
     s.offlineAgeSeconds = clamp(num(s.offlineAgeSeconds, 0), 0, 10 * 365 * 24 * 3600);
-    s.offlineCoinAcc = clamp(num(s.offlineCoinAcc, 0), 0, 1e12);
-    s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 1e9);
-    s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 1e6);
+    s.offlineCoinAcc = clamp(num(s.offlineCoinAcc, 0), 0, 0.999999);
+    s.offlinePartAcc = clamp(num(s.offlinePartAcc, 0), 0, 0.999999);
+    s.offlineDataAcc = clamp(num(s.offlineDataAcc, 0), 0, 0.999999);
     s.schemaVersion = clamp(int(s.schemaVersion, 1), 1, 999);
     s.layers = sanitizeLayers(raw.layers);
     const RNG_KEYS=["contracts","fields","chain","recursion","topology","scale","liveTable","evolution","contractClauses","factions","factory","dreams","policyCompiler","constitution","time","collapse","atlas","market","weather","orbits","echoes","universes","bossRegulator"];
@@ -6129,8 +6142,9 @@
     };
   }
   function applyOffline(state, now) {
-    const last = Number.isFinite(state.lastSavedAt) ? state.lastSavedAt : (now || Date.now());
-    const rawElapsed = Math.max(0, ((now || Date.now()) - last) / 1000);
+    const nowMs = Number.isFinite(now) ? now : Date.now();
+    const last = Number.isFinite(state.lastSavedAt) ? state.lastSavedAt : nowMs;
+    const rawElapsed = Math.max(0, (nowMs - last) / 1000);
     const elapsed = clamp(rawElapsed, 0, offlineCapSeconds(state));
     const ballsBefore = state.balls;
     const heatBefore = state.heat;
@@ -6234,7 +6248,7 @@
         }
       }
     }
-    state.lastSavedAt = now || Date.now();
+    state.lastSavedAt = Math.max(last, nowMs); // Debug13: cofniecie zegara nie farmi offline
     return {
       seconds: Math.floor(elapsed), capped: rawElapsed > elapsed,
       coins, parts, researchData, balls: Math.max(0, state.balls - ballsBefore),

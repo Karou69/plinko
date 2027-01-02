@@ -2752,3 +2752,16 @@ test("Debug11: balans P12/P14 preview=kod, sfalszowana seria bez nagrody", () =>
   assert.equal(g.layers.contractClauses.precedent, prec0 - 4);
   assert.equal(g.layers.collapse.collapses, 4);
 });
+
+test("Debug13: zegar offline high-water i capy importu P1", () => {
+  const s = C.defaultState(0); s.generators = { feeder: 10, sorter: 10 }; s.lastSavedAt = 0;
+  C.applyOffline(s, 6 * 3600 * 1000); const coins = s.coins, mark = s.lastSavedAt;
+  C.applyOffline(s, 0); C.applyOffline(s, 6 * 3600 * 1000);
+  assert.equal(s.coins, coins); assert.equal(s.lastSavedAt, mark);
+  const f = C.defaultState(0); f.idleCoinAcc = 1e9; f.offlineCoinAcc = 1e12;
+  f.offers = [{ type: "earn", id: "fake", boss: true, stake: 0, totalBalls: 5, ballsLeft: 1,
+    progress: 100, target: 100, rewardCoins: 5000, rewardParts: 100, title: "x", desc: "y" }];
+  const m = C.sanitizeState(JSON.parse(JSON.stringify(f)), 0);
+  assert.ok(m.idleCoinAcc < 1 && m.offlineCoinAcc < 1);
+  assert.equal(m.offers[0].progress, 0); assert.equal(m.offers[0].boss, false);
+});
