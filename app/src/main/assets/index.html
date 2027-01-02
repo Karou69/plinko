@@ -279,6 +279,13 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   .material-row{gap:4px}
 }
 
+.battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:100%;height:36px;max-height:36px;overflow-y:auto;flex:0 0 auto;margin:0;padding:4px 8px;font-size:11px;line-height:1.25}.toast-slot:empty{display:block;visibility:hidden}
+
+/* Cheat/maska kosztów: długi tekst kosztu nie robi ściany liczb na cały ekran */
+.card button,.policy-btn,.primary-btn,.ghost-btn,.danger-btn{max-height:72px;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;line-height:1.3}
+
+@media (max-height:700px){.topbar h1{font-size:14px}.resources strong{font-size:12px}.heat-head{font-size:10px}.contract-banner h2{font-size:13px}.contract-banner p{-webkit-line-clamp:1}.aim-row{margin-top:0}.aim-row input{height:20px}.material-btn{min-height:48px;padding:2px}.tabs button{min-height:48px}}
+
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
 :root { --ui-bg: #000; }
 body.ui-amoled { background: #000; }
@@ -379,6 +386,7 @@ button[data-cooldown] { opacity: .6; }
         <p>Reaktor · etap <strong id="stageLabel">1</strong> · sygnały <strong id="signalLabel">0/3</strong></p>
       </div>
       <div class="top-actions">
+        <span id="batteryLabel" class="battery-label" aria-label="Bateria">🔋 --%</span>
         <button id="themeBtn" class="theme-btn" type="button" aria-label="Przełącz tryb AMOLED" aria-pressed="true">AMOLED</button>
         <button id="soundBtn" class="icon-btn" type="button" aria-label="Dźwięk">♪</button>
       </div>
@@ -406,8 +414,8 @@ button[data-cooldown] { opacity: .6; }
 
     <section class="board-wrap">
       <canvas id="board" width="420" height="640" aria-label="Plansza Plinko"></canvas>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    </section>
+      </section>
+    <div id="toast" class="toast toast-slot" role="status" aria-live="polite"></div>
 
     <section class="controls">
       <div id="materialRow" class="material-row" aria-label="Materiał kulki"></div>
@@ -578,7 +586,7 @@ button[data-cooldown] { opacity: .6; }
   ]);
 
   const FIELD_LAWS = Object.freeze({
-    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość malejąco: szybki początek, słaby długi postój. Przy cieple powyżej 75% ładunek i tłumienie słabną." },
+    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "W prostokątnej strefie kulka zwalnia i ładuje wartość: krótki postój płaci najlepiej, długi słabnie. Ustaw strefę lewa/środek/prawa w Kontraktach; przy cieple powyżej 75% efekt słabnie." },
     mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą, ale kosztuje 16% wartości kulki. Buduje trasy lewa–prawa i ratuje zły kąt za cenę." },
     well: { id: "well", name: "Studnia", icon: "◎", glyph: "◎", desc: "Strefa przyciąga kulkę do swojego środka. Obrót pola zamienia przyciąganie w odpychanie." }
   });
@@ -5684,6 +5692,7 @@ button[data-cooldown] { opacity: .6; }
     s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41 };
     if (isObj(raw.rngStreams)) for (const k of RNG_KEYS) if (k in raw.rngStreams) s.rngStreams[k]=raw.rngStreams[k];
     for (const k of Object.keys(s.rngStreams)) s.rngStreams[k] = int(s.rngStreams[k], 1);
+    s._settledBallIds = Array.isArray(raw._settledBallIds) ? [...new Set(raw._settledBallIds.filter((x) => typeof x === "string" && x.length <= 80))].slice(-64) : [];
     s.eventLog = Array.isArray(raw.eventLog) ? raw.eventLog.slice(-40).filter(isObj).map((e) => ({
       type: String(e.type || "event").slice(0, 64), cause: String(e.cause || "system").slice(0, 32),
       detail: String(e.detail || "").slice(0, 180), drop: clamp(int(e.drop, 0), 0, 1000000000)
@@ -5986,17 +5995,17 @@ button[data-cooldown] { opacity: .6; }
           state.cores += 1;
           coreEarned = true;
         }
-        message = `Boss pokonany. Etap ${state.stage} odblokowany. +${c.rewardCoins} monet, +${c.rewardParts} części.`;
+        message = `✓ SUKCES — Boss pokonany. Etap ${state.stage} odblokowany. +${c.rewardCoins} monet, +${c.rewardParts} części.`;
       } else {
         state.signals = clamp(state.signals + 1, 0, 3);
-        message = `Kontrakt ukończony. +${c.rewardCoins} monet, +${c.rewardParts} części. Sygnały: ${state.signals}/3.`;
+        message = `✓ SUKCES — Kontrakt ukończony. +${c.rewardCoins} monet, +${c.rewardParts} części. Sygnały: ${state.signals}/3.`;
       }
     } else {
       state.contractsFailed += 1;
       if (abandoned) {
         // Dobrowolne porzucenie: stawka przepada, bez danych badawczych,
         // ubezpieczenia i pocieszenia. Milestone'y progresji działają tak samo.
-        message = `Kontrakt porzucony. Stawka ${c.stake} monet przepada, bez danych badawczych.`;
+        message = `Kontrakt porzucony. Stawka ${c.stake} monet przepada, bez danych badawczych, ubezpieczenia i pocieszenia.${c.boss ? " Sygnały zostają " + state.signals + "/3, stół i build odblokowane — możesz zmienić build i spróbować bossa ponownie za nową stawkę. Bez softlocka." : ""}`;
       } else {
         researchDataGained = 1;
         state.researchData = (state.researchData || 0) + researchDataGained;
@@ -6013,7 +6022,7 @@ button[data-cooldown] { opacity: .6; }
           state.parts += 1;
           consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;
         }
-        message = `Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}. +1 dane badawcze.${consolation}`;
+        message = `✗ PORAŻKA — Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}. +1 dane badawcze.${consolation}${c.boss ? " Sygnały zostają " + state.signals + "/3, stół i build odblokowane — zmień build/mutacje i spróbuj bossa ponownie za nową stawkę. Bez softlocka." : " Sygnały zostają " + state.signals + "/3."}`;
       }
     }
     const clauseResult = settleContractClauses(state,c,success,abandoned);
@@ -6425,6 +6434,16 @@ button[data-cooldown] { opacity: .6; }
     return { ok: true, ...result, distribution, level2Slot: slot, roll };
   }
   function settleBall(state, outcome) {
+    // Idempotencja: ta sama kulka rozliczona drugi raz (spam klików,
+    // podwójny event, kill/reload wyścig) nie płaci drugi raz.
+    if (outcome && outcome.ballId != null) {
+      if (!Array.isArray(state._settledBallIds)) state._settledBallIds = [];
+      if (state._settledBallIds.includes(outcome.ballId)) {
+        return { coins: 0, messages: [], contractResult: null, duplicate: true };
+      }
+      state._settledBallIds.push(outcome.ballId);
+      if (state._settledBallIds.length > 64) state._settledBallIds.splice(0, state._settledBallIds.length - 64);
+    }
     const coins = Math.max(0, Math.round(outcome.coins || 0));
     if (recursionEligible(state, outcome, coins)) {
       const layers = ensureLayers(state);
@@ -7089,6 +7108,7 @@ button[data-cooldown] { opacity: .6; }
       }
     }
     return {
+      id: "b" + Date.now().toString(36) + "_" + (createBall._seq = (createBall._seq || 0) + 1) + "_" + Math.floor(rng() * 1e12).toString(36),
       x: clamp(options.x || BOARD.width / 2, 24, BOARD.width - 24) + (rng() * 2 - 1) * spread,
       y: BOARD.emitterY,
       vx: Math.sin(angle) * (70 + power * 150),
@@ -7250,6 +7270,22 @@ button[data-cooldown] { opacity: .6; }
   function stepBall(state, board, ball, dt, runtime, options) {
     const events = [];
     if (ball.settled) return events;
+    // CCD: szybka kulka (maks. moc / auto) nie przelatuje przez zderzaki
+    // ani kołki między klatkami. Dzielimy krok tak, by przesunięcie na
+    // substep było mniejsze niż promień kulki. Zewnętrzna integracja WASM
+    // ma własny sweep segmentu poniżej (pozycja już przesunięta).
+    if (!(options && options.externalIntegrate) && !ball._ccd && ball.captured <= 0 && dt > 0) {
+      const speed = Math.hypot(ball.vx || 0, ball.vy || 0);
+      const steps = Math.min(96, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
+      if (steps > 1) {
+        ball._ccd = true;
+        for (let i = 0; i < steps && !ball.settled; i++) {
+          for (const ev of stepBall(state, board, ball, dt / steps, runtime, options)) events.push(ev);
+        }
+        ball._ccd = false;
+        return events;
+      }
+    }
     ball.age += dt;
     if (ball.captured > 0) {
       ball.captured -= dt;
@@ -7315,6 +7351,32 @@ button[data-cooldown] { opacity: .6; }
     if (ball.tableDepth !== 1 && hasNode(state, "cores", "gravity_lens") && ball.y > 420 && ball.captured <= 0) {
       ball.vx += (BOARD.width / 2 - ball.x) * 0.55 * dt;
     }
+    // Sweep CCD dla integracji WASM: jeśli segment prev->now przeszedł przez
+    // naprawiony moduł, a koniec jest już za nim, cofnij kulkę na powierzchnię
+    // modułu, żeby kolizja poniżej ją odbiła zamiast przelotu.
+    if (options && options.externalIntegrate && ball.tableDepth !== 1 &&
+        Number.isFinite(ball._prevX) && Number.isFinite(ball._prevY)) {
+      for (const mod of [...board.modules, ...board.pegs]) {
+        const placed0 = mod.socketId ? state.placedModules[mod.socketId] : null;
+        if (mod.socketId && (!placed0 || placed0.hp <= 0)) continue;
+        const sum = mod.r + ball.r;
+        if (Math.hypot(ball.x - mod.x, ball.y - mod.y) < sum) continue;
+        const sx = ball.x - ball._prevX, sy = ball.y - ball._prevY;
+        const len2 = sx * sx + sy * sy;
+        if (len2 < 1) continue;
+        const t = clamp(((mod.x - ball._prevX) * sx + (mod.y - ball._prevY) * sy) / len2, 0, 1);
+        const cx = ball._prevX + sx * t, cy = ball._prevY + sy * t;
+        const d = Math.hypot(cx - mod.x, cy - mod.y);
+        if (d < sum) {
+          const inv = d > 0.01 ? 1 / d : 0;
+          const nx = inv ? (cx - mod.x) * inv : -sx / Math.sqrt(len2);
+          const ny = inv ? (cy - mod.y) * inv : -sy / Math.sqrt(len2);
+          ball.x = mod.x + nx * (sum - 0.5);
+          ball.y = mod.y + ny * (sum - 0.5);
+          break;
+        }
+      }
+    }
     for (const mod of ball.tableDepth === 1 ? [] : board.modules) {
       const placed = state.placedModules[mod.socketId];
       if (!placed || placed.hp <= 0) continue;
@@ -7322,11 +7384,13 @@ button[data-cooldown] { opacity: .6; }
       const dist = Math.hypot(dx, dy);
       const cooldown = ball.hitCooldowns[mod.socketId] || 0;
       if (dist < mod.r + ball.r + 4) applyTopologyHit(state, board, ball, mod, events);
-      if (cooldown > ball.age) continue;
+      // Cooldown bramkuje nagrodę/uszkodzenie, NIE fizykę: wcześniej kulka
+      // przelatywała przez naprawiony zderzak przez 0,55 s po trafieniu.
+      const onCooldown = cooldown > ball.age;
 
       if (mod.type === "cooler" && dist < 72 && !(state.activeContract && state.activeContract.rule === "no_cooler")) {
         state.heat = Math.max(0, state.heat - 7.5 * dt);
-        if (dist < mod.r + ball.r + 8) {
+        if (!onCooldown && dist < mod.r + ball.r + 8) {
           ball.hitCooldowns[mod.socketId] = ball.age + 0.8;
           ball.events.push("cooler");
           events.push("cooler");
@@ -7338,7 +7402,7 @@ button[data-cooldown] { opacity: .6; }
         const pull = (ball.material === "copper" ? 210 : 145) * dt;
         ball.vx += (-dx / dist) * pull;
         ball.vy += (-dy / dist) * pull * 0.55;
-        if (dist < mod.r + ball.r + 4) {
+        if (!onCooldown && dist < mod.r + ball.r + 4) {
           ball.hitCooldowns[mod.socketId] = ball.age + 0.7;
           ball.events.push("magnet");
           events.push("magnet");
@@ -7349,6 +7413,14 @@ button[data-cooldown] { opacity: .6; }
       }
       if (dist >= mod.r + ball.r || dist === 0) continue;
       const nx = dx / dist, ny = dy / dist;
+      if (onCooldown) {
+        // Fizyczne odbicie bez nagrody: wypchnij na powierzchnię i odbij,
+        // tylko jeśli kulka faktycznie leci w moduł.
+        ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
+        ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
+        if (ball.vx * nx + ball.vy * ny < 0) reflect(ball, nx, ny, 0.85);
+        continue;
+      }
       ball.hitCooldowns[mod.socketId] = ball.age + 0.55;
       ball.events.push(mod.type);
       events.push(mod.type);
@@ -7654,6 +7726,22 @@ button[data-cooldown] { opacity: .6; }
     if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
     const partsCap=3+state.stage*0.5;return { coinsPerSec: Math.min(coins*mult,30+state.stage*20), partsPerMin: Math.min(parts*mult,partsCap) };
   }
+  function generatorIncome(state, id) {
+    const def=(own(GENERATORS,id)?GENERATORS[id]:undefined); if(!def) return {coinsPerSec:0,partsPerMin:0,perUnitCoins:0,perUnitParts:0,mult:1};
+    const owned=state.generators[id]||0; const mile=generatorMilestoneMult(owned);
+    let mult=1+(state.stage-1)*0.08;
+    if(hasNode(state,"research","idle_synergy"))mult*=1.6;
+    if(hasNode(state,"research","overclock"))mult*=1.8;
+    if(hasNode(state,"research","heat_battery"))mult*=1+clamp(state.heat||0,0,100)/160;
+    if(state.doctrine==="engineer")mult*=1.2+(hasNode(state,"sparks","doctrine_mastery")?Math.min(0.3,((state.doctrineRuns||{}).engineer||0)*0.05):0);
+    const totalMult=mile*mult;
+    let rawCoins=0,rawParts=0;
+    for(const d of Object.values(GENERATORS)){const o=state.generators[d.id]||0;if(o){const m=generatorMilestoneMult(o)*mult;rawCoins+=o*d.coinsPerSec*m;rawParts+=o*d.partsPerMin*m;}}
+    const rates=idleRates(state);
+    const coinScale=rawCoins>0?rates.coinsPerSec/rawCoins:1;
+    const partScale=rawParts>0?rates.partsPerMin/rawParts:1;
+    return {coinsPerSec:owned*def.coinsPerSec*totalMult*coinScale,partsPerMin:owned*def.partsPerMin*totalMult*partScale,perUnitCoins:def.coinsPerSec*totalMult*coinScale,perUnitParts:def.partsPerMin*totalMult*partScale,mult:totalMult,capScale:Math.min(coinScale,partScale)};
+  }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const def = (own(GENERATORS,id)?GENERATORS[id]:undefined);
@@ -7767,6 +7855,9 @@ button[data-cooldown] { opacity: .6; }
       progress: { current, target, unit, percent: target > 0 ? clamp(Math.round(current / target * 100), 0, 100) : 100 },
       action: { tab, label: actionLabel }
     });
+    const drops=state.drops||0;
+    if(!state.activeContract && drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
+    if(!state.activeContract && drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
     const recursion = ensureLayers(state).recursion;
     if (recursion.pending) {
       const p = recursion.pending;
@@ -7963,7 +8054,7 @@ button[data-cooldown] { opacity: .6; }
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, generatorIncome, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout,
     defaultLayers, sanitizeLayers, ensureLayers, emitEvent, bigParts, formatBigNumber,
     fieldsUnlocked, fieldConfig, setLayerEnabled, chooseFieldLaw, spendChain,
@@ -8167,7 +8258,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     const el = $("toast"); clearTimeout(toastTimer);
     _toastCur = _toastQ.shift() || null;
     if (!_toastCur) { el.classList.remove("show"); el.textContent=""; return; }
-    el.textContent = _toastCur.text + (_toastQ.length ? "  (+" + _toastQ.length + " · dotknij = dalej)" : "");
+    el.textContent = _toastCur.text;
     el.classList.toggle("long", _toastCur.text.length > 170);
     el.classList.add("show"); el.scrollTop = 0;
     if (!el._qWired && el.addEventListener) { el._qWired = true; el.addEventListener("click", () => _toastNext()); }
@@ -8180,9 +8271,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     // Kolejka zamiast nadpisywania: synchroniczna seria komunikatow
     // (wynik glebi + wiadomosci + kontrakt) pokazuje sie po kolei.
     // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
-    if (_toastQ.length >= 6) _toastQ.shift();
-    const item = { text, ms: Math.max(1600, Math.min(ms || 3400, text.length > 170 ? 12000 : 6200)) };
-    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); _toastCur = null; _toastNext(); return; }
+    if (_toastQ.length >= 3) _toastQ.shift();
+    const item = { text, ms: Math.max(1400, Math.min(ms || 2600, text.length > 170 ? 6000 : 4200)) };
+    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); while(_toastQ.length>3)_toastQ.pop(); _toastCur = null; _toastNext(); return; }
     _toastQ.push(item);
     if (!_toastCur) _toastNext();
   }
@@ -8209,13 +8300,14 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   if ($("confirmOverlay")) $("confirmOverlay").hidden = true;
   function askConfirm(title, bodyHtml, okText, onOk) {
     const overlay = $("confirmOverlay");
-    if (!overlay) { if (confirm(title)) onOk(); return; }
+    if (!overlay) { toast(title); return; }
     $("confirmTitle").textContent = title;
     $("confirmBody").innerHTML = bodyHtml;
     $("confirmOk").textContent = okText || "Potwierdzam";
     _confirmCallback = onOk;
     overlay.hidden = false;
     if (overlay.classList) overlay.classList.add("open");
+    const _cb = $("confirmCancel"); if (_cb && _cb.focus) _cb.focus();
   }
   function closeConfirm(run) {
     const overlay = $("confirmOverlay");
@@ -8294,6 +8386,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       if (ball.settled || ball.captured > 0) { ball._nativeIndex = -1; continue; }
       const off = base + n * stride;
       const mat = ownCat(C.MATERIALS,ball.material);
+      ball._prevX = ball.x; ball._prevY = ball.y;
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
@@ -8418,9 +8511,11 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     return true;
   }
   function settleBall(ball) {
+    if (ball._settledOnce) return;
+    ball._settledOnce = true;
     const coins = C.payoutForBall(state, ball);
     const result = C.settleBall(state, {
-      coins, slotIndex: ball.slotIndex, events: ball.events,
+      ballId: ball.id, coins, slotIndex: ball.slotIndex, events: ball.events,
       material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
       contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
       automated: !!ball.automated, reserved: !!ball.reserved, fieldCrossings: ball.fieldCrossings || 0,
@@ -8788,7 +8883,14 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
-  function refreshHUD() {
+  let _batteryAt=0;
+  function refreshBattery(){ const el=$("batteryLabel"); if(!el||Date.now()-_batteryAt<15000)return; _batteryAt=Date.now();
+    const show=(b)=>{const lvl=b&&Number(b.level); if(!Number.isFinite(lvl)||lvl<0||lvl>1){el.hidden=true;return;} el.hidden=false; el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(lvl*100)+"%";};
+    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){show(JSON.parse(PlinkoNative.getBattery())); return;} }catch(e){}
+    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(show).catch(()=>{el.hidden=true;});
+    else el.hidden=true;
+  }
+  function refreshHUD() { refreshBattery();
     $("stageLabel").textContent = state.stage;
     $("signalLabel").textContent = state.signals + "/3";
     $("coinsLabel").textContent = fmt(state.coins);
@@ -9130,17 +9232,17 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       const forecast = C.sampleDistribution(state, { depth: 1, blueprint: bp, samples: 120, seed: 777, aimX: 315 });
       return `<div class="recursion-bar decision" aria-label="Decyzja rekurencji">
         <div class="chain-head"><strong>▼ Wypłać czy nurkuj?</strong><span>${p.heldCoins} monet wstrzymanych</span></div>
-        <p>Wypłata: +${p.heldCoins} monet, +1 Głębia, slot otwarty. Nurkowanie: mini-stół ${bp.innerSlots.map((s) => s.glyph + "×" + s.mult).join(" ")};
+        <p>Wypłata: +${p.heldCoins} monet, +1 Głębia, slot otwarty i wracasz do gry. Nurkowanie: wchodzisz do mini-stołu wewnątrz slotu (1 kulka), potem wypłacasz albo idziesz poziom 2 — wstrzymane monety nie giną. Mini-stół ${bp.innerSlots.map((s) => s.glyph + "×" + s.mult).join(" ")};
         prognoza samplera dla prawego celu EV ×${forecast.meanMult.toFixed(2)} (${forecast.samples} widm), potem pieczęć slotu na 2 kulki.</p>
         <div class="recursion-actions">
           <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}<br><small>+1 Głębia</small></button>
-          <button type="button" data-action="recursion-dive">▼ Nurkuj<br><small>mini-stół fizyczny</small></button>
+          <button type="button" data-action="recursion-dive">▼ Nurkuj do mini-stołu<br><small>1 kulka w środku, potem wyjście</small></button>
         </div></div>`;
     }
     if (p.phase === "innerReady" || p.phase === "innerFlying") {
       return `<div class="recursion-bar decision" aria-label="Mini-stół rekurencji">
-        <div class="chain-head"><strong>▼ Wnętrze slotu</strong><span>${p.heldCoins} monet w grze</span></div>
-        <p>${innerBall ? "Kulka spada w mini-stole…" : "Wybierz stronę mini-stołu i upuść kulkę. Sloty są opisane nazwą i mnożnikiem, nie tylko kolorem."}</p>
+        <div class="chain-head"><strong>▼ Mini-stół (wnętrze slotu)</strong><span>${p.heldCoins} monet w grze</span></div>
+        <p>${innerBall ? "Kulka spada w mini-stole… po lądowaniu wybierzesz: wyjść i wypłacić albo poziom 2." : "Jesteś w mini-stole. Wybierz stronę i upuść 1 kulkę; po niej wyjdziesz do wypłaty albo poziomu 2. Sloty opisane nazwą i mnożnikiem, nie tylko kolorem."}</p>
         <div class="recursion-actions three">
           <button type="button" data-action="recursion-aim" data-id="left" ${innerBall ? "disabled" : ""}>← Lewa</button>
           <button type="button" data-action="recursion-aim" data-id="center" ${innerBall ? "disabled" : ""}>Środek</button>
@@ -9155,7 +9257,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         <p>Poziom 2 jest statystyczny: ${dist.outcomes.map((o) => `${o.glyph} ${esc(o.name)} ×${o.mult} ${Math.round(o.probability * 100)}%`).join(" · ")}.
         EV ×${dist.ev.toFixed(2)}, mediana ×${dist.medianMult}. Po nurkowaniu slot zapieczętowany na 2 kulki.</p>
         <div class="recursion-actions">
-          <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}</button>
+          <button type="button" data-action="recursion-cash">↩ Wyjdź i wypłać ${p.heldCoins}</button>
           <button type="button" data-action="recursion-level2">▼ Poziom 2<br><small>ryzyko zapaści</small></button>
         </div></div>`;
     }
@@ -9219,7 +9321,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
     if (c) {
       el.innerHTML = `<div class="banner-inner"><div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
-        <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
+        <h2>${esc(goal.kicker.startsWith("Start")?goal.title:c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p></div>`;
@@ -9493,7 +9595,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
-      return `<h2>Aktywny kontrakt</h2><p class="sub">Stawka już zapłacona. Porażka ją zabiera, sukces daje części i sygnał do bossa.</p>
+      return `<h2>Aktywny kontrakt</h2><p class="sub">Stawka już zapłacona. Sukces: nagroda + sygnał. Porażka: stawka przepada, +1 dane badawcze, blisko celu zwrot do połowy +1 część.${c.boss ? " Boss blokuje stół/build tylko do końca próby; po porażce retry bez softlocka." : ""}</p>
         <div class="card ${c.boss ? "boss" : ""}"><h4>${esc(c.title)}</h4><p>${esc(c.desc)}</p>
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
@@ -9505,7 +9607,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         <h4>${c.boss ? "👑 " : ""}${esc(c.title)}${c.anomaly ? " · anomalia" : ""}</h4><p>${esc(c.desc)}</p>
         <div class="meta"><span class="pill">Koszt teraz: stawka ${c.stake} monet</span><span class="pill">${c.totalBalls || c.ballsLeft} kulek</span>
         <span class="pill">Wygrana: ${c.rewardCoins} monet + ${c.rewardParts} części</span>
-        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
+        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet, +1 dane badawcze${c.boss ? ", sygnały zostają 3/3" : ""}</span><span class="pill">Blisko celu (≥70%): zwrot do połowy stawki +1 część</span>${c.boss ? '<span class="pill">Boss blokuje stół i build tylko na czas próby; porażka = retry po zmianie buildu, bez softlocka</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
       ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(bossHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}
@@ -9566,9 +9668,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <h3>Generatory</h3>
       ${visibleGens.map((g) => {
         const owned = state.generators[g.id] || 0;
-        const cost = C.generatorCost(state, g.id);
+        const cost = C.generatorCost(state, g.id); const inc=C.generatorIncome?C.generatorIncome(state,g.id):{coinsPerSec:0,partsPerMin:0,perUnitCoins:g.coinsPerSec,perUnitParts:g.partsPerMin,mult:1};
         return `<div class="card"><h4>${g.icon} ${esc(g.name)} ${owned ? "×" + owned : ""}</h4><p>${esc(g.desc)}</p>
-          <div class="meta"><span class="pill">${g.coinsPerSec} monet/s${g.partsPerMin ? " · " + g.partsPerMin + " części/min" : ""}</span>
+          <div class="meta"><span class="pill">teraz ${inc.coinsPerSec.toFixed(2)} monet/s${inc.partsPerMin?" · "+inc.partsPerMin.toFixed(2)+" części/min":""} · sztuka ${inc.perUnitCoins.toFixed(2)}/s · offline ok. ${Math.round(inc.coinsPerSec*3600*C.offlineEfficiency(state))}/h</span>
           <span class="pill">Kamienie milowe ×2 przy 10/25/50/100</span></div>
           <button class="primary-btn" data-action="buy-generator" data-cost="${cost}" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
             ${state.coins < cost ? `Brakuje ${fmt(cost - state.coins)} monet` : `Kup ${esc(g.name)} za ${fmt(cost)} monet`}</button></div>`;
@@ -9651,15 +9753,15 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
           <button class="ghost-btn" data-action="repair-module" data-cost="${C.repairCost(state, selectedSocket)}" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
-        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
+        : `<button class="primary-btn" data-action="place-module" ${C.availableModuleCount(state, selectedModuleType) <= 0 ? "disabled" : ""}>Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
       <h3>Moduły</h3>
       ${Object.values(C.MODULES).filter((m) => Math.max(state.stage, state.highestStage) + 1 >= m.unlockStage).map((m) => {
         const owned = state.ownedModules[m.id] || 0;
-        const free = C.availableModuleCount(state, m.id);
+        const free = C.availableModuleCount(state, m.id); const placedCount = Object.values(state.placedModules).filter((p) => p && p.type === m.id).length;
         const cost = C.moduleCostParts(state, m.id);
         const locked = state.highestStage < m.unlockStage;
-        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · wolne ${free}/${owned}</h4><p>${esc(m.desc)}</p>
+        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${placedCount}</h4><p>${esc(m.desc)}</p>
           <div class="meta"><span class="pill">Koszt ${cost} części</span><span class="pill">HP ${C.moduleMaxHp(state, m.id)}</span>
           <span class="pill">Mistrzostwo ${C.masteryLevel(state, "modules", m.id)}</span></div>
           <button class="ghost-btn" data-action="select-module" data-id="${m.id}" ${selectedModuleType === m.id ? "disabled" : ""}>
@@ -9685,7 +9787,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     ];
     const tabsHtml = `<div class="tree-tabs">${treeDefs.map(([id, label, layerId]) => {
       const isUnlocked = unlocked(layerId);
-      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label}${isUnlocked ? "" : " 🔒"}</button>`;
+      const cnt=id==="build"?Object.keys(state.upgrades||{}).length+"/"+C.UPGRADE_PAIRS.length:((state.trees&&state.trees[id])||[]).length+"/"+(ownCat(C.TREES,id)?ownCat(C.TREES,id).nodes.length:0);
+      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label} ${cnt}${isUnlocked ? "" : " 🔒"}</button>`;
     }).join("")}</div>`;
     const activeDef = treeDefs.find(([id]) => id === activeTree) || treeDefs[1];
     if (!unlocked(activeDef[2])) {
@@ -9713,7 +9816,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         return node.req.some((r) => C.hasNode(state, activeTree, r));
       });
       const hiddenCount = tree.nodes.length - visibleNodes.length;
-      body = `<p class="sub">${esc(tree.name)} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}. Pokazuję kupione, dostępne i najbliższe zablokowane węzły.</p>` +
+      const bought=tree.nodes.filter(n=>C.hasNode(state,activeTree,n.id)).length; const avail=tree.nodes.filter(n=>!C.hasNode(state,activeTree,n.id)&&n.req.every(r=>C.hasNode(state,activeTree,r))).length;
+      body = `<p class="sub">${esc(tree.name)} · kupione ${bought}/${tree.nodes.length} · dostępne teraz ${avail} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}.</p>` +
         visibleNodes.map((node) => {
           const owned = C.hasNode(state, activeTree, node.id);
           const reqMet = node.req.every((r) => C.hasNode(state, activeTree, r));
@@ -9809,12 +9913,17 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   function renderPanel() {
     const panel = $("panel");
     const scrollTop = panel.scrollTop || 0;
+    const openSections = new Set();
+    if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()));
     if (activeTab === "contracts") panel.innerHTML = panelContracts();
     else if (activeTab === "idle") panel.innerHTML = panelIdle();
     else if (activeTab === "table") panel.innerHTML = panelTable();
     else if (activeTab === "trees") panel.innerHTML = panelTrees();
     else panel.innerHTML = panelPrestige();
     panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
+    if (panel.querySelectorAll) panel.querySelectorAll("details > summary").forEach((el) => {
+      if (openSections.has((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()) && el.parentElement) el.parentElement.open = true;
+    });
     document.querySelectorAll(".tabs button").forEach((b) =>
       b.classList.toggle("active", panelOpen && b.dataset.tab === activeTab));
     if (panelOpen && scrollTop > 0) panel.scrollTop = scrollTop;
@@ -9859,7 +9968,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         <li>Zapłacisz teraz <strong>${c.stake} monet</strong> stawki.</li>
         <li>Masz <strong>${c.totalBalls || c.ballsLeft} kulek</strong> kontraktu.</li>
         <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong> i następny etap.</li>
-        <li>Porażka: <strong>tracisz stawkę</strong>, a stół i build są zablokowane do końca bossa.</li></ul>`,
+        <li>Porażka: <strong>tracisz stawkę</strong>, ale sygnały zostają 3/3, stół i build się odblokują i możesz zmienić build/mutacje oraz spróbować ponownie za nową stawkę. <strong>Bez softlocka.</strong></li></ul>`,
         `Zapłać ${c.stake} i graj z bossem`, accept);
     }
     else if (action === "abandon") {
@@ -9887,7 +9996,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     else if (action === "socket") { selectedSocket = id; renderPanel(); }
     else if (action === "select-module") { selectedModuleType = id; renderPanel(); }
     else if (action === "buy-module") handleResult(C.buyModule(state, id), "Moduł kupiony. Postaw go w gnieździe.");
-    else if (action === "place-module") handleResult(C.placeModule(state, selectedSocket, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił.");
+    else if (action === "place-module") { let sock=selectedSocket; if(!sock || state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
       const placed = state.placedModules[selectedSocket];
@@ -10168,6 +10277,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       const m = ownCat(C.MUTATIONS,id);
       if (!m) return;
       handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe.");
+      rebuildBoard(); // collidery modułów odbudowane po zmianie mutacji
     }
     else if (action === "reroll-mutations") {
       handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje za 2 dane badawcze.");
@@ -10217,10 +10327,10 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   });
   $("panelBackdrop").addEventListener("click", () => setPanel(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && panelOpen) setPanel(false);
+    if (event.key === "Escape" && charging) { charging = false; power = 0; refreshHUD(); } else if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
   });
   if (typeof window !== "undefined" && window.addEventListener) {
-    window.addEventListener("popstate", () => { if (panelOpen) setPanel(false); });
+    window.addEventListener("popstate", () => { if (_confirmCallback) closeConfirm(false); else if (panelOpen) setPanel(false); });
   }
   // Klik w banner tylko rozwija tekst (ui-final overlay); panel otwiera
   // wylacznie przycisk celu. Glitch Oli: klik wlaczal tez panel.
@@ -10235,8 +10345,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     };
   }
   canvas.addEventListener("pointerdown", (event) => {
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
     const pos = canvasPos(event);
-    if (activeTab === "table") {
+    if (panelOpen && activeTab === "table") {
       let best = null, bestDist = 1e9;
       for (const s of C.SOCKETS) {
         const d = Math.hypot(s.x - pos.x, s.y - pos.y);
@@ -10256,13 +10367,15 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   if (exhaustedContract) toast(exhaustedContract.message, 6200);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.buttons && activeTab !== "table") {
+    if (event.buttons && !(panelOpen && activeTab === "table")) {
       aimX = C.clamp(canvasPos(event).x, 36, 384);
       $("aimSlider").value = aimX;
       updateAimLabel();
   if (exhaustedContract) toast(exhaustedContract.message, 6200);
     }
   });
+  canvas.addEventListener("pointerup", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
+  canvas.addEventListener("pointercancel", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
   function updateAimLabel() {
     $("aimLabel").textContent = aimX < 150 ? "lewa" : aimX > 270 ? "prawa" : "środek";
   }
@@ -10281,7 +10394,16 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     refreshHUD();
   }
   dropBtn.addEventListener("pointerup", releaseDrop);
+  dropBtn.addEventListener("keydown", (event) => {
+    if ((event.key === "Enter" || event.key === " ") && !event.repeat && !charging) {
+      event.preventDefault(); charging = true; chargeStarted = performance.now(); power = 0;
+    }
+  });
+  dropBtn.addEventListener("keyup", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); releaseDrop(); }
+  });
   dropBtn.addEventListener("pointercancel", () => { charging = false; power = 0; refreshHUD(); });
+  dropBtn.addEventListener("pointerleave", () => { if (charging) { charging = false; power = 0; refreshHUD(); } });
   $("ventBtn").addEventListener("click", () => {
     const r = C.ventHeat(state);
     handleResult(r, r.ok ? "Upust ciepła: -" + r.cooled + "%." : null);
@@ -10335,7 +10457,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   function frame(now) {
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
-    if (charging) power = Math.min(1, (now - chargeStarted) / 900);
+    if (charging) { const t = Math.min(1, (now - chargeStarted) / 2200); power = t < 0.4 ? t * 1.25 : t < 0.7 ? 0.5 + (t - 0.4) * (0.35 / 0.3) : 0.85 + (t - 0.7) * 0.5; power = Math.min(1, power); }
     if (dropCooldown > 0) dropCooldown -= dt;
     C.tick(state, dt);
     for (const key of Object.keys(runtime.bubbles)) {
@@ -10405,8 +10527,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
   save(true);
   requestAnimationFrame(frame);
 
-  // Hak testowy do weryfikacji headless; nie wpływa na rozgrywkę.
-  globalThis.__plinkoTest = {
+  globalThis.__plinkoCoins = () => state.coins;
+  // Hak testowy tylko gdy harness ustawi flagę przed startem; produkcja bez cheat API.
+  if (globalThis.__PLINKO_TEST_HOOK__) globalThis.__plinkoTest = {
     get state() { return state; },
     coins: () => state.coins,
     get balls() { return balls; },
@@ -10481,23 +10604,6 @@ function showCooldown(button, seconds) {
   setTimeout(() => { delete button.dataset.cooldown; }, seconds * 1000);
 }
 
-const toastQueue = [];
-let toastShowing = false;
-function queueToast(message, show) {
-  if (!message) return;
-  if (toastQueue.length >= UI_FINAL.toastQueueMax) toastQueue.shift();
-  toastQueue.push(message);
-  if (toastShowing) return;
-  toastShowing = true;
-  const next = () => {
-    const msg = toastQueue.shift();
-    if (!msg) { toastShowing = false; return; }
-    show(msg);
-    setTimeout(next, 2600);
-  };
-  next();
-}
-
 function spendNeedsConfirm(cost, balance) {
   return balance > 0 && cost / balance > UI_FINAL.spendBrakeConfirmAbove;
 }
@@ -10537,27 +10643,45 @@ function initUiFinal(doc = document) {
     const btn = event.target.closest && event.target.closest("button");
     if (!btn) return;
     if (btn.id === "dropBtn") showCooldown(btn, 1.15);
+    if (btn.dataset.confirm) return;
     if (btn.dataset.uiConfirmed) { delete btn.dataset.uiConfirmed; return; }
     const label = btn.textContent || "";
     const match = label.match(/(?:stawka|za|-\s?)(\d+)\s*monet/); // data-cost ma pierwszenstwo (fmt "110 tys.")
     const cost = Number(btn.dataset.cost || (match ? match[1] : 0));
-    const balance = Number((window.__plinkoTest && window.__plinkoTest.coins && window.__plinkoTest.coins()) || 0);
+    const balance = Number((window.__plinkoCoins && window.__plinkoCoins()) || 0);
     if (cost) {
       const now = Date.now();
       while (spendLog.length && now - spendLog[0].at > 10000) spendLog.shift();
       const rapid = spendLog.filter((x) => x.action === (btn.dataset.action || "")).length >= 4;
-      if ((spendNeedsConfirm(cost, balance) || rapid) &&
-          !confirm(rapid ? `Seria wydatków: kolejny wydatek ${cost} monet w 10 s. Kontynuować?`
-            : `Duży wydatek: ${cost} monet z ${balance}. Kontynuować?`)) {
-        event.preventDefault(); event.stopImmediatePropagation(); return;
+      if (spendNeedsConfirm(cost, balance) || rapid) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        const overlay = doc.getElementById("confirmOverlay");
+        if (!overlay) return;
+        doc.getElementById("confirmTitle").textContent = rapid ? "Seria wydatków" : "Duży wydatek";
+        doc.getElementById("confirmBody").innerHTML = `<p>${rapid ? `Kolejny wydatek ${cost} monet w 10 s.` : `Wydatek ${cost} monet z salda ${balance}.`} Kontynuować?</p>`;
+        doc.getElementById("confirmOk").textContent = "Kontynuuj";
+        overlay.dataset.spendModal = "1"; overlay.hidden = false; overlay.classList.add("open");
+        const cancelBtn=doc.getElementById("confirmCancel"); if(cancelBtn&&cancelBtn.focus)cancelBtn.focus();
+        const done = (ok) => {
+          overlay.hidden = true; overlay.classList.remove("open"); delete overlay.dataset.spendModal;
+          cleanup();
+          if (ok) { spendLog.push({ at: Date.now(), action: btn.dataset.action || "" }); btn.dataset.uiConfirmed = "1"; btn.click(); }
+        };
+        const onOk = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(true); };
+        const onCancel = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(false); };
+        const cleanup = () => {
+          doc.getElementById("confirmOk").removeEventListener("click", onOk, true);
+          doc.getElementById("confirmCancel").removeEventListener("click", onCancel, true);
+        };
+        doc.getElementById("confirmOk").addEventListener("click", onOk, true);
+        doc.getElementById("confirmCancel").addEventListener("click", onCancel, true);
+        return;
       }
       spendLog.push({ at: now, action: btn.dataset.action || "" });
     }
   }, true);
 
-  window.addEventListener("popstate", () => {
-    doc.querySelectorAll(".ui-sheet.open, .sheet.open, .panel.open").forEach((s) => s.classList.remove("open"));
-  });
+  // Back stack ma jednego właściciela: game.js (modal -> panel -> główna).
 }
 
 if (typeof document !== "undefined") {

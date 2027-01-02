@@ -14,6 +14,12 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
 
 /**
  * Cienki shell WebView dla gry Plinko Imperium: Reaktor.
@@ -89,10 +95,38 @@ public class MainActivity extends Activity {
         return insets;
       }
     });
+    webView.addJavascriptInterface(new Object() {
+      @JavascriptInterface public String getBattery() {
+        Intent i = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int level = i != null ? i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) : -1;
+        int scale = i != null ? i.getIntExtra(BatteryManager.EXTRA_SCALE, -1) : -1;
+        int status = i != null ? i.getIntExtra(BatteryManager.EXTRA_STATUS, -1) : -1;
+        double frac = (level >= 0 && scale > 0) ? (double) level / scale : 0;
+        boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+        return "{\"level\":" + frac + ",\"charging\":" + charging + "}";
+      }
+    }, "PlinkoNative");
     setContentView(webView);
+    hideSystemBars();
     webView.requestApplyInsets();
     webView.loadUrl("file:///android_asset/index.html");
   }
+
+  private void hideSystemBars() {
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= 30) {
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c != null) {
+          c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+          c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        }
+      } else {
+        getWindow().getDecorView().setSystemUiVisibility(
+          View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+      }
+    } catch (Throwable ignored) {}
+  }
+  @Override public void onWindowFocusChanged(boolean hasFocus) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemBars(); }
 
   @Override
   public void onBackPressed() {

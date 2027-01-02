@@ -159,7 +159,7 @@
     const el = $("toast"); clearTimeout(toastTimer);
     _toastCur = _toastQ.shift() || null;
     if (!_toastCur) { el.classList.remove("show"); el.textContent=""; return; }
-    el.textContent = _toastCur.text + (_toastQ.length ? "  (+" + _toastQ.length + " · dotknij = dalej)" : "");
+    el.textContent = _toastCur.text;
     el.classList.toggle("long", _toastCur.text.length > 170);
     el.classList.add("show"); el.scrollTop = 0;
     if (!el._qWired && el.addEventListener) { el._qWired = true; el.addEventListener("click", () => _toastNext()); }
@@ -172,9 +172,9 @@
     // Kolejka zamiast nadpisywania: synchroniczna seria komunikatow
     // (wynik glebi + wiadomosci + kontrakt) pokazuje sie po kolei.
     // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
-    if (_toastQ.length >= 6) _toastQ.shift();
-    const item = { text, ms: Math.max(1600, Math.min(ms || 3400, text.length > 170 ? 12000 : 6200)) };
-    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); _toastCur = null; _toastNext(); return; }
+    if (_toastQ.length >= 3) _toastQ.shift();
+    const item = { text, ms: Math.max(1400, Math.min(ms || 2600, text.length > 170 ? 6000 : 4200)) };
+    if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); while(_toastQ.length>3)_toastQ.pop(); _toastCur = null; _toastNext(); return; }
     _toastQ.push(item);
     if (!_toastCur) _toastNext();
   }
@@ -201,13 +201,14 @@
   if ($("confirmOverlay")) $("confirmOverlay").hidden = true;
   function askConfirm(title, bodyHtml, okText, onOk) {
     const overlay = $("confirmOverlay");
-    if (!overlay) { if (confirm(title)) onOk(); return; }
+    if (!overlay) { toast(title); return; }
     $("confirmTitle").textContent = title;
     $("confirmBody").innerHTML = bodyHtml;
     $("confirmOk").textContent = okText || "Potwierdzam";
     _confirmCallback = onOk;
     overlay.hidden = false;
     if (overlay.classList) overlay.classList.add("open");
+    const _cb = $("confirmCancel"); if (_cb && _cb.focus) _cb.focus();
   }
   function closeConfirm(run) {
     const overlay = $("confirmOverlay");
@@ -286,6 +287,7 @@
       if (ball.settled || ball.captured > 0) { ball._nativeIndex = -1; continue; }
       const off = base + n * stride;
       const mat = ownCat(C.MATERIALS,ball.material);
+      ball._prevX = ball.x; ball._prevY = ball.y;
       f32[off] = ball.x; f32[off + 1] = ball.y; f32[off + 2] = ball.vx; f32[off + 3] = ball.vy;
       f32[off + 4] = ball.r;
       f32[off + 5] = C.pegRestitution(state, ball.material, galaxy);
@@ -410,9 +412,11 @@
     return true;
   }
   function settleBall(ball) {
+    if (ball._settledOnce) return;
+    ball._settledOnce = true;
     const coins = C.payoutForBall(state, ball);
     const result = C.settleBall(state, {
-      coins, slotIndex: ball.slotIndex, events: ball.events,
+      ballId: ball.id, coins, slotIndex: ball.slotIndex, events: ball.events,
       material: ball.material, heatAtSettle: state.heat, overheated: !!ball.overheated,
       contractId: ball.contractId, countsForContract: ball.countsForContract !== false,
       automated: !!ball.automated, reserved: !!ball.reserved, fieldCrossings: ball.fieldCrossings || 0,
@@ -780,7 +784,14 @@
     return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
-  function refreshHUD() {
+  let _batteryAt=0;
+  function refreshBattery(){ const el=$("batteryLabel"); if(!el||Date.now()-_batteryAt<15000)return; _batteryAt=Date.now();
+    const show=(b)=>{const lvl=b&&Number(b.level); if(!Number.isFinite(lvl)||lvl<0||lvl>1){el.hidden=true;return;} el.hidden=false; el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(lvl*100)+"%";};
+    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){show(JSON.parse(PlinkoNative.getBattery())); return;} }catch(e){}
+    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(show).catch(()=>{el.hidden=true;});
+    else el.hidden=true;
+  }
+  function refreshHUD() { refreshBattery();
     $("stageLabel").textContent = state.stage;
     $("signalLabel").textContent = state.signals + "/3";
     $("coinsLabel").textContent = fmt(state.coins);
@@ -1122,17 +1133,17 @@
       const forecast = C.sampleDistribution(state, { depth: 1, blueprint: bp, samples: 120, seed: 777, aimX: 315 });
       return `<div class="recursion-bar decision" aria-label="Decyzja rekurencji">
         <div class="chain-head"><strong>▼ Wypłać czy nurkuj?</strong><span>${p.heldCoins} monet wstrzymanych</span></div>
-        <p>Wypłata: +${p.heldCoins} monet, +1 Głębia, slot otwarty. Nurkowanie: mini-stół ${bp.innerSlots.map((s) => s.glyph + "×" + s.mult).join(" ")};
+        <p>Wypłata: +${p.heldCoins} monet, +1 Głębia, slot otwarty i wracasz do gry. Nurkowanie: wchodzisz do mini-stołu wewnątrz slotu (1 kulka), potem wypłacasz albo idziesz poziom 2 — wstrzymane monety nie giną. Mini-stół ${bp.innerSlots.map((s) => s.glyph + "×" + s.mult).join(" ")};
         prognoza samplera dla prawego celu EV ×${forecast.meanMult.toFixed(2)} (${forecast.samples} widm), potem pieczęć slotu na 2 kulki.</p>
         <div class="recursion-actions">
           <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}<br><small>+1 Głębia</small></button>
-          <button type="button" data-action="recursion-dive">▼ Nurkuj<br><small>mini-stół fizyczny</small></button>
+          <button type="button" data-action="recursion-dive">▼ Nurkuj do mini-stołu<br><small>1 kulka w środku, potem wyjście</small></button>
         </div></div>`;
     }
     if (p.phase === "innerReady" || p.phase === "innerFlying") {
       return `<div class="recursion-bar decision" aria-label="Mini-stół rekurencji">
-        <div class="chain-head"><strong>▼ Wnętrze slotu</strong><span>${p.heldCoins} monet w grze</span></div>
-        <p>${innerBall ? "Kulka spada w mini-stole…" : "Wybierz stronę mini-stołu i upuść kulkę. Sloty są opisane nazwą i mnożnikiem, nie tylko kolorem."}</p>
+        <div class="chain-head"><strong>▼ Mini-stół (wnętrze slotu)</strong><span>${p.heldCoins} monet w grze</span></div>
+        <p>${innerBall ? "Kulka spada w mini-stole… po lądowaniu wybierzesz: wyjść i wypłacić albo poziom 2." : "Jesteś w mini-stole. Wybierz stronę i upuść 1 kulkę; po niej wyjdziesz do wypłaty albo poziomu 2. Sloty opisane nazwą i mnożnikiem, nie tylko kolorem."}</p>
         <div class="recursion-actions three">
           <button type="button" data-action="recursion-aim" data-id="left" ${innerBall ? "disabled" : ""}>← Lewa</button>
           <button type="button" data-action="recursion-aim" data-id="center" ${innerBall ? "disabled" : ""}>Środek</button>
@@ -1147,7 +1158,7 @@
         <p>Poziom 2 jest statystyczny: ${dist.outcomes.map((o) => `${o.glyph} ${esc(o.name)} ×${o.mult} ${Math.round(o.probability * 100)}%`).join(" · ")}.
         EV ×${dist.ev.toFixed(2)}, mediana ×${dist.medianMult}. Po nurkowaniu slot zapieczętowany na 2 kulki.</p>
         <div class="recursion-actions">
-          <button type="button" data-action="recursion-cash">↩ Wypłać ${p.heldCoins}</button>
+          <button type="button" data-action="recursion-cash">↩ Wyjdź i wypłać ${p.heldCoins}</button>
           <button type="button" data-action="recursion-level2">▼ Poziom 2<br><small>ryzyko zapaści</small></button>
         </div></div>`;
     }
@@ -1211,7 +1222,7 @@
       <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
     if (c) {
       el.innerHTML = `<div class="banner-inner"><div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
-        <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
+        <h2>${esc(goal.kicker.startsWith("Start")?goal.title:c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p></div>`;
@@ -1485,7 +1496,7 @@
   function panelContracts() {
     if (state.activeContract) {
       const c = state.activeContract;
-      return `<h2>Aktywny kontrakt</h2><p class="sub">Stawka już zapłacona. Porażka ją zabiera, sukces daje części i sygnał do bossa.</p>
+      return `<h2>Aktywny kontrakt</h2><p class="sub">Stawka już zapłacona. Sukces: nagroda + sygnał. Porażka: stawka przepada, +1 dane badawcze, blisko celu zwrot do połowy +1 część.${c.boss ? " Boss blokuje stół/build tylko do końca próby; po porażce retry bez softlocka." : ""}</p>
         <div class="card ${c.boss ? "boss" : ""}"><h4>${esc(c.title)}</h4><p>${esc(c.desc)}</p>
         <div class="meta"><span class="pill">${esc(contractProgressText(c))}</span>
         <span class="pill">Nagroda ${c.rewardCoins} 🪙 + ${c.rewardParts} ⚙️</span></div>
@@ -1497,7 +1508,7 @@
         <h4>${c.boss ? "👑 " : ""}${esc(c.title)}${c.anomaly ? " · anomalia" : ""}</h4><p>${esc(c.desc)}</p>
         <div class="meta"><span class="pill">Koszt teraz: stawka ${c.stake} monet</span><span class="pill">${c.totalBalls || c.ballsLeft} kulek</span>
         <span class="pill">Wygrana: ${c.rewardCoins} monet + ${c.rewardParts} części</span>
-        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet</span>${c.boss ? '<span class="pill">Boss blokuje stół i build</span>' : ""}</div>
+        <span class="pill">Porażka: tracisz stawkę ${c.stake} monet, +1 dane badawcze${c.boss ? ", sygnały zostają 3/3" : ""}</span><span class="pill">Blisko celu (≥70%): zwrot do połowy stawki +1 część</span>${c.boss ? '<span class="pill">Boss blokuje stół i build tylko na czas próby; porażka = retry po zmianie buildu, bez softlocka</span>' : ""}</div>
         <button class="primary-btn" data-action="start-contract" data-id="${esc(c.id)}" ${state.coins < c.stake ? "disabled" : ""}>
           ${state.coins < c.stake ? `Brakuje ${c.stake - state.coins} monet na stawkę` : c.boss ? `Przyjmij boss-kontrakt: stawka ${c.stake} monet…` : `Przyjmij od razu: -${c.stake} monet, ${c.totalBalls || c.ballsLeft} kulek`}</button></div>`).join("")}
       ${wrapSection(clausesHtml())}${wrapSection(factionsHtml())}${wrapSection(factoryHtml())}${wrapSection(dreamsHtml())}${wrapSection(compilerHtml())}${wrapSection(constitutionHtml())}${wrapSection(collapseHtml())}${wrapSection(marketHtml())}${wrapSection(orbitsHtml())}${wrapSection(bossHtml())}${wrapSection(fieldsHtml())}${wrapSection(mutationsHtml())}
@@ -1558,9 +1569,9 @@
       <h3>Generatory</h3>
       ${visibleGens.map((g) => {
         const owned = state.generators[g.id] || 0;
-        const cost = C.generatorCost(state, g.id);
+        const cost = C.generatorCost(state, g.id); const inc=C.generatorIncome?C.generatorIncome(state,g.id):{coinsPerSec:0,partsPerMin:0,perUnitCoins:g.coinsPerSec,perUnitParts:g.partsPerMin,mult:1};
         return `<div class="card"><h4>${g.icon} ${esc(g.name)} ${owned ? "×" + owned : ""}</h4><p>${esc(g.desc)}</p>
-          <div class="meta"><span class="pill">${g.coinsPerSec} monet/s${g.partsPerMin ? " · " + g.partsPerMin + " części/min" : ""}</span>
+          <div class="meta"><span class="pill">teraz ${inc.coinsPerSec.toFixed(2)} monet/s${inc.partsPerMin?" · "+inc.partsPerMin.toFixed(2)+" części/min":""} · sztuka ${inc.perUnitCoins.toFixed(2)}/s · offline ok. ${Math.round(inc.coinsPerSec*3600*C.offlineEfficiency(state))}/h</span>
           <span class="pill">Kamienie milowe ×2 przy 10/25/50/100</span></div>
           <button class="primary-btn" data-action="buy-generator" data-cost="${cost}" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
             ${state.coins < cost ? `Brakuje ${fmt(cost - state.coins)} monet` : `Kup ${esc(g.name)} za ${fmt(cost)} monet`}</button></div>`;
@@ -1643,15 +1654,15 @@
         ${placed ? `<button class="ghost-btn" data-action="remove-module">Zdejmij moduł</button>
           <button class="ghost-btn" data-action="repair-module" data-cost="${C.repairCost(state, selectedSocket)}" ${C.repairCost(state, selectedSocket) <= 0 ? "disabled" : ""}>${C.repairCost(state, selectedSocket) > 0 ? "Napraw do pełnego HP za " + C.repairCost(state, selectedSocket) + " monet" : "Moduł sprawny"}</button>
           <button class="danger-btn" data-action="scrap-module">Rozbierz na części</button>`
-        : `<button class="primary-btn" data-action="place-module">Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
+        : `<button class="primary-btn" data-action="place-module" ${C.availableModuleCount(state, selectedModuleType) <= 0 ? "disabled" : ""}>Postaw: ${esc(ownCat(C.MODULES,selectedModuleType).name)}</button>`}
       </div>
       <h3>Moduły</h3>
       ${Object.values(C.MODULES).filter((m) => Math.max(state.stage, state.highestStage) + 1 >= m.unlockStage).map((m) => {
         const owned = state.ownedModules[m.id] || 0;
-        const free = C.availableModuleCount(state, m.id);
+        const free = C.availableModuleCount(state, m.id); const placedCount = Object.values(state.placedModules).filter((p) => p && p.type === m.id).length;
         const cost = C.moduleCostParts(state, m.id);
         const locked = state.highestStage < m.unlockStage;
-        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · wolne ${free}/${owned}</h4><p>${esc(m.desc)}</p>
+        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${placedCount}</h4><p>${esc(m.desc)}</p>
           <div class="meta"><span class="pill">Koszt ${cost} części</span><span class="pill">HP ${C.moduleMaxHp(state, m.id)}</span>
           <span class="pill">Mistrzostwo ${C.masteryLevel(state, "modules", m.id)}</span></div>
           <button class="ghost-btn" data-action="select-module" data-id="${m.id}" ${selectedModuleType === m.id ? "disabled" : ""}>
@@ -1677,7 +1688,8 @@
     ];
     const tabsHtml = `<div class="tree-tabs">${treeDefs.map(([id, label, layerId]) => {
       const isUnlocked = unlocked(layerId);
-      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label}${isUnlocked ? "" : " 🔒"}</button>`;
+      const cnt=id==="build"?Object.keys(state.upgrades||{}).length+"/"+C.UPGRADE_PAIRS.length:((state.trees&&state.trees[id])||[]).length+"/"+(ownCat(C.TREES,id)?ownCat(C.TREES,id).nodes.length:0);
+      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label} ${cnt}${isUnlocked ? "" : " 🔒"}</button>`;
     }).join("")}</div>`;
     const activeDef = treeDefs.find(([id]) => id === activeTree) || treeDefs[1];
     if (!unlocked(activeDef[2])) {
@@ -1705,7 +1717,8 @@
         return node.req.some((r) => C.hasNode(state, activeTree, r));
       });
       const hiddenCount = tree.nodes.length - visibleNodes.length;
-      body = `<p class="sub">${esc(tree.name)} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}. Pokazuję kupione, dostępne i najbliższe zablokowane węzły.</p>` +
+      const bought=tree.nodes.filter(n=>C.hasNode(state,activeTree,n.id)).length; const avail=tree.nodes.filter(n=>!C.hasNode(state,activeTree,n.id)&&n.req.every(r=>C.hasNode(state,activeTree,r))).length;
+      body = `<p class="sub">${esc(tree.name)} · kupione ${bought}/${tree.nodes.length} · dostępne teraz ${avail} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}.</p>` +
         visibleNodes.map((node) => {
           const owned = C.hasNode(state, activeTree, node.id);
           const reqMet = node.req.every((r) => C.hasNode(state, activeTree, r));
@@ -1801,12 +1814,17 @@
   function renderPanel() {
     const panel = $("panel");
     const scrollTop = panel.scrollTop || 0;
+    const openSections = new Set();
+    if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()));
     if (activeTab === "contracts") panel.innerHTML = panelContracts();
     else if (activeTab === "idle") panel.innerHTML = panelIdle();
     else if (activeTab === "table") panel.innerHTML = panelTable();
     else if (activeTab === "trees") panel.innerHTML = panelTrees();
     else panel.innerHTML = panelPrestige();
     panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
+    if (panel.querySelectorAll) panel.querySelectorAll("details > summary").forEach((el) => {
+      if (openSections.has((el.textContent || "").replace(/[0-9]+(\s*\/\s*[0-9]+)?/g,"#").trim()) && el.parentElement) el.parentElement.open = true;
+    });
     document.querySelectorAll(".tabs button").forEach((b) =>
       b.classList.toggle("active", panelOpen && b.dataset.tab === activeTab));
     if (panelOpen && scrollTop > 0) panel.scrollTop = scrollTop;
@@ -1851,7 +1869,7 @@
         <li>Zapłacisz teraz <strong>${c.stake} monet</strong> stawki.</li>
         <li>Masz <strong>${c.totalBalls || c.ballsLeft} kulek</strong> kontraktu.</li>
         <li>Wygrana: <strong>${c.rewardCoins} monet + ${c.rewardParts} części</strong> i następny etap.</li>
-        <li>Porażka: <strong>tracisz stawkę</strong>, a stół i build są zablokowane do końca bossa.</li></ul>`,
+        <li>Porażka: <strong>tracisz stawkę</strong>, ale sygnały zostają 3/3, stół i build się odblokują i możesz zmienić build/mutacje oraz spróbować ponownie za nową stawkę. <strong>Bez softlocka.</strong></li></ul>`,
         `Zapłać ${c.stake} i graj z bossem`, accept);
     }
     else if (action === "abandon") {
@@ -1879,7 +1897,7 @@
     else if (action === "socket") { selectedSocket = id; renderPanel(); }
     else if (action === "select-module") { selectedModuleType = id; renderPanel(); }
     else if (action === "buy-module") handleResult(C.buyModule(state, id), "Moduł kupiony. Postaw go w gnieździe.");
-    else if (action === "place-module") handleResult(C.placeModule(state, selectedSocket, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił.");
+    else if (action === "place-module") { let sock=selectedSocket; if(!sock || state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
       const placed = state.placedModules[selectedSocket];
@@ -2160,6 +2178,7 @@
       const m = ownCat(C.MUTATIONS,id);
       if (!m) return;
       handleResult(C.chooseMutation(state, id), "Mutacja aktywna: " + m.name + ". Wygraj kontrakt, żeby odblokować ją na stałe.");
+      rebuildBoard(); // collidery modułów odbudowane po zmianie mutacji
     }
     else if (action === "reroll-mutations") {
       handleResult(C.rerollMutations(state), "Wylosowano nowe mutacje za 2 dane badawcze.");
@@ -2209,10 +2228,10 @@
   });
   $("panelBackdrop").addEventListener("click", () => setPanel(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && panelOpen) setPanel(false);
+    if (event.key === "Escape" && charging) { charging = false; power = 0; refreshHUD(); } else if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
   });
   if (typeof window !== "undefined" && window.addEventListener) {
-    window.addEventListener("popstate", () => { if (panelOpen) setPanel(false); });
+    window.addEventListener("popstate", () => { if (_confirmCallback) closeConfirm(false); else if (panelOpen) setPanel(false); });
   }
   // Klik w banner tylko rozwija tekst (ui-final overlay); panel otwiera
   // wylacznie przycisk celu. Glitch Oli: klik wlaczal tez panel.
@@ -2227,8 +2246,9 @@
     };
   }
   canvas.addEventListener("pointerdown", (event) => {
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
     const pos = canvasPos(event);
-    if (activeTab === "table") {
+    if (panelOpen && activeTab === "table") {
       let best = null, bestDist = 1e9;
       for (const s of C.SOCKETS) {
         const d = Math.hypot(s.x - pos.x, s.y - pos.y);
@@ -2248,13 +2268,15 @@
   if (exhaustedContract) toast(exhaustedContract.message, 6200);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (event.buttons && activeTab !== "table") {
+    if (event.buttons && !(panelOpen && activeTab === "table")) {
       aimX = C.clamp(canvasPos(event).x, 36, 384);
       $("aimSlider").value = aimX;
       updateAimLabel();
   if (exhaustedContract) toast(exhaustedContract.message, 6200);
     }
   });
+  canvas.addEventListener("pointerup", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
+  canvas.addEventListener("pointercancel", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
   function updateAimLabel() {
     $("aimLabel").textContent = aimX < 150 ? "lewa" : aimX > 270 ? "prawa" : "środek";
   }
@@ -2273,7 +2295,16 @@
     refreshHUD();
   }
   dropBtn.addEventListener("pointerup", releaseDrop);
+  dropBtn.addEventListener("keydown", (event) => {
+    if ((event.key === "Enter" || event.key === " ") && !event.repeat && !charging) {
+      event.preventDefault(); charging = true; chargeStarted = performance.now(); power = 0;
+    }
+  });
+  dropBtn.addEventListener("keyup", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); releaseDrop(); }
+  });
   dropBtn.addEventListener("pointercancel", () => { charging = false; power = 0; refreshHUD(); });
+  dropBtn.addEventListener("pointerleave", () => { if (charging) { charging = false; power = 0; refreshHUD(); } });
   $("ventBtn").addEventListener("click", () => {
     const r = C.ventHeat(state);
     handleResult(r, r.ok ? "Upust ciepła: -" + r.cooled + "%." : null);
@@ -2327,7 +2358,7 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
-    if (charging) power = Math.min(1, (now - chargeStarted) / 900);
+    if (charging) { const t = Math.min(1, (now - chargeStarted) / 2200); power = t < 0.4 ? t * 1.25 : t < 0.7 ? 0.5 + (t - 0.4) * (0.35 / 0.3) : 0.85 + (t - 0.7) * 0.5; power = Math.min(1, power); }
     if (dropCooldown > 0) dropCooldown -= dt;
     C.tick(state, dt);
     for (const key of Object.keys(runtime.bubbles)) {
@@ -2397,8 +2428,9 @@
   save(true);
   requestAnimationFrame(frame);
 
-  // Hak testowy do weryfikacji headless; nie wpływa na rozgrywkę.
-  globalThis.__plinkoTest = {
+  globalThis.__plinkoCoins = () => state.coins;
+  // Hak testowy tylko gdy harness ustawi flagę przed startem; produkcja bez cheat API.
+  if (globalThis.__PLINKO_TEST_HOOK__) globalThis.__plinkoTest = {
     get state() { return state; },
     coins: () => state.coins,
     get balls() { return balls; },

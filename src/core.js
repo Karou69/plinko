@@ -126,7 +126,7 @@
   ]);
 
   const FIELD_LAWS = Object.freeze({
-    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość malejąco: szybki początek, słaby długi postój. Przy cieple powyżej 75% ładunek i tłumienie słabną." },
+    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "W prostokątnej strefie kulka zwalnia i ładuje wartość: krótki postój płaci najlepiej, długi słabnie. Ustaw strefę lewa/środek/prawa w Kontraktach; przy cieple powyżej 75% efekt słabnie." },
     mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą, ale kosztuje 16% wartości kulki. Buduje trasy lewa–prawa i ratuje zły kąt za cenę." },
     well: { id: "well", name: "Studnia", icon: "◎", glyph: "◎", desc: "Strefa przyciąga kulkę do swojego środka. Obrót pola zamienia przyciąganie w odpychanie." }
   });
@@ -5232,6 +5232,7 @@
     s.rngStreams = { contracts: s.contractSeed, fields: 17, chain: 29, recursion: 41 };
     if (isObj(raw.rngStreams)) for (const k of RNG_KEYS) if (k in raw.rngStreams) s.rngStreams[k]=raw.rngStreams[k];
     for (const k of Object.keys(s.rngStreams)) s.rngStreams[k] = int(s.rngStreams[k], 1);
+    s._settledBallIds = Array.isArray(raw._settledBallIds) ? [...new Set(raw._settledBallIds.filter((x) => typeof x === "string" && x.length <= 80))].slice(-64) : [];
     s.eventLog = Array.isArray(raw.eventLog) ? raw.eventLog.slice(-40).filter(isObj).map((e) => ({
       type: String(e.type || "event").slice(0, 64), cause: String(e.cause || "system").slice(0, 32),
       detail: String(e.detail || "").slice(0, 180), drop: clamp(int(e.drop, 0), 0, 1000000000)
@@ -5534,17 +5535,17 @@
           state.cores += 1;
           coreEarned = true;
         }
-        message = `Boss pokonany. Etap ${state.stage} odblokowany. +${c.rewardCoins} monet, +${c.rewardParts} części.`;
+        message = `✓ SUKCES — Boss pokonany. Etap ${state.stage} odblokowany. +${c.rewardCoins} monet, +${c.rewardParts} części.`;
       } else {
         state.signals = clamp(state.signals + 1, 0, 3);
-        message = `Kontrakt ukończony. +${c.rewardCoins} monet, +${c.rewardParts} części. Sygnały: ${state.signals}/3.`;
+        message = `✓ SUKCES — Kontrakt ukończony. +${c.rewardCoins} monet, +${c.rewardParts} części. Sygnały: ${state.signals}/3.`;
       }
     } else {
       state.contractsFailed += 1;
       if (abandoned) {
         // Dobrowolne porzucenie: stawka przepada, bez danych badawczych,
         // ubezpieczenia i pocieszenia. Milestone'y progresji działają tak samo.
-        message = `Kontrakt porzucony. Stawka ${c.stake} monet przepada, bez danych badawczych.`;
+        message = `Kontrakt porzucony. Stawka ${c.stake} monet przepada, bez danych badawczych, ubezpieczenia i pocieszenia.${c.boss ? " Sygnały zostają " + state.signals + "/3, stół i build odblokowane — możesz zmienić build i spróbować bossa ponownie za nową stawkę. Bez softlocka." : ""}`;
       } else {
         researchDataGained = 1;
         state.researchData = (state.researchData || 0) + researchDataGained;
@@ -5561,7 +5562,7 @@
           state.parts += 1;
           consolation = ` Blisko celu: zwrot ${back} monet i +1 część.`;
         }
-        message = `Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}. +1 dane badawcze.${consolation}`;
+        message = `✗ PORAŻKA — Kontrakt oblany (${reason || "brak kulek"}). Stawka ${c.stake} monet przepada${refund ? `, ubezpieczenie zwraca ${refund}` : ""}. +1 dane badawcze.${consolation}${c.boss ? " Sygnały zostają " + state.signals + "/3, stół i build odblokowane — zmień build/mutacje i spróbuj bossa ponownie za nową stawkę. Bez softlocka." : " Sygnały zostają " + state.signals + "/3."}`;
       }
     }
     const clauseResult = settleContractClauses(state,c,success,abandoned);
@@ -5973,6 +5974,16 @@
     return { ok: true, ...result, distribution, level2Slot: slot, roll };
   }
   function settleBall(state, outcome) {
+    // Idempotencja: ta sama kulka rozliczona drugi raz (spam klików,
+    // podwójny event, kill/reload wyścig) nie płaci drugi raz.
+    if (outcome && outcome.ballId != null) {
+      if (!Array.isArray(state._settledBallIds)) state._settledBallIds = [];
+      if (state._settledBallIds.includes(outcome.ballId)) {
+        return { coins: 0, messages: [], contractResult: null, duplicate: true };
+      }
+      state._settledBallIds.push(outcome.ballId);
+      if (state._settledBallIds.length > 64) state._settledBallIds.splice(0, state._settledBallIds.length - 64);
+    }
     const coins = Math.max(0, Math.round(outcome.coins || 0));
     if (recursionEligible(state, outcome, coins)) {
       const layers = ensureLayers(state);
@@ -6637,6 +6648,7 @@
       }
     }
     return {
+      id: "b" + Date.now().toString(36) + "_" + (createBall._seq = (createBall._seq || 0) + 1) + "_" + Math.floor(rng() * 1e12).toString(36),
       x: clamp(options.x || BOARD.width / 2, 24, BOARD.width - 24) + (rng() * 2 - 1) * spread,
       y: BOARD.emitterY,
       vx: Math.sin(angle) * (70 + power * 150),
@@ -6798,6 +6810,22 @@
   function stepBall(state, board, ball, dt, runtime, options) {
     const events = [];
     if (ball.settled) return events;
+    // CCD: szybka kulka (maks. moc / auto) nie przelatuje przez zderzaki
+    // ani kołki między klatkami. Dzielimy krok tak, by przesunięcie na
+    // substep było mniejsze niż promień kulki. Zewnętrzna integracja WASM
+    // ma własny sweep segmentu poniżej (pozycja już przesunięta).
+    if (!(options && options.externalIntegrate) && !ball._ccd && ball.captured <= 0 && dt > 0) {
+      const speed = Math.hypot(ball.vx || 0, ball.vy || 0);
+      const steps = Math.min(96, Math.ceil((speed * dt) / Math.max(4, (ball.r || 10) * 0.6)));
+      if (steps > 1) {
+        ball._ccd = true;
+        for (let i = 0; i < steps && !ball.settled; i++) {
+          for (const ev of stepBall(state, board, ball, dt / steps, runtime, options)) events.push(ev);
+        }
+        ball._ccd = false;
+        return events;
+      }
+    }
     ball.age += dt;
     if (ball.captured > 0) {
       ball.captured -= dt;
@@ -6863,6 +6891,32 @@
     if (ball.tableDepth !== 1 && hasNode(state, "cores", "gravity_lens") && ball.y > 420 && ball.captured <= 0) {
       ball.vx += (BOARD.width / 2 - ball.x) * 0.55 * dt;
     }
+    // Sweep CCD dla integracji WASM: jeśli segment prev->now przeszedł przez
+    // naprawiony moduł, a koniec jest już za nim, cofnij kulkę na powierzchnię
+    // modułu, żeby kolizja poniżej ją odbiła zamiast przelotu.
+    if (options && options.externalIntegrate && ball.tableDepth !== 1 &&
+        Number.isFinite(ball._prevX) && Number.isFinite(ball._prevY)) {
+      for (const mod of [...board.modules, ...board.pegs]) {
+        const placed0 = mod.socketId ? state.placedModules[mod.socketId] : null;
+        if (mod.socketId && (!placed0 || placed0.hp <= 0)) continue;
+        const sum = mod.r + ball.r;
+        if (Math.hypot(ball.x - mod.x, ball.y - mod.y) < sum) continue;
+        const sx = ball.x - ball._prevX, sy = ball.y - ball._prevY;
+        const len2 = sx * sx + sy * sy;
+        if (len2 < 1) continue;
+        const t = clamp(((mod.x - ball._prevX) * sx + (mod.y - ball._prevY) * sy) / len2, 0, 1);
+        const cx = ball._prevX + sx * t, cy = ball._prevY + sy * t;
+        const d = Math.hypot(cx - mod.x, cy - mod.y);
+        if (d < sum) {
+          const inv = d > 0.01 ? 1 / d : 0;
+          const nx = inv ? (cx - mod.x) * inv : -sx / Math.sqrt(len2);
+          const ny = inv ? (cy - mod.y) * inv : -sy / Math.sqrt(len2);
+          ball.x = mod.x + nx * (sum - 0.5);
+          ball.y = mod.y + ny * (sum - 0.5);
+          break;
+        }
+      }
+    }
     for (const mod of ball.tableDepth === 1 ? [] : board.modules) {
       const placed = state.placedModules[mod.socketId];
       if (!placed || placed.hp <= 0) continue;
@@ -6870,11 +6924,13 @@
       const dist = Math.hypot(dx, dy);
       const cooldown = ball.hitCooldowns[mod.socketId] || 0;
       if (dist < mod.r + ball.r + 4) applyTopologyHit(state, board, ball, mod, events);
-      if (cooldown > ball.age) continue;
+      // Cooldown bramkuje nagrodę/uszkodzenie, NIE fizykę: wcześniej kulka
+      // przelatywała przez naprawiony zderzak przez 0,55 s po trafieniu.
+      const onCooldown = cooldown > ball.age;
 
       if (mod.type === "cooler" && dist < 72 && !(state.activeContract && state.activeContract.rule === "no_cooler")) {
         state.heat = Math.max(0, state.heat - 7.5 * dt);
-        if (dist < mod.r + ball.r + 8) {
+        if (!onCooldown && dist < mod.r + ball.r + 8) {
           ball.hitCooldowns[mod.socketId] = ball.age + 0.8;
           ball.events.push("cooler");
           events.push("cooler");
@@ -6886,7 +6942,7 @@
         const pull = (ball.material === "copper" ? 210 : 145) * dt;
         ball.vx += (-dx / dist) * pull;
         ball.vy += (-dy / dist) * pull * 0.55;
-        if (dist < mod.r + ball.r + 4) {
+        if (!onCooldown && dist < mod.r + ball.r + 4) {
           ball.hitCooldowns[mod.socketId] = ball.age + 0.7;
           ball.events.push("magnet");
           events.push("magnet");
@@ -6897,6 +6953,14 @@
       }
       if (dist >= mod.r + ball.r || dist === 0) continue;
       const nx = dx / dist, ny = dy / dist;
+      if (onCooldown) {
+        // Fizyczne odbicie bez nagrody: wypchnij na powierzchnię i odbij,
+        // tylko jeśli kulka faktycznie leci w moduł.
+        ball.x = mod.x + nx * (mod.r + ball.r + 0.5);
+        ball.y = mod.y + ny * (mod.r + ball.r + 0.5);
+        if (ball.vx * nx + ball.vy * ny < 0) reflect(ball, nx, ny, 0.85);
+        continue;
+      }
       ball.hitCooldowns[mod.socketId] = ball.age + 0.55;
       ball.events.push(mod.type);
       events.push(mod.type);
@@ -7202,6 +7266,22 @@
     if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
     const partsCap=3+state.stage*0.5;return { coinsPerSec: Math.min(coins*mult,30+state.stage*20), partsPerMin: Math.min(parts*mult,partsCap) };
   }
+  function generatorIncome(state, id) {
+    const def=(own(GENERATORS,id)?GENERATORS[id]:undefined); if(!def) return {coinsPerSec:0,partsPerMin:0,perUnitCoins:0,perUnitParts:0,mult:1};
+    const owned=state.generators[id]||0; const mile=generatorMilestoneMult(owned);
+    let mult=1+(state.stage-1)*0.08;
+    if(hasNode(state,"research","idle_synergy"))mult*=1.6;
+    if(hasNode(state,"research","overclock"))mult*=1.8;
+    if(hasNode(state,"research","heat_battery"))mult*=1+clamp(state.heat||0,0,100)/160;
+    if(state.doctrine==="engineer")mult*=1.2+(hasNode(state,"sparks","doctrine_mastery")?Math.min(0.3,((state.doctrineRuns||{}).engineer||0)*0.05):0);
+    const totalMult=mile*mult;
+    let rawCoins=0,rawParts=0;
+    for(const d of Object.values(GENERATORS)){const o=state.generators[d.id]||0;if(o){const m=generatorMilestoneMult(o)*mult;rawCoins+=o*d.coinsPerSec*m;rawParts+=o*d.partsPerMin*m;}}
+    const rates=idleRates(state);
+    const coinScale=rawCoins>0?rates.coinsPerSec/rawCoins:1;
+    const partScale=rawParts>0?rates.partsPerMin/rawParts:1;
+    return {coinsPerSec:owned*def.coinsPerSec*totalMult*coinScale,partsPerMin:owned*def.partsPerMin*totalMult*partScale,perUnitCoins:def.coinsPerSec*totalMult*coinScale,perUnitParts:def.partsPerMin*totalMult*partScale,mult:totalMult,capScale:Math.min(coinScale,partScale)};
+  }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const def = (own(GENERATORS,id)?GENERATORS[id]:undefined);
@@ -7315,6 +7395,9 @@
       progress: { current, target, unit, percent: target > 0 ? clamp(Math.round(current / target * 100), 0, 100) : 100 },
       action: { tab, label: actionLabel }
     });
+    const drops=state.drops||0;
+    if(!state.activeContract && drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
+    if(!state.activeContract && drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
     const recursion = ensureLayers(state).recursion;
     if (recursion.pending) {
       const p = recursion.pending;
@@ -7511,7 +7594,7 @@
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, generatorIncome, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout,
     defaultLayers, sanitizeLayers, ensureLayers, emitEvent, bigParts, formatBigNumber,
     fieldsUnlocked, fieldConfig, setLayerEnabled, chooseFieldLaw, spendChain,

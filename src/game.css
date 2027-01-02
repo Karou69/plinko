@@ -271,3 +271,10 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   .action-row{margin-top:4px}
   .material-row{gap:4px}
 }
+
+.battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:100%;height:36px;max-height:36px;overflow-y:auto;flex:0 0 auto;margin:0;padding:4px 8px;font-size:11px;line-height:1.25}.toast-slot:empty{display:block;visibility:hidden}
+
+/* Cheat/maska kosztów: długi tekst kosztu nie robi ściany liczb na cały ekran */
+.card button,.policy-btn,.primary-btn,.ghost-btn,.danger-btn{max-height:72px;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;line-height:1.3}
+
+@media (max-height:700px){.topbar h1{font-size:14px}.resources strong{font-size:12px}.heat-head{font-size:10px}.contract-banner h2{font-size:13px}.contract-banner p{-webkit-line-clamp:1}.aim-row{margin-top:0}.aim-row input{height:20px}.material-btn{min-height:48px;padding:2px}.tabs button{min-height:48px}}

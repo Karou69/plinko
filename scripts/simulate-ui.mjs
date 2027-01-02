@@ -67,7 +67,9 @@ const sandbox = {
   addEventListener() {},
   devicePixelRatio: 2
 };
+sandbox.__PLINKO_TEST_HOOK__ = true;
 sandbox.window = sandbox;
+sandbox.__PLINKO_TEST_HOOK__ = true;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 for (const script of scripts) vm.runInContext(script, sandbox, { filename: "bundle.js" });
@@ -88,8 +90,8 @@ const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 // --- Nowa gra: mało systemów, jasny pierwszy krok ---
 const startUnlocks = T.unlocks().filter((l) => l.unlocked).map((l) => l.id);
 check("start: odblokowane tylko kontrakty", JSON.stringify(startUnlocks) === JSON.stringify(["contracts"]));
-check("start: cel = wybierz kontrakt", /Wybierz kontrakt/.test(T.bannerHtml()));
-check("start: cel ma postęp liczbowy i przycisk ekranu", /Postęp celu: 0\/1/.test(T.bannerHtml()) && /data-action="goal-open"/.test(T.bannerHtml()) && /Krok 1/.test(T.bannerHtml()));
+check("start: cel = pierwsza kulka (onboarding)", /Upuść pierwszą kulkę/.test(T.bannerHtml()));
+check("start: cel ma postęp liczbowy i przycisk ekranu", /Postęp celu: 0\/1/.test(T.bannerHtml()) && /data-action="goal-open"/.test(T.bannerHtml()) );
 check("start: następne odblokowanie = stół z warunkiem", /Budowa stołu/.test(T.bannerHtml()) && /pierwsz/.test(T.bannerHtml()));
 check("start: iskry i rdzenie ukryte", elements.get("sparksWrap").hidden && elements.get("coresWrap").hidden);
 check("start: tylko standardowa kulka", (elements.get("materialRow").innerHTML.match(/material-btn/g) || []).length === 1);
@@ -111,7 +113,7 @@ check("kontrakt: podgląd pokazuje koszt, wygraną i porażkę bez modala",
 click("start-contract", offer.id);
 check("zwykły kontrakt: przyjęty od razu bez potwierdzenia", !T.confirmOpen() && !!T.state.activeContract);
 check("kontrakt: stawka zapłacona", T.state.coins === coinsBefore - offer.stake);
-check("pierwszy kontrakt: prowadzenie krok 2/3 i 3/3", /krok 2\/3/.test(T.bannerHtml()) && /krok 3\/3/.test(T.bannerHtml()));
+check("pierwszy kontrakt: banner pokazuje kontrakt, nie onboarding", /aktywny kontrakt/.test(T.bannerHtml()) && /stawka \d+ monet/.test(T.bannerHtml()));
 
 // --- Po pierwszym kontrakcie: stół i kulki specjalne ---
 C.finishContract(T.state, true);
@@ -225,7 +227,7 @@ const pendingDive = C.settleBall(T.state, { coins: 60, slotIndex: 3, events: [],
 T.refresh();
 check("drugie wejście w głęboki slot znowu pyta", pendingDive.recursionPending && /Nurkuj/.test(T.bannerHtml()));
 click("recursion-dive");
-check("nurkowanie otwiera mini-stół", T.recursion().pending.phase === "innerReady" && /Wnętrze slotu/.test(T.bannerHtml()));
+check("nurkowanie otwiera mini-stół", T.recursion().pending.phase === "innerReady" && /Mini-stół/.test(T.bannerHtml()));
 click("recursion-aim", "right");
 click("recursion-drop-inner");
 check("kulka mini-stołu leci fizycznie", !!T.innerBall() && T.recursion().pending.phase === "innerFlying");

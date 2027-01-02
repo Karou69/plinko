@@ -53,12 +53,13 @@ zip -q unsigned.apk -j dex/classes.dex
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
   --ks-key-alias androiddebugkey \
-  --out "$OUT_DIR/app-debug.apk" aligned.apk
-CERT_SHA="$("$BT/apksigner" verify --print-certs "$OUT_DIR/app-debug.apk" | grep -oE "SHA-256 digest: [0-9a-f]+" | head -1 | awk '{print $3}')"
+  --out "$WORK/signed.apk" aligned.apk
+CERT_SHA="$("$BT/apksigner" verify --print-certs "$WORK/signed.apk" | grep -oE "SHA-256 digest: [0-9a-f]+" | head -1 | awk '{print $3}')"
 echo "Cert SHA-256: $CERT_SHA"
 # Bramka install-over: podpis musi byc ten sam co wszystkie APK P2+ (inny = utrata zapisu przy update).
 EXPECTED_CERT_SHA="${EXPECTED_CERT_SHA:-78e71f03f1ef0367b976cf2a9f889ff0dc0adeac623dbf98f50b9b987432b214}"
-if [ "$CERT_SHA" != "$EXPECTED_CERT_SHA" ]; then echo "BLAD: cert $CERT_SHA != $EXPECTED_CERT_SHA (install-over zepsuty)" >&2; exit 1; fi
+if [ "$CERT_SHA" != "$EXPECTED_CERT_SHA" ]; then echo "BLAD: cert $CERT_SHA != $EXPECTED_CERT_SHA (install-over zepsuty, APK NIE zapisany)" >&2; exit 1; fi
+cp "$WORK/signed.apk" "$OUT_DIR/app-debug.apk"
 # Weryfikacja: launchable activity z manifestu MUSI istnieć w DEX.
 # (Regresja v2.0: manifest package=applicationId, .MainActivity wskazywało
 #  nieistniejącą klasę i aplikacja crashowała przy starcie.)
