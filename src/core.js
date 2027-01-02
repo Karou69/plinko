@@ -26,6 +26,12 @@
     slotMultipliers: Object.freeze([0.15, 0.55, 1.15, 2.45, 1.15, 0.55, 0.15])
   });
 
+  // Tempo fizyki na telefonie: tory i rozklady zostaja te same, ale czas
+  // fizyki plynie 1,35x szybciej niz czas rzeczywisty (mediana etapu 1
+  // ok. 2,7 s wygladala jak slow-mo). Akumulator nadal kroczy co 1/120 s
+  // czasu rzeczywistego; krok fizyki to 1,35/120 = ok. 1/89 s.
+  const PHYSICS = Object.freeze({ gravity: 620, timeScale: 1.35 });
+
   const SOCKETS = Object.freeze([
     { id: "s0", x: 82, y: 168 }, { id: "s1", x: 210, y: 150 }, { id: "s2", x: 338, y: 168 },
     { id: "s3", x: 62, y: 282 }, { id: "s4", x: 168, y: 268 }, { id: "s5", x: 252, y: 268 }, { id: "s6", x: 358, y: 282 },
@@ -6991,7 +6997,7 @@
       }
     } else {
     applyFieldPhysics(state, ball, dt, events);
-    let gravity = 620 * material.gravity * galaxy.gravity * (ball.gravityScale || 1) *
+    let gravity = PHYSICS.gravity * material.gravity * galaxy.gravity * (ball.gravityScale || 1) *
       (1 + Math.max(0, ball.age - 3.5) * 0.55); // długa kulka opada coraz szybciej, nie lata 15 s
     if (state.activeMutation === "heavy_air_rich") gravity *= 1.25;
     if (state.activeContract && state.activeContract.rule === "heavy_air") gravity *= 1.3;
@@ -7896,7 +7902,7 @@
   }
 
   const api = {
-    SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, SOCKETS, MATERIALS, MODULES,
+    SAVE_VERSION, SAVE_KEY, LEGACY_KEYS, BOARD, PHYSICS, SOCKETS, MATERIALS, MODULES,
     DOCTRINES, GALAXIES, UPGRADE_PAIRS, BOSS_RULES, GENERATORS, TREES, MUTATIONS, DUTY_MODES,
     FIELD_LAWS, FIELD_ZONES, CHAIN_CONDITIONS, CHAIN_INTERVENTIONS,
     RECURSION_INNER_SLOTS, RECURSION_LEVEL2_SLOTS, RECURSION_POLICIES, TOPOLOGY_EDGES, TOPOLOGY_PRESETS, TOPOLOGY_ROUTES,

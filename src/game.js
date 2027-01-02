@@ -353,7 +353,7 @@
     }
     let magnetic = state.galaxy === "magnetic" ? (state.stage % 2 ? 34 : -34) : 0;
     if (state.activeMutation === "magnetic_drift") magnetic += 42;
-    ex.plinko_step(dt, 620, magnetic, C.BOARD.width);
+    ex.plinko_step(dt, C.PHYSICS.gravity, magnetic, C.BOARD.width);
     for (let i = 0; i < balls.length; i++) {
       const ball = balls[i];
       if (ball._nativeIndex < 0) continue;
@@ -2432,12 +2432,14 @@
     accumulator += dt;
     const step = 1 / 120;
     let steps = 0;
-    while (accumulator >= step && steps < 10) {
-      stepPhysics(step);
+    // Cap 16, nie 10: dt jest przycięte do 0,1 s, więc pełna klatka to
+    // 12 kroków. Cap 10 zamieniał klatki >83 ms w slow-mo 0,83x.
+    while (accumulator >= step && steps < 16) {
+      stepPhysics(step * C.PHYSICS.timeScale);
       accumulator -= step;
       steps++;
     }
-    if (steps >= 10) accumulator = 0;
+    if (steps >= 16) accumulator = 0;
     // Kompakcja w miejscu: zero alokacji tablic co klatkę.
     let _pw = 0;
     for (let i = 0; i < particles.length; i++) { const p = particles[i];

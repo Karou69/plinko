@@ -9,7 +9,7 @@ const bytes = Buffer.from(globalThis.PlinkoNativeWasmBase64, "base64");
 const { instance } = await WebAssembly.instantiate(bytes, {});
 const ex = instance.exports, mem = ex.memory;
 console.log("wasm bytes", bytes.length, "ballStride", ex.plinko_ball_stride(), "pegStride", ex.plinko_peg_stride());
-const DT = 1 / 120;
+const DT = C.PHYSICS.timeScale / 120;
 let cases = 0, failures = 0, escapes = 0, maxAge = 0, maxStill = 0;
 const worst = [];
 function run(label, setup, opts = {}) {
@@ -46,7 +46,7 @@ function run(label, setup, opts = {}) {
       const cfg = C.fieldConfig(s);
       const type = !cfg ? 0 : cfg.law.id === "sticky" ? 1 : cfg.law.id === "mirror" ? 2 : 3;
       ex.plinko_set_field(type, cfg ? cfg.zone.x0 : 0, cfg ? cfg.zone.x1 : 0, cfg ? cfg.zone.y0 : 0, cfg ? cfg.zone.y1 : 0, cfg ? cfg.direction : 1, s.heat || 0);
-      ex.plinko_step(DT, 620, 0, C.BOARD.width);
+      ex.plinko_step(DT, C.PHYSICS.gravity, 0, C.BOARD.width);
       ball.x = f32[base]; ball.y = f32[base+1]; ball.vx = f32[base+2]; ball.vy = f32[base+3];
       ball._pegHits = i32[base+8]; ball._fieldHits = i32[base+10];
       const nft = f32[base+11];
@@ -65,7 +65,7 @@ function run(label, setup, opts = {}) {
   }
   escapes += ball._stuckEscapes || 0;
   maxAge = Math.max(maxAge, ball.age); maxStill = Math.max(maxStill, stillMax);
-  const ok = ball.settled && !timeout && ball.age <= 12 && stillMax <= 1.8;
+  const ok = ball.settled && !timeout && ball.age <= 12 * C.PHYSICS.timeScale && stillMax <= 1.8;
   if (!ok) { failures++; if (worst.length < 30) worst.push(`${label}: settled=${ball.settled} timeout=${timeout} age=${ball.age.toFixed(2)} still=${stillMax.toFixed(2)} x=${ball.x.toFixed(1)} y=${ball.y.toFixed(1)} vx=${ball.vx.toFixed(1)} vy=${ball.vy.toFixed(1)} cap=${ball.captured}`); }
 }
 for (const stage of [1,2,3,4,5,10]) for (const material of Object.keys(C.MATERIALS))
