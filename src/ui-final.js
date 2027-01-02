@@ -93,10 +93,32 @@ export function initUiFinal(doc = document) {
       const now = Date.now();
       while (spendLog.length && now - spendLog[0].at > 10000) spendLog.shift();
       const rapid = spendLog.filter((x) => x.action === (btn.dataset.action || "")).length >= 4;
-      if ((spendNeedsConfirm(cost, balance) || rapid) &&
-          !confirm(rapid ? `Seria wydatków: kolejny wydatek ${cost} monet w 10 s. Kontynuować?`
-            : `Duży wydatek: ${cost} monet z ${balance}. Kontynuować?`)) {
-        event.preventDefault(); event.stopImmediatePropagation(); return;
+      if (spendNeedsConfirm(cost, balance) || rapid) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        const overlay = doc.getElementById("confirmOverlay");
+        if (!overlay) return;
+        doc.getElementById("confirmTitle").textContent = rapid ? "Seria wydatków" : "Duży wydatek";
+        doc.getElementById("confirmBody").innerHTML = `<p>${rapid ? `Kolejny wydatek ${cost} monet w 10 s.` : `Wydatek ${cost} monet z salda ${balance}.`} Kontynuować?</p>`;
+        doc.getElementById("confirmOk").textContent = "Kontynuuj";
+        overlay.dataset.spendModal = "1"; overlay.hidden = false; overlay.classList.add("open");
+        try { history.pushState({ plinkoConfirm: true }, ""); } catch (_) {}
+        const done = (ok) => {
+          overlay.hidden = true; overlay.classList.remove("open"); delete overlay.dataset.spendModal;
+          cleanup();
+          if (ok) { spendLog.push({ at: Date.now(), action: btn.dataset.action || "" }); btn.dataset.uiConfirmed = "1"; btn.click(); }
+        };
+        const onOk = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(true); };
+        const onCancel = (e) => { if (!overlay.dataset.spendModal) return; e.stopImmediatePropagation(); done(false); };
+        const onBack = () => { if (overlay.dataset.spendModal) done(false); };
+        const cleanup = () => {
+          doc.getElementById("confirmOk").removeEventListener("click", onOk, true);
+          doc.getElementById("confirmCancel").removeEventListener("click", onCancel, true);
+          window.removeEventListener("popstate", onBack, true);
+        };
+        doc.getElementById("confirmOk").addEventListener("click", onOk, true);
+        doc.getElementById("confirmCancel").addEventListener("click", onCancel, true);
+        window.addEventListener("popstate", onBack, true);
+        return;
       }
       spendLog.push({ at: now, action: btn.dataset.action || "" });
     }

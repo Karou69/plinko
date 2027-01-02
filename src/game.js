@@ -159,7 +159,7 @@
     const el = $("toast"); clearTimeout(toastTimer);
     _toastCur = _toastQ.shift() || null;
     if (!_toastCur) { el.classList.remove("show"); el.textContent=""; return; }
-    el.textContent = _toastCur.text + (_toastQ.length ? "  (+" + _toastQ.length + " · dotknij = dalej)" : "");
+    el.textContent = _toastCur.text;
     el.classList.toggle("long", _toastCur.text.length > 170);
     el.classList.add("show"); el.scrollTop = 0;
     if (!el._qWired && el.addEventListener) { el._qWired = true; el.addEventListener("click", () => _toastNext()); }
@@ -172,8 +172,8 @@
     // Kolejka zamiast nadpisywania: synchroniczna seria komunikatow
     // (wynik glebi + wiadomosci + kontrakt) pokazuje sie po kolei.
     // Cap 6 chroni przed zalewem; najstarszy oczekujacy wypada, biezacy zostaje.
-    if (_toastQ.length >= 6) _toastQ.shift();
-    const item = { text, ms: Math.max(1600, Math.min(ms || 3400, text.length > 170 ? 12000 : 6200)) };
+    if (_toastQ.length >= 3) _toastQ.shift();
+    const item = { text, ms: Math.max(1400, Math.min(ms || 2600, text.length > 170 ? 6000 : 4200)) };
     if (prio && _toastCur) { _toastQ.unshift(_toastCur); _toastQ.unshift(item); _toastCur = null; _toastNext(); return; }
     _toastQ.push(item);
     if (!_toastCur) _toastNext();
@@ -201,7 +201,7 @@
   if ($("confirmOverlay")) $("confirmOverlay").hidden = true;
   function askConfirm(title, bodyHtml, okText, onOk) {
     const overlay = $("confirmOverlay");
-    if (!overlay) { if (confirm(title)) onOk(); return; }
+    if (!overlay) { toast(title); return; }
     $("confirmTitle").textContent = title;
     $("confirmBody").innerHTML = bodyHtml;
     $("confirmOk").textContent = okText || "Potwierdzam";
@@ -1801,12 +1801,17 @@
   function renderPanel() {
     const panel = $("panel");
     const scrollTop = panel.scrollTop || 0;
+    const openSections = new Set();
+    if (panel.querySelectorAll) panel.querySelectorAll("details[open] > summary").forEach((el) => openSections.add((el.textContent || "").trim()));
     if (activeTab === "contracts") panel.innerHTML = panelContracts();
     else if (activeTab === "idle") panel.innerHTML = panelIdle();
     else if (activeTab === "table") panel.innerHTML = panelTable();
     else if (activeTab === "trees") panel.innerHTML = panelTrees();
     else panel.innerHTML = panelPrestige();
     panel.innerHTML = '<button type="button" class="panel-close" data-action="close-panel" aria-label="Zamknij panel">✕</button>' + panel.innerHTML;
+    if (panel.querySelectorAll) panel.querySelectorAll("details > summary").forEach((el) => {
+      if (openSections.has((el.textContent || "").trim()) && el.parentElement) el.parentElement.open = true;
+    });
     document.querySelectorAll(".tabs button").forEach((b) =>
       b.classList.toggle("active", panelOpen && b.dataset.tab === activeTab));
     if (panelOpen && scrollTop > 0) panel.scrollTop = scrollTop;
@@ -2209,10 +2214,10 @@
   });
   $("panelBackdrop").addEventListener("click", () => setPanel(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && panelOpen) setPanel(false);
+    if (event.key === "Escape" && _confirmCallback) closeConfirm(false); else if (event.key === "Escape" && panelOpen) setPanel(false);
   });
   if (typeof window !== "undefined" && window.addEventListener) {
-    window.addEventListener("popstate", () => { if (panelOpen) setPanel(false); });
+    window.addEventListener("popstate", () => { if (_confirmCallback) closeConfirm(false); else if (panelOpen) setPanel(false); });
   }
   // Klik w banner tylko rozwija tekst (ui-final overlay); panel otwiera
   // wylacznie przycisk celu. Glitch Oli: klik wlaczal tez panel.
@@ -2227,6 +2232,7 @@
     };
   }
   canvas.addEventListener("pointerdown", (event) => {
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
     const pos = canvasPos(event);
     if (activeTab === "table") {
       let best = null, bestDist = 1e9;
@@ -2255,6 +2261,8 @@
   if (exhaustedContract) toast(exhaustedContract.message, 6200);
     }
   });
+  canvas.addEventListener("pointerup", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
+  canvas.addEventListener("pointercancel", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
   function updateAimLabel() {
     $("aimLabel").textContent = aimX < 150 ? "lewa" : aimX > 270 ? "prawa" : "środek";
   }
@@ -2273,6 +2281,14 @@
     refreshHUD();
   }
   dropBtn.addEventListener("pointerup", releaseDrop);
+  dropBtn.addEventListener("keydown", (event) => {
+    if ((event.key === "Enter" || event.key === " ") && !event.repeat && !charging) {
+      event.preventDefault(); charging = true; chargeStarted = performance.now(); power = 0;
+    }
+  });
+  dropBtn.addEventListener("keyup", (event) => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); releaseDrop(); }
+  });
   dropBtn.addEventListener("pointercancel", () => { charging = false; power = 0; refreshHUD(); });
   $("ventBtn").addEventListener("click", () => {
     const r = C.ventHeat(state);
@@ -2327,7 +2343,7 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
-    if (charging) power = Math.min(1, (now - chargeStarted) / 900);
+    if (charging) power = Math.min(1, (now - chargeStarted) / 2200);
     if (dropCooldown > 0) dropCooldown -= dt;
     C.tick(state, dt);
     for (const key of Object.keys(runtime.bubbles)) {
