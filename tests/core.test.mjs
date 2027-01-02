@@ -2617,3 +2617,8 @@ test("Debug5: sanitize limity namespace/rng, legacy klucz", () => {
   const m = C.parseSave(null, JSON.stringify({ coins: 5000, stage: 8 }), 0, "plinko_imperium_opt_v6");
   assert.equal(m.migratedFrom, "plinko_imperium_opt_v6");
 });
+
+test("Debug6: sanitize cap extra pol warstw/kontraktu/mutacji", () => {
+  const s = C.sanitizeState({ layers:{fields:{evil:"x".repeat(1500000)},scale:{gateEpisode:["a".repeat(5000)]}}, activeContract:{type:"earn",evil:"x".repeat(100000)}, permanentMutations:Array(10000).fill(Object.keys(C.MUTATIONS||{})[0]||"cool_reactor") }, 0);
+  assert.ok(JSON.stringify(s).length < 100000);
+});

@@ -5072,7 +5072,7 @@
     s.contractSeed = int(s.contractSeed, base.contractSeed);
     const validContract = (c) => {
       if (!isObj(c) || !["earn","precision","sequence","heat","material","bet"].includes(c.type)) return null;
-      const out = { ...c };
+      const out = {}; for (const k of ["type","id","boss","stage","stake","totalBalls","ballsLeft","progress","target","edges","edgeLimit","rewardCoins","rewardParts","sequence","seqIndex","material","zone","title","desc","rule"]) if (k in c) out[k]=c[k];
       out.id = typeof c.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(c.id) ? c.id : "c_restored";
       out.boss = !!c.boss;
       out.stage = clamp(int(c.stage, 1), 1, 999);
@@ -5121,8 +5121,8 @@
     if (!(own(DUTY_MODES,s.dutyMode)?DUTY_MODES[s.dutyMode]:undefined)) s.dutyMode = "safe";
     s.theme = s.theme === "dark" ? "dark" : "amoled";
     if (!(own(MUTATIONS,s.activeMutation)?MUTATIONS[s.activeMutation]:undefined)) s.activeMutation = null;
-    s.mutationOffers = Array.isArray(s.mutationOffers) ? s.mutationOffers.filter((id) => (own(MUTATIONS,id)?MUTATIONS[id]:undefined)) : [];
-    s.permanentMutations = Array.isArray(s.permanentMutations) ? s.permanentMutations.filter((id) => (own(MUTATIONS,id)?MUTATIONS[id]:undefined)) : [];
+    s.mutationOffers = Array.isArray(s.mutationOffers) ? [...new Set(s.mutationOffers.filter((id) => (own(MUTATIONS,id)?MUTATIONS[id]:undefined)))].slice(0,8) : [];
+    s.permanentMutations = Array.isArray(s.permanentMutations) ? [...new Set(s.permanentMutations.filter((id) => (own(MUTATIONS,id)?MUTATIONS[id]:undefined)))].slice(0,64) : [];
     s.contractsSinceMutation = clamp(int(s.contractsSinceMutation, 0), 0, 99);
     // Stary zapis v8 bez seenUnlocks: obecne odblokowania uznaj za widziane,
     // żeby aktualizacja nie zasypała gracza toastami o dawnych warstwach.
@@ -5150,6 +5150,10 @@
     if (!(own(MATERIALS,s.lastMaterial)?MATERIALS[s.lastMaterial]:undefined)) s.lastMaterial = "standard";
     s.lastSavedAt = int(s.lastSavedAt, now || Date.now());
     if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
+    // Debug6 P1: znane warstwy szly przez spread, wiec extra pola rosly bez limitu.
+    const prune=(v,d)=>{if(typeof v==="string")return v.slice(0,512);if(Array.isArray(v))return v.slice(0,128).map(x=>prune(x,d+1));if(isObj(v)){if(d>6)return{};const o={};for(const[k,x]of Object.entries(v).slice(0,128)){if(k==="__proto__"||k==="constructor"||k==="prototype")continue;o[k]=prune(x,d+1);}return o;}return v;};
+    for(const k of Object.keys(s.layers)) s.layers[k]=prune(s.layers[k],0);
+    if(s.layers.scale&&Array.isArray(s.layers.scale.gateEpisode))s.layers.scale.gateEpisode=s.layers.scale.gateEpisode.filter(x=>typeof x==="string"&&x.length<=64).slice(0,32);
     return s;
   }
 
