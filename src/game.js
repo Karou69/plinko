@@ -801,7 +801,7 @@
 
   // ---------- UI ----------
   function fmt(n) {
-    if (!Number.isFinite(n)) return "∞";
+    if (!Number.isFinite(n)) return "—";
     const sign = n < 0 ? "-" : "";
     n = Math.abs(Math.floor(n));
     if (n < 10000) return sign + String(n);
@@ -883,7 +883,7 @@
     const visibleMats = unlocked("materials") ? Object.values(C.MATERIALS) : [C.MATERIALS.standard];
     if (row.style) row.style.gridTemplateColumns = `repeat(${visibleMats.length},1fr)`;
     row.innerHTML = visibleMats.map((mat) => {
-      const count = mat.id === "standard" ? "∞" : (state.materials[mat.id] || 0);
+      const count = mat.id === "standard" ? "bez limitu" : (state.materials[mat.id] || 0);
       const locked = mat.id === "copper" && state.stage < 2;
       return `<button type="button" class="material-btn ${selectedMaterial === mat.id ? "active" : ""}"
         data-action="material" data-id="${mat.id}" ${locked || (mat.id !== "standard" && count <= 0) ? "disabled" : ""}>
@@ -1670,6 +1670,7 @@
     if (!unlocked("table")) {
       return `<h2>Budowa stołu</h2><p class="sub">Moduły już stoją na planszy i działają. Przestawianie odblokujesz po pierwszym kontrakcie, żeby najpierw poznać podstawową pętlę.</p>${lockedCard("table")}${wrapSection(recursionHtml())}${wrapSection(topologyHtml())}${wrapSection(livingHtml())}${wrapSection(evolutionHtml())}`;
     }
+    if (!ownCat(C.MODULES, selectedModuleType)) selectedModuleType = "bumper";
     const placed = state.placedModules[selectedSocket];
     return `<h2>Budowa stołu</h2>
       ${wrapSection(recursionHtml())}${wrapSection(topologyHtml())}${wrapSection(livingHtml())}${wrapSection(evolutionHtml())}
@@ -1925,11 +1926,12 @@
       save(true); refreshUI();
     }
     else if (action === "socket") { selectedSocket = id; renderPanel(); }
-    else if (action === "select-module") { selectedModuleType = id; renderPanel(); }
+    else if (action === "select-module") { if (ownCat(C.MODULES, id)) selectedModuleType = id; renderPanel(); }
     else if (action === "buy-module") handleResult(C.buyModule(state, id), "Moduł kupiony. Postaw go w gnieździe.");
     else if (action === "place-module") { let sock=selectedSocket; if(!sock || state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
+      if (!ownCat(C.MODULES, selectedModuleType)) selectedModuleType = "bumper";
       const placed = state.placedModules[selectedSocket];
       if (!placed) { toast("Gniazdo jest puste."); return; }
       const ratio = state.upgrades && state.upgrades.workshop === "recycling" ? 0.75 : 0.45;
@@ -2296,14 +2298,12 @@
     aimX = C.clamp(pos.x, 36, 384);
     $("aimSlider").value = aimX;
     updateAimLabel();
-  if (exhaustedContract) toast(exhaustedContract.message, 6200);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (event.buttons && !(panelOpen && activeTab === "table")) {
       aimX = C.clamp(canvasPos(event).x, 36, 384);
       $("aimSlider").value = aimX;
       updateAimLabel();
-  if (exhaustedContract) toast(exhaustedContract.message, 6200);
     }
   });
   canvas.addEventListener("pointerup", (event) => { try { canvas.releasePointerCapture(event.pointerId); } catch (_) {} });
