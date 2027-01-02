@@ -1752,6 +1752,10 @@ console.log(`Ablacja kolapsu/atlasu: wynik ${p12On.toFixed(2)} vs bez ${p12Off.t
 assert.ok(p12Within130.length>=4,"co najmniej 4 strategie P12 w 130% optimum");
 assert.ok(Math.max(...Object.values(p12Wins))/80<=0.6,"jedna strategia P12 nie dominuje ponad 60%");
 assert.ok(p12Wins.refuse>0,"odmowa/brak kolapsu wygrywa część z 80 seedów");
+assert.ok(p12Wins.refuse<=20,"Debug11: odmowa P12 nie dominuje (<=20/80, bylo 32)");
+assert.ok(p12Avg.adaptive>p12Avg.refuse,"Debug11: adaptacyjna P12 srednio lepsza od odmowy");
+assert.ok(p12On>p12Off*1.03,"Debug11: ablacja P12 >= +3% (bylo +0,8%)");
+assert.ok(Math.max(...Object.values(p12Wins))<=48,"Debug11: diversity P12 <=60% wygranych");
 assert.ok(p12DecOn>p12DecOff+1,"ablacja P12 zmienia decyzje");
 console.log("PERSONY P12 OK — KEEP warunkowy kolapsu i atlasu (nie final product)");
 } // koniec sekcji p12
@@ -1966,6 +1970,9 @@ console.log(`Ablacja orbit/ech/wszechświatów: wynik ${p14On.toFixed(2)} vs bez
 assert.ok(p14Within130.length>=4,"co najmniej 4 strategie P14 w 130% optimum");
 assert.ok(Math.max(...Object.values(p14Wins))/80<=0.6,"jedna strategia P14 nie dominuje ponad 60%");
 assert.ok(p14Wins.refuse>0,"odmowa/domowy wszechświat wygrywa część z 80 seedów");
+assert.ok(p14Wins.refuse<=16,"Debug11: odmowa P14 nie dominuje (<=16/80, bylo 24)");
+assert.ok(p14Avg.adaptive>p14Avg.refuse,"Debug11: adaptacyjna P14 srednio lepsza od odmowy");
+assert.ok(p14On>p14Off*1.05,"Debug11: ablacja P14 >= +5% (bylo +0,9%)");
 assert.ok(p14RoutePareto,"trasy P14 mają oś Pareto (Spoiwo/odciążenie), nie tylko wynik");
 assert.ok(p14AvgB.route>Math.max(...Object.entries(p14AvgB).filter(([k])=>k!=="route").map(([,v])=>v)),"trasy najlepsze na osi Spoiwa w tabeli80");
 assert.ok(p14DecOn>p14DecOff+1,"ablacja P14 zmienia decyzje");

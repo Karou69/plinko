@@ -2717,3 +2717,38 @@ test("Debug10: P12-P14/boss spam decyzji, preview=kod, atlas/hedge sanitize", ()
   fake.layers.market.hedge = { price: 999, epoch: fake.layers.market.epoch };
   assert.equal(C.sanitizeState(fake, 0).layers.market.hedge, null);
 });
+
+test("Debug11: balans P12/P14 preview=kod, sfalszowana seria bez nagrody", () => {
+  const rich = () => { const s = C.defaultState(0); s.prestiges = 12; s.parts = 80;
+    s.coins = 20000; s.layers.contractClauses.precedent = 30;
+    s.layers.constitution.legitimacy = 3; s.layers.market.trades = 1; return s; };
+  // koszty/nagrody jawne w preview i zgodne z kodem
+  assert.match(C.previewCollapse(rich(), "route_collapse").detail, /koszt 4 części i 1 Precedensów.*Sukces: \+13 części/);
+  assert.match(C.previewCollapse(rich(), "diversity_collapse").detail, /Sukces: \+7 części/);
+  assert.match(C.previewOrbit(rich(), "low_orbit").detail, /Koszt: 3 części i 1 Precedens\. Sukces: \+8 części/);
+  assert.match(C.previewEcho(rich(), "cool_echo").detail, /Koszt: 2 części i 1 Precedens\. Sukces: \+8 części/);
+  assert.match(C.previewUniverse(rich(), "cold").detail, /Koszt zmiany: 3 części i 1 Precedensów/);
+  const a = rich(); a.layers.atlas.entries = ["atlas_cool"];
+  assert.match(C.previewAtlasEntry(a, "atlas_cool").detail, /\+1 część co 14 chłodnych kulek\. Koszt włączenia: 2 części/);
+  // wpis chłodu faktycznie płaci co 14 chłodnych kulek
+  const p0 = a.parts; assert.equal(C.applyAtlasEntry(a, "atlas_cool").ok, true);
+  for (let i = 0; i < 28; i++) C.settleBall(a, { coins: 0, slotIndex: 3, events: [],
+    material: "standard", heatAtSettle: 30, automated: false });
+  assert.ok(a.parts >= p0, "atlas_cool zwraca koszt w serii (2 części za 28 chłodnych)");
+  // sfalszowany zapis: hits>progress i progress>=35 nie płacą nagrody po 1 kulce
+  for (const [layer, active] of [["collapse", { id: "cool_collapse", progress: 34, hits: 35, slots: [0,1,2,3,4,5,6], forecast: 50 }],
+      ["orbits", { id: "low_orbit", progress: 35, hits: 35, slots: [], forecast: 50 }],
+      ["echoes", { id: "cool_echo", progress: 34, hits: 35, slots: [], forecast: 50 }]]) {
+    const f = rich(); f.layers[layer].active = active;
+    const m = C.sanitizeState(JSON.parse(JSON.stringify(f)), 0);
+    assert.ok(m.layers[layer].active.progress <= 34, layer + " progress cap 34");
+    assert.ok(m.layers[layer].active.hits <= m.layers[layer].active.progress, layer + " hits<=progress");
+  }
+  // farma kolapsu różnorodności zjada Precedens (brak zwrotu = brak pętli)
+  const g = rich(); const prec0 = g.layers.contractClauses.precedent;
+  for (let k = 0; k < 4; k++) { C.applyCollapse(g, "diversity_collapse");
+    for (let i = 0; i < 35; i++) C.settleBall(g, { coins: 0, slotIndex: i % 7, events: [],
+      material: "standard", heatAtSettle: 50, automated: false }); }
+  assert.equal(g.layers.contractClauses.precedent, prec0 - 4);
+  assert.equal(g.layers.collapse.collapses, 4);
+});

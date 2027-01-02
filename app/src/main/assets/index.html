@@ -817,19 +817,19 @@ button[data-cooldown] { opacity: .6; }
   // Prognoza jawnie pokazuje co zostaje, co znika i jakie prawo wchodzi;
   // porazka nie kasuje buildu ani atlasu, odmowa jest strategia.
   const COLLAPSE_LAWS = Object.freeze({
-    cool_collapse:{id:"cool_collapse",name:"Kolaps chłodu",glyph:"✚",target:18,entry:"atlas_cool",
+    cool_collapse:{id:"cool_collapse",name:"Kolaps chłodu",glyph:"✚",target:16,reward:10,entry:"atlas_cool",
       condition:"kulka rozlicza się przy cieple poniżej 60%",
       law:"prawo chłodu: gorąca seria traci sens, chłodna buduje atlas",
       desc:"Świat po kolapsie nagradza chłodną serię; ciepło startuje z 35%."},
-    route_collapse:{id:"route_collapse",name:"Kolaps tras",glyph:"⌁",target:10,entry:"atlas_route",
+    route_collapse:{id:"route_collapse",name:"Kolaps tras",glyph:"⌁",target:8,reward:13,entry:"atlas_route",
       condition:"kulka przechodzi co najmniej 2 krawędzie topologii",
       law:"prawo przepływu: blueprint prowadzi kulki, środek bez trasy nie liczy się",
       desc:"Kolaps pod trasy: bez krawędzi prognoza uczciwie pokazuje zero."},
-    edge_collapse:{id:"edge_collapse",name:"Kolaps krawędzi",glyph:"◐",target:8,entry:"atlas_edge",
+    edge_collapse:{id:"edge_collapse",name:"Kolaps krawędzi",glyph:"◐",target:7,reward:11,entry:"atlas_edge",
       condition:"kulka ląduje w skrajnym slocie",
       law:"prawo krawędzi: skrajne sloty są centrum nowego świata",
       desc:"Krawędzie przestają być podatkiem i stają się celem serii."},
-    diversity_collapse:{id:"diversity_collapse",name:"Kolaps różnorodności",glyph:"✦",target:7,entry:"atlas_diversity",
+    diversity_collapse:{id:"diversity_collapse",name:"Kolaps różnorodności",glyph:"✦",target:7,reward:7,entry:"atlas_diversity",
       condition:"różne sloty w serii (cel 7 z 7)",
       law:"prawo różnorodności: monokultura jednego slotu nie buduje świata",
       desc:"Nowy świat wymaga odwiedzin całego stołu, nie jednego slotu."}
@@ -839,7 +839,7 @@ button[data-cooldown] { opacity: .6; }
   // automatyczna. Wpis trzeba swiadomie wlaczyc i zaplacic koszt.
   const ATLAS_ENTRIES = Object.freeze({
     atlas_cool:{id:"atlas_cool",name:"Wpis chłodu",glyph:"✚",from:"cool_collapse",
-      effect:"-1% ciepła / ręczną kulkę",desc:"Odkrycie chłodnego świata: seria oddaje ciepło."},
+      effect:"-1% ciepła / ręczną kulkę, +1 część co 14 chłodnych kulek",desc:"Odkrycie chłodnego świata: seria oddaje ciepło."},
     atlas_route:{id:"atlas_route",name:"Wpis tras",glyph:"⌁",from:"route_collapse",
       effect:"+1 Spoiwo co 5 kulek z trasą (min. 2 krawędzie)",desc:"Odkrycie przepływu: trasy karmią topologię."},
     atlas_edge:{id:"atlas_edge",name:"Wpis krawędzi",glyph:"◐",from:"edge_collapse",
@@ -1470,10 +1470,11 @@ button[data-cooldown] { opacity: .6; }
       ballsLeft:clamp(int(tm.archived.ballsLeft,0),0,35),rewindLeft:clamp(int(tm.archived.rewindLeft,0),0,1)}:null;
     out.time.lastOutcome=typeof tm.lastOutcome==="string"?tm.lastOutcome.slice(0,340):base.time.lastOutcome;
     const cl=isObj(raw&&raw.collapse)?raw.collapse:{};
-    const cleanCollapse=a=>isObj(a)&&own(COLLAPSE_LAWS,a.id)?{id:a.id,
-      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
-      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
-      forecast:clamp(num(a.forecast,50),0,100)}:null;
+    const cleanCollapse=a=>{if(!isObj(a)||!own(COLLAPSE_LAWS,a.id))return null;
+      const progress=clamp(int(a.progress,0),0,34);
+      return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
+      forecast:clamp(num(a.forecast,50),0,100)};};
     out.collapse={...base.collapse,...cl};
     out.collapse.enabled=cl.enabled!==false;out.collapse.unlockedEver=!!cl.unlockedEver;
     out.collapse.active=out.collapse.enabled?cleanCollapse(cl.active):null;
@@ -1485,9 +1486,10 @@ button[data-cooldown] { opacity: .6; }
     out.collapse.lastOutcome=typeof cl.lastOutcome==="string"?cl.lastOutcome.slice(0,340):base.collapse.lastOutcome;
     const at=isObj(raw&&raw.atlas)?raw.atlas:{};
     const cleanEntries=list=>Array.isArray(list)?[...new Set(list.filter(id=>own(ATLAS_ENTRIES,id)))].slice(0,8):[];
-    const cleanAtlasActive=a=>isObj(a)&&own(ATLAS_ENTRIES,a.id)?{id:a.id,
-      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
-      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[]}:null;
+    const cleanAtlasActive=a=>{if(!isObj(a)||!own(ATLAS_ENTRIES,a.id))return null;
+      const progress=clamp(int(a.progress,0),0,34);
+      return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[]};};
     out.atlas={...base.atlas,...at};
     out.atlas.enabled=at.enabled!==false;out.atlas.unlockedEver=!!at.unlockedEver;
     out.atlas.entries=cleanEntries(at.entries);
@@ -1544,10 +1546,11 @@ button[data-cooldown] { opacity: .6; }
       ballsLeft:clamp(int(wt.archived.ballsLeft,35),1,35),
       stance:own(WEATHER_STANCES,wt.archived.stance)?wt.archived.stance:"none"}:null;
     out.weather.lastOutcome=typeof wt.lastOutcome==="string"?wt.lastOutcome.slice(0,340):base.weather.lastOutcome;
-    const cleanSeries=(catalog)=>a=>isObj(a)&&own(catalog,a.id)?{id:a.id,
-      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
-      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
-      forecast:clamp(num(a.forecast,50),0,100)}:null;
+    const cleanSeries=(catalog)=>a=>{if(!isObj(a)||!own(catalog,a.id))return null;
+      const progress=clamp(int(a.progress,0),0,34);
+      return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
+      forecast:clamp(num(a.forecast,50),0,100)};};
     const cleanOrbit=cleanSeries(ORBITS),cleanEcho=cleanSeries(ECHOES);
     for(const [key,clean] of [["orbits",cleanOrbit],["echoes",cleanEcho]]){
       const rawL=isObj(raw&&raw[key])?raw[key]:{};
@@ -3692,7 +3695,7 @@ button[data-cooldown] { opacity: .6; }
     if(layers.factions.faction==="weavers"&&lawId==="route_collapse")chance+=8;
     return clamp(Math.round(chance),2,92);
   }
-  function collapseCost(){return{parts:6,precedent:2};}
+  function collapseCost(){return{parts:4,precedent:1};} // Debug11: bylo 6/2, odmowa wygrywala 32/80
   function collapseConfig(state){
     const cl=ensureLayers(state).collapse;
     if(cl.enabled&&collapseUnlocked(state))cl.unlockedEver=true;
@@ -3720,7 +3723,7 @@ button[data-cooldown] { opacity: .6; }
       detail:`${def.glyph} ${def.name}: PRAWO ${def.law}; warunek: ${def.condition}, cel ${def.target} trafień w 35 ręcznych kulkach. `+
         `ZOSTAJE: atlas, blueprinty, Legitymacja, build i konto. ZNIKA: koszt ${cost.parts} części i ${cost.precedent} Precedensów, `+
         `tryb czasu wraca do zwykłego, ciepło startuje z 35%. Prognoza spełnienia ok. ${forecast}%. `+
-        `Sukces: +8 części, +2 Legitymacji i wpis atlasu ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name} jako wybór. `+
+        `Sukces: +${def.reward} części, +2 Legitymacji i wpis atlasu ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name} jako wybór. `+
         `Porażka nie kasuje buildu ani atlasu; brak kolapsu i odmowa zostają strategią.`};
   }
   function applyCollapse(state,choice){
@@ -3761,7 +3764,7 @@ button[data-cooldown] { opacity: .6; }
       awaitingRecovery:at.awaitingRecovery,lastOutcome:at.lastOutcome,
       catalog:ATLAS_ENTRY_IDS.map(id=>({...ATLAS_ENTRIES[id],
         discovered:at.entries.includes(id),active:!!(at.active&&at.active.id===id),
-        cost:{parts:3}}))};
+        cost:{parts:2}}))};
   }
   function previewAtlasEntry(state,entryId){
     const layers=ensureLayers(state),at=layers.atlas;
@@ -3770,7 +3773,7 @@ button[data-cooldown] { opacity: .6; }
     const id=typeof entryId==="string"?entryId.replace(/^entry:/,""):entryId&&(entryId.id||entryId.entry);
     const def=own(ATLAS_ENTRIES,id)?(own(ATLAS_ENTRIES,id)?ATLAS_ENTRIES[id]:undefined):null;
     if(!def)return{ok:false,reason:"Nieznany wpis atlasu."};
-    const discovered=at.entries.includes(id),cost={parts:3};
+    const discovered=at.entries.includes(id),cost={parts:2};
     return{ok:true,entry:id,def,cost,discovered,canAfford:discovered&&state.parts>=cost.parts,
       active:!!(at.active&&at.active.id===id),
       detail:`${def.glyph} ${def.name}: ${def.desc} Efekt przez 35 ręcznych kulek: ${def.effect}. `+
@@ -3813,7 +3816,8 @@ button[data-cooldown] { opacity: .6; }
       at.manualBalls++;
       if(at.active){
         const a=at.active;a.progress++;
-        if(a.id==="atlas_cool"){state.heat=clamp(state.heat-1,0,100);at.interventions++;}
+        if(a.id==="atlas_cool"){state.heat=clamp(state.heat-1,0,100);at.interventions++;
+          if(heat<60){a.hits++;if(a.hits%14===0)state.parts+=1;}}
         else if(a.id==="atlas_route"&&edges>=2){a.hits++;at.interventions++;
           if(a.hits%5===0&&layers.topology.enabled)layers.topology.binder=clamp(layers.topology.binder+1,0,999);}
         else if(a.id==="atlas_edge"&&(slot===0||slot===6)){a.hits++;at.interventions++;
@@ -3845,7 +3849,7 @@ button[data-cooldown] { opacity: .6; }
       cl.active=null;
       const fulfilled=a.hits>=def.target;
       if(fulfilled){
-        cl.collapses++;state.parts+=8;
+        cl.collapses++;state.parts+=def.reward;
         if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
         const isNew=!at.entries.includes(def.entry)&&
           !(at.archived&&at.archived.entries.includes(def.entry));
@@ -3856,7 +3860,7 @@ button[data-cooldown] { opacity: .6; }
         let recovered=false;
         if(cl.awaitingRecovery){cl.recoveries++;cl.awaitingRecovery=false;recovered=true;}
         cl.lastOutcome=`${def.name} spełniony: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
-          `+8 części, +2 Legitymacji${isNew?`, nowy wpis atlasu: ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name}`:", wpis atlasu już znany"}.`+
+          `+${def.reward} części, +2 Legitymacji${isNew?`, nowy wpis atlasu: ${(own(ATLAS_ENTRIES,def.entry)?ATLAS_ENTRIES[def.entry]:undefined).name}`:", wpis atlasu już znany"}.`+
           `${recovered?" Powrót po złym kolapsie zaliczony.":""}`;
         emitEvent(state,"collapse.fulfilled","collapse",cl.lastOutcome);
       }else{
@@ -4107,9 +4111,9 @@ button[data-cooldown] { opacity: .6; }
       :{repeat_echo:34,diversity_echo:56,chain_echo:44,cool_echo:heat<45?72:heat>80?18:48};
     return clamp(Math.round(table[id]||40),2,92);
   }
-  function orbitCost(){return{parts:4,precedent:1};}
-  function echoCost(){return{parts:3,precedent:1};}
-  function universeCost(){return{parts:5,precedent:2};}
+  function orbitCost(){return{parts:3,precedent:1};} // Debug11: bylo 4/1
+  function echoCost(){return{parts:2,precedent:1};} // Debug11: bylo 3/1
+  function universeCost(){return{parts:3,precedent:1};} // Debug11: bylo 5/2, odmowa 24/80
   function orbitsConfig(state){
     const ob=ensureLayers(state).orbits;
     if(ob.enabled&&orbitsUnlocked(state))ob.unlockedEver=true;
@@ -4134,7 +4138,7 @@ button[data-cooldown] { opacity: .6; }
       active:!!(ob.active&&ob.active.id===id),
       detail:`${def.glyph} ${def.name}: ${def.desc} Efekt przez 35 ręcznych kulek: ${def.effect}. `+
         `Warunek: ${def.condition}, cel ${def.target} trafień. Prognoza ok. ${forecast}%. `+
-        `Koszt: ${cost.parts} części i ${cost.precedent} Precedens. Sukces: +7 części. `+
+        `Koszt: ${cost.parts} części i ${cost.precedent} Precedens. Sukces: +8 części. `+
         `Porażka bez kasowania buildu; brak orbity i odmowa zostają strategią.`};
   }
   function applyOrbit(state,orbitId){
@@ -4186,7 +4190,7 @@ button[data-cooldown] { opacity: .6; }
       active:!!(ec.active&&ec.active.id===id),
       detail:`${def.glyph} ${def.name}: ${def.desc} Warunek przez 35 ręcznych kulek: ${def.condition}, cel ${def.target} trafień. `+
         `Prognoza ok. ${forecast}%. Koszt: ${cost.parts} części i ${cost.precedent} Precedens. `+
-        `Sukces: +7 części i +1 Legitymacji. Porażka bez kasowania buildu; brak echa i odmowa zostają strategią.`};
+        `Sukces: +8 części i +1 Legitymacji. Porażka bez kasowania buildu; brak echa i odmowa zostają strategią.`};
   }
   function applyEcho(state,echoId){
     const layers=ensureLayers(state),ec=layers.echoes;
@@ -4311,10 +4315,10 @@ button[data-cooldown] { opacity: .6; }
         a.progress++;
         if(a.progress>=35){
           ob.active=null;
-          if(a.hits>=def.target){ob.completed++;state.parts+=7;
+          if(a.hits>=def.target){ob.completed++;state.parts+=8;
             let recovered=false;
             if(ob.awaitingRecovery){ob.recoveries++;ob.awaitingRecovery=false;recovered=true;}
-            ob.lastOutcome=`${def.name} spełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +7 części.${recovered?" Powrót po złej orbicie zaliczony.":""}`;
+            ob.lastOutcome=`${def.name} spełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +8 części.${recovered?" Powrót po złej orbicie zaliczony.":""}`;
             emitEvent(state,"orbits.fulfilled","orbits",ob.lastOutcome);
           }else{ob.failures++;ob.awaitingRecovery=true;
             ob.lastOutcome=`${def.name} niespełniona: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). Build bez strat; powrót to kolejna orbita albo odmowa.`;
@@ -4337,11 +4341,11 @@ button[data-cooldown] { opacity: .6; }
         a.progress++;
         if(a.progress>=35){
           ec.active=null;
-          if(a.hits>=def.target){ec.completed++;state.parts+=7;
+          if(a.hits>=def.target){ec.completed++;state.parts+=8;
             if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+1,0,99);
             let recovered=false;
             if(ec.awaitingRecovery){ec.recoveries++;ec.awaitingRecovery=false;recovered=true;}
-            ec.lastOutcome=`${def.name} spełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +7 części, +1 Legitymacji.${recovered?" Powrót po złym echu zaliczony.":""}`;
+            ec.lastOutcome=`${def.name} spełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). +8 części, +1 Legitymacji.${recovered?" Powrót po złym echu zaliczony.":""}`;
             emitEvent(state,"echoes.fulfilled","echoes",ec.lastOutcome);
           }else{ec.failures++;ec.awaitingRecovery=true;
             ec.lastOutcome=`${def.name} niespełnione: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). Build bez strat; powrót to kolejne echo albo odmowa.`;
