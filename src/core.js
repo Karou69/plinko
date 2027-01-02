@@ -126,7 +126,7 @@
   ]);
 
   const FIELD_LAWS = Object.freeze({
-    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość malejąco: szybki początek, słaby długi postój. Przy cieple powyżej 75% ładunek i tłumienie słabną." },
+    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "W prostokątnej strefie kulka zwalnia i ładuje wartość: krótki postój płaci najlepiej, długi słabnie. Ustaw strefę lewa/środek/prawa w Kontraktach; przy cieple powyżej 75% efekt słabnie." },
     mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą, ale kosztuje 16% wartości kulki. Buduje trasy lewa–prawa i ratuje zły kąt za cenę." },
     well: { id: "well", name: "Studnia", icon: "◎", glyph: "◎", desc: "Strefa przyciąga kulkę do swojego środka. Obrót pola zamienia przyciąganie w odpychanie." }
   });
@@ -7202,6 +7202,17 @@
     if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
     const partsCap=3+state.stage*0.5;return { coinsPerSec: Math.min(coins*mult,30+state.stage*20), partsPerMin: Math.min(parts*mult,partsCap) };
   }
+  function generatorIncome(state, id) {
+    const def=(own(GENERATORS,id)?GENERATORS[id]:undefined); if(!def) return {coinsPerSec:0,partsPerMin:0,perUnitCoins:0,perUnitParts:0,mult:1};
+    const owned=state.generators[id]||0; const mile=generatorMilestoneMult(owned);
+    let mult=1+(state.stage-1)*0.08;
+    if(hasNode(state,"research","idle_synergy"))mult*=1.6;
+    if(hasNode(state,"research","overclock"))mult*=1.8;
+    if(hasNode(state,"research","heat_battery"))mult*=1+clamp(state.heat||0,0,100)/160;
+    if(state.doctrine==="engineer")mult*=1.2+(hasNode(state,"sparks","doctrine_mastery")?Math.min(0.3,((state.doctrineRuns||{}).engineer||0)*0.05):0);
+    const totalMult=mile*mult;
+    return {coinsPerSec:owned*def.coinsPerSec*totalMult,partsPerMin:owned*def.partsPerMin*totalMult,perUnitCoins:def.coinsPerSec*totalMult,perUnitParts:def.partsPerMin*totalMult,mult:totalMult};
+  }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const def = (own(GENERATORS,id)?GENERATORS[id]:undefined);
@@ -7315,6 +7326,9 @@
       progress: { current, target, unit, percent: target > 0 ? clamp(Math.round(current / target * 100), 0, 100) : 100 },
       action: { tab, label: actionLabel }
     });
+    const drops=state.drops||0;
+    if(drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
+    if(drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
     const recursion = ensureLayers(state).recursion;
     if (recursion.pending) {
       const p = recursion.pending;
@@ -7511,7 +7525,7 @@
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, generatorIncome, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout,
     defaultLayers, sanitizeLayers, ensureLayers, emitEvent, bigParts, formatBigNumber,
     fieldsUnlocked, fieldConfig, setLayerEnabled, chooseFieldLaw, spendChain,

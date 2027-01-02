@@ -264,7 +264,7 @@ test("stopniowe odblokowywanie warstw i cel bieżący", () => {
   assert.equal(atStart.idle, false);
   assert.equal(atStart.prestige, false);
   assert.equal(atStart.galaxies, false);
-  assert.match(C.currentGoal(s).title, /Wybierz kontrakt/);
+  assert.match(C.currentGoal(s).title, /Upuść pierwszą kulkę/);
   assert.match(C.currentGoal(s).next, /Budowa stołu/);
   assert.equal(C.currentGoal(s).progress.current, 0);
   assert.equal(C.currentGoal(s).action.tab, "contracts");

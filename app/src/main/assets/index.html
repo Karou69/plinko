@@ -279,6 +279,8 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
   .material-row{gap:4px}
 }
 
+.battery-label{align-self:center;font-weight:700;font-size:13px;white-space:nowrap}.toast-slot{position:relative;min-height:0;margin:6px 0}.toast-slot:empty{display:none}
+
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
 :root { --ui-bg: #000; }
 body.ui-amoled { background: #000; }
@@ -379,6 +381,7 @@ button[data-cooldown] { opacity: .6; }
         <p>Reaktor · etap <strong id="stageLabel">1</strong> · sygnały <strong id="signalLabel">0/3</strong></p>
       </div>
       <div class="top-actions">
+        <span id="batteryLabel" class="battery-label" aria-label="Bateria">🔋 --%</span>
         <button id="themeBtn" class="theme-btn" type="button" aria-label="Przełącz tryb AMOLED" aria-pressed="true">AMOLED</button>
         <button id="soundBtn" class="icon-btn" type="button" aria-label="Dźwięk">♪</button>
       </div>
@@ -406,8 +409,8 @@ button[data-cooldown] { opacity: .6; }
 
     <section class="board-wrap">
       <canvas id="board" width="420" height="640" aria-label="Plansza Plinko"></canvas>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    </section>
+      </section>
+    <div id="toast" class="toast toast-slot" role="status" aria-live="polite"></div>
 
     <section class="controls">
       <div id="materialRow" class="material-row" aria-label="Materiał kulki"></div>
@@ -578,7 +581,7 @@ button[data-cooldown] { opacity: .6; }
   ]);
 
   const FIELD_LAWS = Object.freeze({
-    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "Kulka w strefie zwalnia i ładuje wartość malejąco: szybki początek, słaby długi postój. Przy cieple powyżej 75% ładunek i tłumienie słabną." },
+    sticky: { id: "sticky", name: "Lepki ładunek", icon: "◉", glyph: "◉", desc: "W prostokątnej strefie kulka zwalnia i ładuje wartość: krótki postój płaci najlepiej, długi słabnie. Ustaw strefę lewa/środek/prawa w Kontraktach; przy cieple powyżej 75% efekt słabnie." },
     mirror: { id: "mirror", name: "Zwierciadło", icon: "⇋", glyph: "⇋", desc: "Wejście do strefy odwraca prędkość poziomą, ale kosztuje 16% wartości kulki. Buduje trasy lewa–prawa i ratuje zły kąt za cenę." },
     well: { id: "well", name: "Studnia", icon: "◎", glyph: "◎", desc: "Strefa przyciąga kulkę do swojego środka. Obrót pola zamienia przyciąganie w odpychanie." }
   });
@@ -7654,6 +7657,17 @@ button[data-cooldown] { opacity: .6; }
     if (state.doctrine === "engineer") mult *= 1.2 + (hasNode(state, "sparks", "doctrine_mastery") ? Math.min(0.3, ((state.doctrineRuns || {}).engineer || 0) * 0.05) : 0);
     const partsCap=3+state.stage*0.5;return { coinsPerSec: Math.min(coins*mult,30+state.stage*20), partsPerMin: Math.min(parts*mult,partsCap) };
   }
+  function generatorIncome(state, id) {
+    const def=(own(GENERATORS,id)?GENERATORS[id]:undefined); if(!def) return {coinsPerSec:0,partsPerMin:0,perUnitCoins:0,perUnitParts:0,mult:1};
+    const owned=state.generators[id]||0; const mile=generatorMilestoneMult(owned);
+    let mult=1+(state.stage-1)*0.08;
+    if(hasNode(state,"research","idle_synergy"))mult*=1.6;
+    if(hasNode(state,"research","overclock"))mult*=1.8;
+    if(hasNode(state,"research","heat_battery"))mult*=1+clamp(state.heat||0,0,100)/160;
+    if(state.doctrine==="engineer")mult*=1.2+(hasNode(state,"sparks","doctrine_mastery")?Math.min(0.3,((state.doctrineRuns||{}).engineer||0)*0.05):0);
+    const totalMult=mile*mult;
+    return {coinsPerSec:owned*def.coinsPerSec*totalMult,partsPerMin:owned*def.partsPerMin*totalMult,perUnitCoins:def.coinsPerSec*totalMult,perUnitParts:def.partsPerMin*totalMult,mult:totalMult};
+  }
   function buyGenerator(state, id) {
     if (state.activeContract && state.activeContract.boss) return { ok: false, reason: "Podczas bossa stół i build są zablokowane." };
     const def = (own(GENERATORS,id)?GENERATORS[id]:undefined);
@@ -7767,6 +7781,9 @@ button[data-cooldown] { opacity: .6; }
       progress: { current, target, unit, percent: target > 0 ? clamp(Math.round(current / target * 100), 0, 100) : 100 },
       action: { tab, label: actionLabel }
     });
+    const drops=state.drops||0;
+    if(drops===0 && done===0 && !(state.prestiges>0)) return goal("Start · cel 1","Upuść pierwszą kulkę","Przeciągnij po planszy, przytrzymaj przycisk i puść. Kontrakt jest opcjonalny na później; najpierw poznaj tor kulki.",0,1,"kulka","contracts","Zobacz cele");
+    if(drops<5 && done===0 && !(state.prestiges>0)) return goal("Start · drobny cel","Upuść 5 kulek","Zbieraj monety bez presji kontraktu. Celuj raz w środek, raz bliżej krawędzi i zobacz różnicę wypłat.",drops,5,"kulek","contracts","Zobacz cele");
     const recursion = ensureLayers(state).recursion;
     if (recursion.pending) {
       const p = recursion.pending;
@@ -7963,7 +7980,7 @@ button[data-cooldown] { opacity: .6; }
     settleBall, checkAchievements, tick, applyOffline, canDrop, consumeDrop,
     triggerOverheat, ventHeat, craftMaterial, buyModule, placeModule,
     removeModule, repairCost, repairModule, chooseUpgrade, prestigeGain, doPrestige,
-    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
+    selectGalaxy, unlockAutomation, hasNode, masteryLevel, generatorCost, idleRates, generatorIncome, buyGenerator, buyTreeNode, offlineCapSeconds, offlineEfficiency, offlineDecayAt, offlineEffectiveSeconds, calibrationEstimate, generateMutationOffers, chooseMutation, rerollMutations, exchangeResearchData, setDutyMode, layerUnlocks, layerUnlocked, nextLockedLayer, currentGoal, createPegs, createBoard, createBall,
     stepBall, payoutForBall, expectedPayout,
     defaultLayers, sanitizeLayers, ensureLayers, emitEvent, bigParts, formatBigNumber,
     fieldsUnlocked, fieldConfig, setLayerEnabled, chooseFieldLaw, spendChain,
@@ -8788,7 +8805,12 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
-  function refreshHUD() {
+  let _batteryAt=0;
+  function refreshBattery(){ const el=$("batteryLabel"); if(!el||Date.now()-_batteryAt<15000)return; _batteryAt=Date.now();
+    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){const b=JSON.parse(PlinkoNative.getBattery()); el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%"; return;} }catch(e){}
+    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(b=>{el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%";}).catch(()=>{});
+  }
+  function refreshHUD() { refreshBattery();
     $("stageLabel").textContent = state.stage;
     $("signalLabel").textContent = state.signals + "/3";
     $("coinsLabel").textContent = fmt(state.coins);
@@ -9219,7 +9241,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
     if (c) {
       el.innerHTML = `<div class="banner-inner"><div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
-        <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
+        <h2>${esc(goal.kicker.startsWith("Start")?goal.title:c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p></div>`;
@@ -9566,9 +9588,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       <h3>Generatory</h3>
       ${visibleGens.map((g) => {
         const owned = state.generators[g.id] || 0;
-        const cost = C.generatorCost(state, g.id);
+        const cost = C.generatorCost(state, g.id); const inc=C.generatorIncome?C.generatorIncome(state,g.id):{coinsPerSec:0,partsPerMin:0,perUnitCoins:g.coinsPerSec,perUnitParts:g.partsPerMin,mult:1};
         return `<div class="card"><h4>${g.icon} ${esc(g.name)} ${owned ? "×" + owned : ""}</h4><p>${esc(g.desc)}</p>
-          <div class="meta"><span class="pill">${g.coinsPerSec} monet/s${g.partsPerMin ? " · " + g.partsPerMin + " części/min" : ""}</span>
+          <div class="meta"><span class="pill">teraz ${inc.coinsPerSec.toFixed(2)} monet/s${inc.partsPerMin?" · "+inc.partsPerMin.toFixed(2)+" części/min":""} · sztuka ${inc.perUnitCoins.toFixed(2)}/s · offline ok. ${Math.round(inc.coinsPerSec*3600*C.offlineEfficiency(state))}/h</span>
           <span class="pill">Kamienie milowe ×2 przy 10/25/50/100</span></div>
           <button class="primary-btn" data-action="buy-generator" data-cost="${cost}" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
             ${state.coins < cost ? `Brakuje ${fmt(cost - state.coins)} monet` : `Kup ${esc(g.name)} za ${fmt(cost)} monet`}</button></div>`;
@@ -9659,7 +9681,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         const free = C.availableModuleCount(state, m.id);
         const cost = C.moduleCostParts(state, m.id);
         const locked = state.highestStage < m.unlockStage;
-        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · wolne ${free}/${owned}</h4><p>${esc(m.desc)}</p>
+        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${owned-free}</h4><p>${esc(m.desc)}</p>
           <div class="meta"><span class="pill">Koszt ${cost} części</span><span class="pill">HP ${C.moduleMaxHp(state, m.id)}</span>
           <span class="pill">Mistrzostwo ${C.masteryLevel(state, "modules", m.id)}</span></div>
           <button class="ghost-btn" data-action="select-module" data-id="${m.id}" ${selectedModuleType === m.id ? "disabled" : ""}>
@@ -9685,7 +9707,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     ];
     const tabsHtml = `<div class="tree-tabs">${treeDefs.map(([id, label, layerId]) => {
       const isUnlocked = unlocked(layerId);
-      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label}${isUnlocked ? "" : " 🔒"}</button>`;
+      const cnt=id==="build"?Object.keys(state.upgrades||{}).length+"/"+C.UPGRADE_PAIRS.length:((state.trees&&state.trees[id])||[]).length+"/"+(ownCat(C.TREES,id)?ownCat(C.TREES,id).nodes.length:0);
+      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label} ${cnt}${isUnlocked ? "" : " 🔒"}</button>`;
     }).join("")}</div>`;
     const activeDef = treeDefs.find(([id]) => id === activeTree) || treeDefs[1];
     if (!unlocked(activeDef[2])) {
@@ -9713,7 +9736,8 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
         return node.req.some((r) => C.hasNode(state, activeTree, r));
       });
       const hiddenCount = tree.nodes.length - visibleNodes.length;
-      body = `<p class="sub">${esc(tree.name)} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}. Pokazuję kupione, dostępne i najbliższe zablokowane węzły.</p>` +
+      const bought=tree.nodes.filter(n=>C.hasNode(state,activeTree,n.id)).length; const avail=tree.nodes.filter(n=>!C.hasNode(state,activeTree,n.id)&&n.req.every(r=>C.hasNode(state,activeTree,r))).length;
+      body = `<p class="sub">${esc(tree.name)} · kupione ${bought}/${tree.nodes.length} · dostępne teraz ${avail} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}.</p>` +
         visibleNodes.map((node) => {
           const owned = C.hasNode(state, activeTree, node.id);
           const reqMet = node.req.every((r) => C.hasNode(state, activeTree, r));
@@ -9892,7 +9916,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     else if (action === "socket") { selectedSocket = id; renderPanel(); }
     else if (action === "select-module") { selectedModuleType = id; renderPanel(); }
     else if (action === "buy-module") handleResult(C.buyModule(state, id), "Moduł kupiony. Postaw go w gnieździe.");
-    else if (action === "place-module") handleResult(C.placeModule(state, selectedSocket, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił.");
+    else if (action === "place-module") { let sock=selectedSocket; if(state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
       const placed = state.placedModules[selectedSocket];
@@ -10593,9 +10617,7 @@ function initUiFinal(doc = document) {
     }
   }, true);
 
-  window.addEventListener("popstate", () => {
-    doc.querySelectorAll(".ui-sheet.open, .sheet.open, .panel.open").forEach((s) => s.classList.remove("open"));
-  });
+  // Back stack ma jednego właściciela: game.js (modal -> panel -> główna).
 }
 
 if (typeof document !== "undefined") {

@@ -124,9 +124,7 @@ export function initUiFinal(doc = document) {
     }
   }, true);
 
-  window.addEventListener("popstate", () => {
-    doc.querySelectorAll(".ui-sheet.open, .sheet.open, .panel.open").forEach((s) => s.classList.remove("open"));
-  });
+  // Back stack ma jednego właściciela: game.js (modal -> panel -> główna).
 }
 
 if (typeof document !== "undefined") {

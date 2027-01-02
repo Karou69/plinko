@@ -780,7 +780,12 @@
     return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   }
 
-  function refreshHUD() {
+  let _batteryAt=0;
+  function refreshBattery(){ const el=$("batteryLabel"); if(!el||Date.now()-_batteryAt<15000)return; _batteryAt=Date.now();
+    try{ if(window.PlinkoNative&&PlinkoNative.getBattery){const b=JSON.parse(PlinkoNative.getBattery()); el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%"; return;} }catch(e){}
+    if(typeof navigator!=="undefined"&&navigator.getBattery)navigator.getBattery().then(b=>{el.textContent=(b.charging?"⚡":"🔋")+" "+Math.round(b.level*100)+"%";}).catch(()=>{});
+  }
+  function refreshHUD() { refreshBattery();
     $("stageLabel").textContent = state.stage;
     $("signalLabel").textContent = state.signals + "/3";
     $("coinsLabel").textContent = fmt(state.coins);
@@ -1211,7 +1216,7 @@
       <button type="button" class="goal-btn" data-action="goal-open" data-tab="${goal.action.tab}">${esc(goal.action.label)} →</button>`;
     if (c) {
       el.innerHTML = `<div class="banner-inner"><div class="kicker">${esc(goal.kicker)} · ${c.boss ? "boss-kontrakt" : "aktywny kontrakt"} · stawka ${c.stake} monet</div>
-        <h2>${esc(c.title)}</h2><p>${esc(goal.desc)}</p>
+        <h2>${esc(goal.kicker.startsWith("Start")?goal.title:c.title)}</h2><p>${esc(goal.desc)}</p>
         <p><strong>${esc(contractProgressText(c))}</strong> · nagroda ${c.rewardCoins} monet + ${c.rewardParts} części</p>
         ${progressHtml}${chainHtml()}${recursionBarHtml()}
         <p class="next-unlock">${esc(goal.next)}</p></div>`;
@@ -1558,9 +1563,9 @@
       <h3>Generatory</h3>
       ${visibleGens.map((g) => {
         const owned = state.generators[g.id] || 0;
-        const cost = C.generatorCost(state, g.id);
+        const cost = C.generatorCost(state, g.id); const inc=C.generatorIncome?C.generatorIncome(state,g.id):{coinsPerSec:0,partsPerMin:0,perUnitCoins:g.coinsPerSec,perUnitParts:g.partsPerMin,mult:1};
         return `<div class="card"><h4>${g.icon} ${esc(g.name)} ${owned ? "×" + owned : ""}</h4><p>${esc(g.desc)}</p>
-          <div class="meta"><span class="pill">${g.coinsPerSec} monet/s${g.partsPerMin ? " · " + g.partsPerMin + " części/min" : ""}</span>
+          <div class="meta"><span class="pill">teraz ${inc.coinsPerSec.toFixed(2)} monet/s${inc.partsPerMin?" · "+inc.partsPerMin.toFixed(2)+" części/min":""} · sztuka ${inc.perUnitCoins.toFixed(2)}/s · offline ok. ${Math.round(inc.coinsPerSec*3600*C.offlineEfficiency(state))}/h</span>
           <span class="pill">Kamienie milowe ×2 przy 10/25/50/100</span></div>
           <button class="primary-btn" data-action="buy-generator" data-cost="${cost}" data-id="${g.id}" ${state.coins < cost ? "disabled" : ""}>
             ${state.coins < cost ? `Brakuje ${fmt(cost - state.coins)} monet` : `Kup ${esc(g.name)} za ${fmt(cost)} monet`}</button></div>`;
@@ -1651,7 +1656,7 @@
         const free = C.availableModuleCount(state, m.id);
         const cost = C.moduleCostParts(state, m.id);
         const locked = state.highestStage < m.unlockStage;
-        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · wolne ${free}/${owned}</h4><p>${esc(m.desc)}</p>
+        return `<div class="card"><h4>${m.icon} ${esc(m.name)} · posiadane ${owned} · wolne ${free} · postawione ${owned-free}</h4><p>${esc(m.desc)}</p>
           <div class="meta"><span class="pill">Koszt ${cost} części</span><span class="pill">HP ${C.moduleMaxHp(state, m.id)}</span>
           <span class="pill">Mistrzostwo ${C.masteryLevel(state, "modules", m.id)}</span></div>
           <button class="ghost-btn" data-action="select-module" data-id="${m.id}" ${selectedModuleType === m.id ? "disabled" : ""}>
@@ -1677,7 +1682,8 @@
     ];
     const tabsHtml = `<div class="tree-tabs">${treeDefs.map(([id, label, layerId]) => {
       const isUnlocked = unlocked(layerId);
-      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label}${isUnlocked ? "" : " 🔒"}</button>`;
+      const cnt=id==="build"?Object.keys(state.upgrades||{}).length+"/"+C.UPGRADE_PAIRS.length:((state.trees&&state.trees[id])||[]).length+"/"+(ownCat(C.TREES,id)?ownCat(C.TREES,id).nodes.length:0);
+      return `<button type="button" data-action="tree-tab" data-id="${id}" class="${activeTree === id ? "active" : ""} ${isUnlocked ? "" : "locked"}">${label} ${cnt}${isUnlocked ? "" : " 🔒"}</button>`;
     }).join("")}</div>`;
     const activeDef = treeDefs.find(([id]) => id === activeTree) || treeDefs[1];
     if (!unlocked(activeDef[2])) {
@@ -1705,7 +1711,8 @@
         return node.req.some((r) => C.hasNode(state, activeTree, r));
       });
       const hiddenCount = tree.nodes.length - visibleNodes.length;
-      body = `<p class="sub">${esc(tree.name)} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}. Pokazuję kupione, dostępne i najbliższe zablokowane węzły.</p>` +
+      const bought=tree.nodes.filter(n=>C.hasNode(state,activeTree,n.id)).length; const avail=tree.nodes.filter(n=>!C.hasNode(state,activeTree,n.id)&&n.req.every(r=>C.hasNode(state,activeTree,r))).length;
+      body = `<p class="sub">${esc(tree.name)} · kupione ${bought}/${tree.nodes.length} · dostępne teraz ${avail} · ${esc(tree.reset)} · masz ${fmt(balance)} ${esc(tree.currencyLabel)}.</p>` +
         visibleNodes.map((node) => {
           const owned = C.hasNode(state, activeTree, node.id);
           const reqMet = node.req.every((r) => C.hasNode(state, activeTree, r));
@@ -1884,7 +1891,7 @@
     else if (action === "socket") { selectedSocket = id; renderPanel(); }
     else if (action === "select-module") { selectedModuleType = id; renderPanel(); }
     else if (action === "buy-module") handleResult(C.buyModule(state, id), "Moduł kupiony. Postaw go w gnieździe.");
-    else if (action === "place-module") handleResult(C.placeModule(state, selectedSocket, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił.");
+    else if (action === "place-module") { let sock=selectedSocket; if(state.placedModules[sock]){const empty=C.SOCKETS.find(x=>!state.placedModules[x.id]); if(!empty){toast("Stół pełny 12/12. Zdejmij moduł, żeby postawić inny."); return;} sock=empty.id; selectedSocket=sock;} handleResult(C.placeModule(state, sock, selectedModuleType), "Moduł postawiony. Tor kulki się zmienił."); }
     else if (action === "remove-module") handleResult(C.removeModule(state, selectedSocket, false), "Moduł zdjęty.");
     else if (action === "scrap-module") {
       const placed = state.placedModules[selectedSocket];
