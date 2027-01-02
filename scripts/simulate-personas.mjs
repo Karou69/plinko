@@ -25,6 +25,7 @@ if(_unknown.length||!_wanted.size){
   process.exit(2);
 }
 const want=(id)=>_wanted.has(id);
+let bailoutCount=0,bailoutCoins=0;function bailout(s,floor){if(s.coins<floor){bailoutCoins+=floor-s.coins;bailoutCount++;s.coins=floor;}}
 const _t0=Date.now();
 console.log("Sekcje person: "+SECTION_IDS.filter(want).join(","));
 process.on("exit",(code)=>{if(code===0)console.log(`PERSONY WYBRANE OK (${SECTION_IDS.filter(want).join(",")}) w ${((Date.now()-_t0)/1000).toFixed(1)}s`);});
@@ -980,7 +981,7 @@ function runClausePersona(personaId,strategyId,seed,balls=105,clausesEnabled=tru
     if(result.recursionPending){decisions++;result=C.cashOutRecursion(s);}
     payouts.push(result.coins||0);
     s.heat=Math.max(5,Math.min(90,s.heat+(heatTarget-s.heat)*0.15+(rand()*2-1)*4));
-    if(s.coins<500)s.coins=500;
+    bailout(s,500);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.contractClauses.precedent));
   }
   function resultContractId(){return null;}
@@ -1120,7 +1121,7 @@ function runFactionPersona(personaId,strategyId,seed,balls=105,factionsEnabled=t
     if(result.recursionPending)result=C.cashOutRecursion(s);
     payouts.push(result.coins||0);
     s.heat=Math.max(5,Math.min(90,s.heat+(heatTarget-s.heat)*0.15+(rand()*2-1)*4));
-    if(s.coins<500)s.coins=500;
+    bailout(s,500);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.sparks));
   }
   const netCoins=(s.coins-coinsStart)+(s.parts-partsStart)*5;
@@ -1213,7 +1214,7 @@ function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=tr
   if(!factoryEnabled)C.setLayerEnabled(s,"factory",false);
   let decisions=3,interventions=0,negotiations=0,aimChanges=0,contracts=0;
   const board=C.createBoard(s),payouts=[];
-  const start={coins:s.coins,parts:s.parts,sparks:s.sparks,precedent:s.layers.contractClauses.precedent,biomass:s.layers.evolution.biomass};
+  const start={coins:s.coins,parts:s.parts,sparks:s.sparks,precedent:s.layers.contractClauses.precedent,biomass:s.layers.evolution.biomass,bailout:bailoutCoins};
   const chooseProfile=()=>{
     if(strat.profile!=="adaptive")return strat.profile;
     let best=null;
@@ -1288,7 +1289,7 @@ function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=tr
     if(result.recursionPending)result=C.cashOutRecursion(s);
     payouts.push(result.coins||0);
     s.heat=Math.max(5,Math.min(95,s.heat+(heatTarget-s.heat)*0.15+(rand()*2-1)*4));
-    if(s.coins<500)s.coins=500;
+    bailout(s,500);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.factory.brand));
   }
   // Dokończ partię w fazie decyzji, żeby wynik nie zależał od ucięcia horyzontu.
@@ -1297,7 +1298,7 @@ function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=tr
     C.applyFactoryChoice(s,b.defect?"scrap":"ship");decisions++;
   }
   const fc=s.layers.factory;
-  const net=(s.coins-start.coins)+(s.parts-start.parts)*5+(s.sparks-start.sparks)
+  const net=(s.coins-start.coins-(bailoutCoins-start.bailout))+(s.parts-start.parts)*5+(s.sparks-start.sparks)
     +(s.layers.contractClauses.precedent-start.precedent)*8
     +(s.layers.evolution.biomass-start.biomass)*8;
   const mean=net/balls;
@@ -1312,7 +1313,7 @@ function runFactoryPersona(personaId,strategyId,seed,balls=105,factoryEnabled=tr
     partsSpent:fc.partsSpent,precedentSpent:fc.precedentSpent,biomassSpent:fc.biomassSpent,
     standing:standingTotal,stdDev:Math.sqrt(variance)};
 }
-const P9_SEEDS=16,p9Best={},factoryWins={},factoryScores={};
+console.log(`P9 bailouty przed strategiami: ${bailoutCount} dopłat, ${bailoutCoins} monet`);const _p9t=Date.now();const P9_SEEDS=16,p9Best={},factoryWins={},factoryScores={};
 for(const id of Object.keys(P9_STRATEGIES)){factoryWins[id]=0;factoryScores[id]=[];}
 for(const personaId of Object.keys(PERSONAS)){
   const runs=[];for(let seed=1;seed<=P9_SEEDS;seed++)runs.push(runFactoryPersona(personaId,"adaptive",seed*104729+personaId.length*7919));
@@ -1351,7 +1352,7 @@ assert.ok(maxFactoryShare<=0.6,"jedna strategia P9 nie dominuje ponad 60% build�
 assert.ok(factoryWins.refuse>0,"odmowa/brak fabryki wygrywa część seedów");
 assert.ok(Object.values(p9Best).every(r=>r.batchesDone>=3&&r.decisions>5),"każda persona testuje partie aktywną serią");
 assert.ok(factoryDecOn>factoryDecOff+1,"ablacja fabryki zmienia decyzje");
-console.log("PERSONY P9 OK — werdykt wstępny: KEEP warunkowy fabryki stołów lite (nie final product, feel do testu z Puszkiem)");
+console.log(`P9 czas sekcji ${((Date.now()-_p9t)/1000).toFixed(1)}s, bailouty łącznie ${bailoutCount}/${bailoutCoins} monet (dopłaty nie są dochodem strategii)`);console.log("PERSONY P9 OK — werdykt wstępny: KEEP warunkowy fabryki stołów lite (nie final product, feel do testu z Puszkiem)");
 } // koniec sekcji p9
 
 if (want("p10")) {
@@ -1475,7 +1476,7 @@ function runDreamPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
     if(result.recursionPending)result=C.cashOutRecursion(s);
     payouts.push(result.coins||0);
     s.heat=Math.max(5,Math.min(95,s.heat+(heatTarget-s.heat)*0.15+(rand()*2-1)*4));
-    if(s.coins<500)s.coins=500;
+    bailout(s,500);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.dreams.lucidity));
   }
   if(layersEnabled&&s.layers.dreams.test&&s.layers.dreams.test.phase==="decision")dreamStep();
@@ -1605,7 +1606,7 @@ function runConstitutionPersona(personaId,strategyId,seed,balls=70,layersEnabled
       material:"standard",heatAtSettle:s.heat,automated:false,countsForContract:true,
       topologyEdges:edges,fieldCrossings:rand()<0.3?1:0});
     interventions+=s.layers.constitution.interventions+s.layers.time.interventions-beforeInterventions;
-    if(s.coins<500)s.coins=500;
+    bailout(s,500);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.layers.constitution.legitimacy));
   }
   const cn=s.layers.constitution,tm=s.layers.time;
@@ -1714,7 +1715,7 @@ function runCollapsePersona(personaId,strategyId,seed,balls=70,layersEnabled=tru
       material:"standard",heatAtSettle:s.heat,automated:false,countsForContract:true,
       topologyEdges:edges,fieldCrossings:rand()<0.3?1:0});
     interventions+=s.layers.collapse.interventions+s.layers.atlas.interventions-before;
-    if(s.coins<500)s.coins=500;
+    bailout(s,500);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
   }
   const cl=s.layers.collapse,at=s.layers.atlas;
@@ -1786,7 +1787,7 @@ function runMarketPersona(personaId,strategyId,seed,balls=70,layersEnabled=true)
   if(ctx===0){s.parts=10;s.coins=600;}
   if(!layersEnabled){C.setLayerEnabled(s,"market",false);C.setLayerEnabled(s,"weather",false);}
   let decisions=0,interventions=0;
-  const start={coins:s.coins,parts:s.parts,shards:s.layers.fields.shards};
+  const start={coins:s.coins,parts:s.parts,shards:s.layers.fields.shards,bailout:bailoutCoins};
   const step=()=>{
     if(!layersEnabled)return;
     const pv=C.previewMarket(s),wv=C.previewWeather(s);
@@ -1817,11 +1818,11 @@ function runMarketPersona(personaId,strategyId,seed,balls=70,layersEnabled=true)
       material:"standard",heatAtSettle:s.heat,automated:false,countsForContract:true,
       topologyEdges:[],fieldCrossings:rand()<0.3?1:0});
     interventions+=s.layers.market.interventions+s.layers.weather.interventions-before;
-    if(s.coins<300)s.coins=300;
+    bailout(s,300);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
   }
   const partsValue=ctx===0?40:25; // niedobor: czesc warta wiecej niz cena rynku
-  const net=(s.coins-start.coins)+(s.parts-start.parts)*partsValue+(s.layers.fields.shards-start.shards)*8; // odlamki kotwicy wycenione
+  const net=(s.coins-start.coins-(bailoutCoins-start.bailout))+(s.parts-start.parts)*partsValue+(s.layers.fields.shards-start.shards)*8; // odlamki kotwicy wycenione
   const score=net/balls-s.layers.market.failures*0.4-s.layers.weather.failures*0.4
     +s.layers.market.recoveries*0.2+s.layers.weather.recoveries*0.2;
   return{persona:personaId,strategy:strategyId,score,decisions,interventions,
@@ -1839,7 +1840,7 @@ for(let seed=1;seed<=P13_SEEDS;seed++)for(const personaId of Object.keys(PERSONA
 }
 const p13Avg=Object.fromEntries(Object.entries(p13Scores).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)/v.length]));
 const p13Optimum=Math.max(...Object.values(p13Avg));
-const p13Within130=Object.entries(p13Avg).filter(([,v])=>v>=p13Optimum/1.3).map(([k])=>k);
+const p13Within130=Object.entries(p13Avg).filter(([,v])=>v>=(p13Optimum>=0?p13Optimum/1.3:p13Optimum*1.3)).map(([k])=>k);
 console.log("Strategie P13 per seed×persona:",JSON.stringify(p13Wins),"/",P13_SEEDS*5,
   "średnie",JSON.stringify(Object.fromEntries(Object.entries(p13Avg).map(([k,v])=>[k,+v.toFixed(2)]))));
 console.log(`Strategie w 130% optimum: ${p13Within130.join(", ")} (${p13Within130.length}/6); odmowa wygrywa ${p13Wins.refuse}/80`);
@@ -1857,7 +1858,7 @@ assert.ok(p13Wins.refuse>=5,"trzymanie/brak rynku wygrywa >=5/80 seedów");
 assert.ok(p13Wins.buy>=3,"kupno okazji wygrywa >=3/80 seedów (Debug12)");
 assert.ok(p13Within130.length===6,"wszystkie strategie P13 w 130% optimum");
 assert.ok(p13DecOn>p13DecOff+1,"ablacja P13 zmienia decyzje");
-console.log("PERSONY P13 OK — KEEP warunkowy rynku i pogody (nie final product)");
+console.log(`P13 bailouty łącznie ${bailoutCount}/${bailoutCoins} monet`);console.log("PERSONY P13 OK — KEEP warunkowy rynku i pogody (nie final product)");
 } // koniec sekcji p13
 
 
@@ -1928,7 +1929,7 @@ function runOrbitsPersona(personaId,strategyId,seed,balls=70,layersEnabled=true)
       slotIndex:aimSlot,events:[],material:"standard",heatAtSettle:s.heat,automated:false,
       countsForContract:true,topologyEdges:edges,fieldCrossings:rand()<0.3?1:0});
     interventions+=s.layers.orbits.interventions+s.layers.echoes.interventions+s.layers.universes.interventions-before;
-    if(s.coins<300)s.coins=300;
+    bailout(s,300);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
   }
   const partsValue=ctx===0?14:6;
@@ -2043,7 +2044,7 @@ function runBossPersona(personaId,strategyId,seed,balls=70,layersEnabled=true){
       slotIndex:aimSlot,events:[],material:"standard",heatAtSettle:s.heat,automated:false,
       countsForContract:true,topologyEdges:[],fieldCrossings:rand()<0.3?1:0});
     interventions+=Math.max(0,br.interventions-before);
-    if(s.coins<300)s.coins=300;
+    bailout(s,300);
     assert.ok(Number.isFinite(s.coins)&&Number.isFinite(s.parts));
   }
   const br=s.layers.bossRegulator,partsValue=ctx<=1?14:6;

@@ -2428,8 +2428,9 @@
   save(true);
   requestAnimationFrame(frame);
 
-  // Hak testowy do weryfikacji headless; nie wpływa na rozgrywkę.
-  globalThis.__plinkoTest = {
+  globalThis.__plinkoCoins = () => state.coins;
+  // Hak testowy tylko gdy harness ustawi flagę przed startem; produkcja bez cheat API.
+  if (globalThis.__PLINKO_TEST_HOOK__) globalThis.__plinkoTest = {
     get state() { return state; },
     coins: () => state.coins,
     get balls() { return balls; },

@@ -67,7 +67,9 @@ const sandbox = {
   addEventListener() {},
   devicePixelRatio: 2
 };
+sandbox.__PLINKO_TEST_HOOK__ = true;
 sandbox.window = sandbox;
+sandbox.__PLINKO_TEST_HOOK__ = true;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 for (const script of scripts) vm.runInContext(script, sandbox, { filename: "bundle.js" });
