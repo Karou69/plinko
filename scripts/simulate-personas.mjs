@@ -1799,6 +1799,8 @@ function runMarketPersona(personaId,strategyId,seed,balls=70,layersEnabled=true)
       stance=(wv.forecast.current==="storm"||wv.forecast.current==="heatwave")&&s.heat>75?"shelter":
         (wv.forecast.current==="storm"||wv.forecast.current==="heatwave")?"ride":"none";
     }
+    // Debug12: kupno ma tozsamosc okazji/niedoboru, nie kupuje po kazdej cenie.
+    if(market==="buy"&&pv.prices.partsBuy>28&&s.parts>=20)market="refuse";
     if(C.applyMarketChoice(s,market).ok)decisions++;
     if(C.applyWeatherChoice(s,stance).ok)decisions++;
   };
@@ -1852,6 +1854,7 @@ console.log(`Ablacja rynku/pogody: wynik ${p13On.toFixed(2)} vs bez ${p13Off.toF
 assert.ok(p13Within130.length>=4,"co najmniej 4 strategie P13 w 130% optimum");
 assert.ok(Math.max(...Object.values(p13Wins))/80<=0.6,"jedna strategia P13 nie dominuje ponad 60%");
 assert.ok(p13Wins.refuse>=5,"trzymanie/brak rynku wygrywa >=5/80 seedów");
+assert.ok(p13Wins.buy>=3,"kupno okazji wygrywa >=3/80 seedów (Debug12)");
 assert.ok(p13Within130.length===6,"wszystkie strategie P13 w 130% optimum");
 assert.ok(p13DecOn>p13DecOff+1,"ablacja P13 zmienia decyzje");
 console.log("PERSONY P13 OK — KEEP warunkowy rynku i pogody (nie final product)");

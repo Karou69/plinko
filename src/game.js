@@ -33,7 +33,10 @@
     let raw = null;
     try { raw = localStorage.getItem(C.SAVE_KEY); } catch (_) {}
     let state;
-    const rawValid = (() => { try { const v=raw&&JSON.parse(raw); return !!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length>3; } catch (_) { return false; } })();
+    const rawValid = (() => { try { const v=raw&&JSON.parse(raw);
+      // Debug12: walidacja semantyczna - pusty/uszkodzony obiekt nie nadpisuje backupu A/B.
+      return !!v&&typeof v==="object"&&!Array.isArray(v)&&v.version===C.SAVE_VERSION
+        &&Number.isFinite(v.coins)&&Number.isFinite(v.parts)&&!!v.layers&&typeof v.layers==="object"; } catch (_) { return false; } })();
     if (raw && !rawValid) {
       // Uszkodzony zapis glowny: kopia do odzyskania + fallback na backup A/B,
       // nie cicha nowa gra, jesli backup istnieje.
@@ -100,7 +103,7 @@
       // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
       // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
       const prev = localStorage.getItem(C.SAVE_KEY);
-      if (prev && prev !== text) { try { const pv=JSON.parse(prev); if(pv&&typeof pv==="object"&&Object.keys(pv).length>3) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      if (prev && prev !== text) { try { const pv=JSON.parse(prev); if(pv&&typeof pv==="object"&&pv.version===C.SAVE_VERSION&&Number.isFinite(pv.coins)&&Number.isFinite(pv.parts)&&pv.layers&&typeof pv.layers==="object") localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
       try { localStorage.setItem(C.SAVE_KEY, text); }
       catch (_) {
         // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
@@ -1365,9 +1368,9 @@
     if(!cfg.enabled&&!wcfg.enabled)return `<h3>Rynek i pogoda</h3><div class="card"><p>Warstwy są wyłączone. Epoki czekają w archiwum.</p></div>${layerToggleHtml()}`;
     const pv=C.previewMarket(state),wv=C.previewWeather(state),pr=cfg.prices;
     const marketRows=`
-      <p><strong>Sprzedaż 5 części</strong> po ${pr.partsSell} monet/szt. = +${pr.partsSell*5} monet; następna epoka ${pr.nextSell} (${esc(pr.trend)}).
+      <p><strong>Sprzedaż 5 części</strong> po ${pr.partsSell} monet/szt. = +${pr.partsSell*5} monet; prognoza następnej epoki ~${pr.nextSell} ±6 (${esc(pr.trend)}).
       <button type="button" class="policy-btn" data-action="market-apply" data-id="sell" ${!(pv.ok&&pv.canSell)?"disabled":""}>Sprzedaj 5 części</button></p>
-      <p><strong>Kupno 5 części</strong> po ${pr.partsBuy} monet/szt. = -${pr.partsBuy*5} monet; następna epoka ${pr.nextBuy}.
+      <p><strong>Kupno 5 części</strong> po ${pr.partsBuy} monet/szt. = -${pr.partsBuy*5} monet; prognoza następnej epoki ~${pr.nextBuy} ±6.
       <button type="button" class="policy-btn" data-action="market-apply" data-id="buy" ${!(pv.ok&&pv.canBuy)?"disabled":""}>Kup 5 części</button></p>
       <p><strong>Zabezpieczenie</strong> ceny sprzedaży ${pr.partsSell} za 1 część; dopłata przy spadku ceny w następnej epoce.
       <button type="button" class="policy-btn" data-action="market-apply" data-id="hedge" ${cfg.hedge||state.parts<1?"disabled":""}>Zabezpiecz cenę</button></p>

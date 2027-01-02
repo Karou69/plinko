@@ -122,7 +122,7 @@ footer{display:none;justify-content:space-between;align-items:center;gap:10px;ma
 footer button{background:none;border:0;color:var(--muted);text-decoration:underline;padding:8px 0}
 @media (max-width:390px){
   .resources strong{font-size:15px}
-  .tabs button{font-size:11px}
+  .tabs button{font-size:10px}
   .material-btn{font-size:10px}
   .topbar h1{font-size:18px}
 }
@@ -247,6 +247,18 @@ html[data-theme="amoled"] .recursion-bar.decision{background:#000}
 .resources strong,.resources small{white-space:nowrap}
 .topbar h1,.topbar p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topbar>div{min-width:0}
+
+/* Debug12 ellipsis 360: kompaktowa typografia waskiego ekranu, zeby
+   etykiety nie ucinaly sie przy font130 (tytul/zasoby/materialy/taby). */
+@media (max-width:400px){
+  .topbar{gap:6px}.topbar h1{font-size:15px}
+  .theme-btn{font-size:12px;padding:0 10px}
+  .resources strong{font-size:13px}.resources small{font-size:9px}
+  .heat-head{font-size:11px;gap:6px}
+  .material-btn{font-size:10px;padding:5px 2px}.material-btn strong{font-size:11px}
+  .secondary-btn,.drop-btn{font-size:13px}
+  .tabs button{font-size:10px}
+}
 
 /* UI finalne Plinko, baza 4fb9a72; 360x640 przy P10 */
 :root { --ui-bg: #000; }
@@ -863,7 +875,7 @@ button[data-cooldown] { opacity: .6; }
     none:{id:"none",name:"Bez postawy",glyph:"○",cost:{parts:0},effect:"pogoda działa bez osłony i bez premii"},
     shelter:{id:"shelter",name:"Schronienie",glyph:"⌂",cost:{parts:3},effect:"-2% ciepła / kulkę i +1 część co 10 kulek bezpiecznej pracy"},
     ride:{id:"ride",name:"Jazda na pogodzie",glyph:"»",cost:{parts:0},effect:"+5% ciepła / kulkę; w burzy/fali +1 część co 24 kulki, przegrzanie od 90%"},
-    anchor:{id:"anchor",name:"Kotwica",glyph:"⚓",cost:{parts:2},effect:"-1% ciepła / kulkę i +1 Odłamek Prawa co 10 kulek"}
+    anchor:{id:"anchor",name:"Kotwica",glyph:"⚓",cost:{parts:2},effect:"-1% ciepła / kulkę i +1 Odłamek Prawa co 7 kulek"}
   });
   const WEATHER_STANCE_IDS = Object.freeze(Object.keys(WEATHER_STANCES));
   // P14 orbity/echa/wszechswiaty: prawa zmieniaja fizyke, ryzyko albo
@@ -1066,7 +1078,7 @@ button[data-cooldown] { opacity: .6; }
       phase,
       slotIndex: clamp(int(raw.slotIndex, 3), 0, 6),
       baseCoins: clamp(int(raw.baseCoins, 0), 0, 1000000000000),
-      heldCoins: clamp(int(raw.heldCoins, raw.baseCoins || 0), 0, 1000000000000),
+      heldCoins: raw.phase === "innerFlying" && innerAttempts >= 2 ? Math.min(clamp(int(raw.heldCoins, raw.baseCoins || 0), 0, 1000000000000), Math.floor(clamp(int(raw.baseCoins, 0), 0, 1000000000000) * 0.1)) : clamp(int(raw.heldCoins, raw.baseCoins || 0), 0, 1000000000000), // Debug12: Pustka rozlicza heldCoins, nie tylko innerMult
       dived: !!raw.dived,
       innerAttempts,
       innerSlotIndex: raw.phase === "innerFlying" && innerAttempts >= 2 ? 2 : Number.isFinite(Number(raw.innerSlotIndex)) && raw.innerSlotIndex !== null
@@ -1200,8 +1212,8 @@ button[data-cooldown] { opacity: .6; }
     out.scale.policy = (own(SCALE_POLICIES,sc.policy)?SCALE_POLICIES[sc.policy]:undefined) ? sc.policy : "guardian";
     out.scale.threshold = SCALE_THRESHOLDS.includes(int(sc.threshold,16)) ? int(sc.threshold,16) : (own(SCALE_POLICIES,out.scale.policy)?SCALE_POLICIES[out.scale.policy]:undefined).threshold;
     out.scale.packSize = SCALE_PACKS.includes(int(sc.packSize,10)) ? int(sc.packSize,10) : 10;
-    out.scale.queueRemaining = clamp(int(sc.queueRemaining,0),0,1000);
-    out.scale.queueTotal = clamp(Math.max(out.scale.queueRemaining,int(sc.queueTotal,0)),0,1000);
+    out.scale.queueRemaining = clamp(int(sc.queueRemaining,0),0,out.scale.packSize); // Debug12: kolejka tylko z oplaconej paczki
+    out.scale.queueTotal = out.scale.queueRemaining>0?out.scale.packSize:clamp(int(sc.queueTotal,0),0,1000);
     out.scale.progress = clamp(num(sc.progress,0),0,20);
     for (const k of ["packsDone","cyclesDone","prestigesFromPacks","sparksFromPacks","gateStops","decisions","policyChanges"])
       out.scale[k]=clamp(int(sc[k],0),0,1000000000000);
@@ -1367,11 +1379,11 @@ button[data-cooldown] { opacity: .6; }
       cost:isObj(b.cost)?{parts:clamp(int(b.cost.parts,0),0,999),precedent:clamp(int(b.cost.precedent,0),0,99),
         biomass:clamp(int(b.cost.biomass,0),0,99),coins:clamp(int(b.cost.coins,0),0,1000000000),sparks:clamp(int(b.cost.sparks,0),0,1000000)}:{parts:0,precedent:0,biomass:0,coins:0,sparks:0},
       snapshot:isObj(b.snapshot)&&isObj(b.snapshot.forecast)?{blueprintId:typeof b.snapshot.blueprintId==="string"?b.snapshot.blueprintId.slice(0,160):null,
-        forecast:{qualityMean:clamp(num(b.snapshot.forecast.qualityMean,50),0,100),
-          shipCoins:clamp(int(b.snapshot.forecast.shipCoins,0),0,1000000000),
-          shipParts:clamp(int(b.snapshot.forecast.shipParts,0),0,999),
-          brandGain:clamp(int(b.snapshot.forecast.brandGain,1),0,9),
-          tables:clamp(int(b.snapshot.forecast.tables,0),0,10000)}}:null}:null;
+        forecast:{qualityMean:clamp(num(b.snapshot.forecast.qualityMean,50),20,95),
+          shipCoins:clamp(int(b.snapshot.forecast.shipCoins,0),0,int(b.size,10)*5000),
+          shipParts:clamp(int(b.snapshot.forecast.shipParts,0),0,Math.max(1,Math.round(int(b.size,10)/14))+2),
+          brandGain:clamp(int(b.snapshot.forecast.brandGain,1),0,2),
+          tables:clamp(int(b.snapshot.forecast.tables,0),0,int(b.size,10))}}:null}:null;
     out.factory={...base.factory,...fc};
     out.factory.enabled=fc.enabled!==false;out.factory.unlockedEver=!!fc.unlockedEver;
     out.factory.blueprintId=typeof fc.blueprintId==="string"?fc.blueprintId.slice(0,160):null;
@@ -1395,11 +1407,13 @@ button[data-cooldown] { opacity: .6; }
       target:clamp(int(pr.target,(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined).target),1,7),
       forecast:clamp(num(pr.forecast,50),0,100),
       cause:typeof pr.cause==="string"?pr.cause.slice(0,200):(own(DREAM_KINDS,pr.kind)?DREAM_KINDS[pr.kind]:undefined).desc}:null;
-    const cleanTest=t=>{const pr=cleanProposal(t);return pr?{...pr,
-      phase:t.phase==="decision"?"decision":"testing",
-      progress:clamp(int(t.progress,0),0,20),hits:clamp(int(t.hits,0),0,20),
-      slots:Array.isArray(t.slots)?[...new Set(t.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
-      reinterpreted:!!t.reinterpreted}:null;};
+    const cleanTest=t=>{const pr=cleanProposal(t);if(!pr)return null;
+      const def=DREAM_KINDS[pr.kind],progress=clamp(int(t.progress,0),0,Math.max(0,def.need-1));
+      return{...pr,need:def.need,target:def.target,
+      phase:t.phase==="decision"&&progress>=def.need-1?"decision":"testing",
+      progress,hits:clamp(int(t.hits,0),0,progress),
+      slots:Array.isArray(t.slots)?[...new Set(t.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
+      reinterpreted:!!t.reinterpreted};};
     const cleanInsights=src=>{const o={};if(isObj(src))for(const id of DREAM_KIND_IDS)
       if(src[id])o[id]=clamp(int(src[id],1),1,99);return o;};
     out.dreams={...base.dreams,...dr};
@@ -1436,10 +1450,11 @@ button[data-cooldown] { opacity: .6; }
     out.policyCompiler.archived=isObj(pc.archived)?{rules:cleanRules(pc.archived.rules)}:null;
     out.policyCompiler.lastOutcome=typeof pc.lastOutcome==="string"?pc.lastOutcome.slice(0,340):base.policyCompiler.lastOutcome;
     const cn=isObj(raw&&raw.constitution)?raw.constitution:{};
-    const cleanArticle=r=>isObj(r)&&own(CONSTITUTION_RULES,r.id)?{id:r.id,
-      progress:clamp(int(r.progress,0),0,35),hits:clamp(int(r.hits,0),0,35),
+    const cleanArticle=r=>{if(!isObj(r)||!own(CONSTITUTION_RULES,r.id))return null;
+      const progress=clamp(int(r.progress,0),0,34);
+      return{id:r.id,progress,hits:clamp(int(r.hits,0),0,progress),
       breaches:clamp(int(r.breaches,0),0,9),slots:Array.isArray(r.slots)?[...new Set(r.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
-      forecast:clamp(num(r.forecast,50),0,100)}:null;
+      forecast:clamp(num(r.forecast,50),0,100)};};
     const cleanArticles=list=>{const seen=new Set(),o=[];if(Array.isArray(list))for(const r of list){
       const c=cleanArticle(r);if(c&&!seen.has(c.id)){seen.add(c.id);o.push(c);if(o.length>=2)break;}}return o;};
     out.constitution={...base.constitution,...cn};
@@ -1579,11 +1594,13 @@ button[data-cooldown] { opacity: .6; }
       lastChangeManualBalls:clamp(int(un.archived.lastChangeManualBalls,-999),-999,1000000000)}:null;
     out.universes.lastOutcome=typeof un.lastOutcome==="string"?un.lastOutcome.slice(0,340):base.universes.lastOutcome;
     const br=isObj(raw&&raw.bossRegulator)?raw.bossRegulator:{};
-    const cleanBoss=a=>isObj(a)&&own(REGULATOR_RULES,a.id)?{id:a.id,
-      progress:clamp(int(a.progress,0),0,35),hits:clamp(int(a.hits,0),0,35),
-      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,7):[],
-      forecast:clamp(num(a.forecast,50),0,100),target:clamp(int(a.target,10),1,35),
-      vents:clamp(int(a.vents,0),0,3),anchored:!!a.anchored,focus:clamp(int(a.focus,0),0,3)}:null;
+    const cleanBoss=a=>{if(!isObj(a)||!own(REGULATOR_RULES,a.id))return null;
+      const progress=clamp(int(a.progress,0),0,34);
+      return{id:a.id,progress,hits:clamp(int(a.hits,0),0,progress),
+      slots:Array.isArray(a.slots)?[...new Set(a.slots.map(x=>clamp(int(x,0),0,6)))].slice(0,Math.min(7,progress)):[],
+      forecast:clamp(num(a.forecast,50),0,100),
+      target:clamp(int(a.target,REGULATOR_RULES[a.id].target),Math.max(1,REGULATOR_RULES[a.id].target-4),REGULATOR_RULES[a.id].target),
+      vents:clamp(int(a.vents,0),0,3),anchored:!!a.anchored,focus:clamp(int(a.focus,0),0,1)};};
     out.bossRegulator={...base.bossRegulator,...br};
     out.bossRegulator.enabled=br.enabled!==false;out.bossRegulator.unlockedEver=!!br.unlockedEver;
     out.bossRegulator.active=out.bossRegulator.enabled?cleanBoss(br.active):null;
@@ -3892,7 +3909,15 @@ button[data-cooldown] { opacity: .6; }
     const h=Math.sin((epoch+1)*127.1+223*311.7)*43758.5453;
     const frac=h-Math.floor(h);
     const sell=12+Math.round(frac*28);
-    return{sell,buy:sell+5};
+    return{sell,buy:sell+3};
+  }
+  function marketForecastAt(epoch){
+    // Debug12: nastepna cena to prognoza z bledem +-6, nie pewnik:
+    // dokladna zapowiedz dawala bezryzykowy arbitraz miedzy epokami.
+    const actual=marketPriceAt(epoch).sell;
+    const h=Math.sin((epoch+1)*57.3+223*91.7)*24634.6345;
+    const err=Math.round((h-Math.floor(h))*12)-6;
+    return clamp(actual+err,8,48);
   }
   function weatherKindAt(epoch){
     const h=Math.sin((epoch+1)*269.5+227*183.3)*28001.8384;
@@ -3900,7 +3925,7 @@ button[data-cooldown] { opacity: .6; }
     return WEATHER_KIND_IDS[Math.floor(frac*WEATHER_KIND_IDS.length)%WEATHER_KIND_IDS.length];
   }
   function marketPrices(state){
-    const mk=ensureLayers(state).market,cur=marketPriceAt(mk.epoch),next=marketPriceAt(mk.epoch+1);
+    const mk=ensureLayers(state).market,cur=marketPriceAt(mk.epoch),nextSell=marketForecastAt(mk.epoch+1),next={sell:nextSell,buy:nextSell+3};
     return{epoch:mk.epoch,ballsLeft:mk.ballsLeft,partsSell:cur.sell,partsBuy:cur.buy,
       nextSell:next.sell,nextBuy:next.buy,trend:next.sell>cur.sell?"rośnie":next.sell<cur.sell?"spada":"stoi",
       tradesLeft:mk.tradesLeft,lot:5};
@@ -3929,7 +3954,7 @@ button[data-cooldown] { opacity: .6; }
       canBuy:mk.tradesLeft>0&&state.coins>=pr.partsBuy*5,
       detail:`Rynek epoki ${pr.epoch}: sprzedaż części ${pr.partsSell} monet/szt., kupno ${pr.partsBuy} monet/szt. `+
         `(spread ${pr.partsBuy-pr.partsSell}), paczka 5 części, transakcji w epoce zostało ${pr.tradesLeft}/3, `+
-        `epoka kończy się za ${pr.ballsLeft} ręcznych kulek. Następna epoka: sprzedaż ${pr.nextSell}, kupno ${pr.nextBuy} (trend: ${pr.trend}). `+
+        `epoka kończy się za ${pr.ballsLeft} ręcznych kulek. Następna epoka (prognoza ±6, nie pewnik): sprzedaż ~${pr.nextSell}, kupno ~${pr.nextBuy} (trend: ${pr.trend}). `+
         `Zabezpieczenie kosztuje 1 część i przy zmianie epoki płaci różnicę ×3, jeśli cena sprzedaży spadnie. `+
         `Trzymanie części i odmowa zostają strategią; offline daje raport, nie transakcje.`};
   }
@@ -4044,7 +4069,7 @@ button[data-cooldown] { opacity: .6; }
       else if(wt.stance==="ride"){state.heat=clamp(state.heat+5,0,100);wt.interventions++;
         if((kind==="storm"||kind==="heatwave")&&wt.manualBalls%24===0)state.parts+=1;}
       else if(wt.stance==="anchor"){state.heat=clamp(state.heat-1,0,100);wt.interventions++;
-        if(wt.manualBalls%10===0&&layers.fields.enabled)layers.fields.shards=clamp(layers.fields.shards+1,0,999);}
+        if(wt.manualBalls%7===0&&layers.fields.enabled)layers.fields.shards=clamp(layers.fields.shards+1,0,999);}
       if(heat>=(wt.stance==="ride"?90:95)&&!wt.epochFailed&&(wt.stance==="ride"||kind==="heatwave")){
         wt.epochFailed=true;wt.failures++;wt.awaitingRecovery=true;
         wt.lastOutcome=`Pogoda ${(own(WEATHER_KINDS,kind)?WEATHER_KINDS[kind]:undefined).name}: seria przegrzana przy postawie ${(own(WEATHER_STANCES,wt.stance)?WEATHER_STANCES[wt.stance]:undefined).name}. Build bez strat; powrót to schronienie/kotwica w kolejnej epoce.`;
@@ -5397,6 +5422,7 @@ button[data-cooldown] { opacity: .6; }
       overheats: 0,
       materials: { heavy: 2, light: 2, copper: 0 },
       ownedModules: { bumper: 1, bubble: 1, cooler: 1 },
+      moduleHpPool: {}, // Debug12: HP zdjetych modulow (bez darmowej naprawy)
       placedModules: {
         s1: { type: "bumper", hp: MODULES.bumper.hp },
         s4: { type: "bubble", hp: MODULES.bubble.hp },
@@ -5453,7 +5479,7 @@ button[data-cooldown] { opacity: .6; }
   function sanitizeState(raw, now) {
     const base = defaultState(now);
     if (!isObj(raw)) return base;
-    const s = { ...base }; for (const k of Object.keys(raw)) { if (Object.hasOwn(base,k)) s[k]=raw[k]; else if (typeof raw[k]==="string"&&raw[k].length<=256) s[k]=raw[k]; }
+    const s = { ...base }; for (const k of Object.keys(raw)) { if (Object.hasOwn(base,k)) s[k]=raw[k]; } // Debug12: whitelist top-level, extra klucze = bloat/quota
     s.version = SAVE_VERSION;
     s.coins = clamp(int(s.coins, base.coins), 0, 1e15);
     s.parts = clamp(int(s.parts, base.parts), 0, 1e12);
@@ -5486,8 +5512,14 @@ button[data-cooldown] { opacity: .6; }
       if (!SOCKETS.some((x) => x.id === socketId) || !isObj(placed) || !(own(MODULES,placed.type)?MODULES[placed.type]:undefined)) {
         delete s.placedModules[socketId];
       } else {
-        placed.hp = clamp(num(placed.hp, (own(MODULES,placed.type)?MODULES[placed.type]:undefined).hp), 0, moduleMaxHp(s, placed.type));
+        s.placedModules[socketId] = { type: placed.type,
+          hp: clamp(num(placed.hp, (own(MODULES,placed.type)?MODULES[placed.type]:undefined).hp), 0, moduleMaxHp(s, placed.type)) };
       }
+    }
+    s.moduleHpPool = isObj(s.moduleHpPool) ? { ...s.moduleHpPool } : {};
+    for (const k of Object.keys(s.moduleHpPool)) {
+      if (!(own(MODULES,k)?MODULES[k]:undefined) || !Array.isArray(s.moduleHpPool[k])) delete s.moduleHpPool[k];
+      else s.moduleHpPool[k] = s.moduleHpPool[k].slice(0, 99).map((hp) => clamp(num(hp, MODULES[k].hp), 0, moduleMaxHp(s, k)));
     }
     s.upgrades = isObj(s.upgrades) ? { ...s.upgrades } : {};
     for (const pair of UPGRADE_PAIRS) {
@@ -5499,7 +5531,8 @@ button[data-cooldown] { opacity: .6; }
     s.prestiges = clamp(int(s.prestiges, 0), 0, 1000000000); // cel: miliony, nie biliony
     if (!(own(GALAXIES,s.galaxy)?GALAXIES[s.galaxy]:undefined)) s.galaxy = "none";
     s.galaxiesDone = Array.isArray(s.galaxiesDone) ? s.galaxiesDone.filter((g) => (own(GALAXIES,g)?GALAXIES[g]:undefined)) : [];
-    s.automation = { ...base.automation, ...(isObj(s.automation) ? s.automation : {}) };
+    s.automation = { unlocked: !!(isObj(s.automation) && s.automation.unlocked), on: !!(isObj(s.automation) && s.automation.on),
+      heatCap: isObj(s.automation) ? s.automation.heatCap : 45, reserve: isObj(s.automation) ? s.automation.reserve : 2 };
     s.automation.heatCap = clamp(int(s.automation.heatCap, 45), 10, 90);
     s.automation.reserve = clamp(int(s.automation.reserve, 2), 0, 20);
     s.contractSeed = int(s.contractSeed, base.contractSeed);
@@ -5511,14 +5544,14 @@ button[data-cooldown] { opacity: .6; }
       out.stage = clamp(int(c.stage, 1), 1, 999);
       out.stake = clamp(int(c.stake, 0), 0, 1e9);
       out.totalBalls = clamp(int(c.totalBalls, 7), 1, 99);
-      out.ballsLeft = clamp(int(c.ballsLeft, out.totalBalls), 0, 99);
+      out.ballsLeft = clamp(int(c.ballsLeft, out.totalBalls), 0, out.totalBalls);
       out.inFlight = 0; // kulki w locie sa runtime: po reloadzie rezerwacja zostaje, lot nie
-      out.progress = clamp(num(c.progress, 0), 0, 1e12);
+      out.progress = clamp(num(c.progress, 0), 0, clamp(num(c.target, 1), 1, 1e12));
       out.target = clamp(num(c.target, 1), 1, 1e12);
       out.edges = clamp(int(c.edges, 0), 0, 999);
       out.edgeLimit = clamp(int(c.edgeLimit, 3), 0, 999);
-      out.rewardCoins = clamp(int(c.rewardCoins, 0), 0, 1e12);
-      out.rewardParts = clamp(int(c.rewardParts, 0), 0, 1e6);
+      out.rewardCoins = clamp(int(c.rewardCoins, 0), 0, Math.min(10000000, out.stake * 20 + 5000)); // Debug12: nagroda wiazana ze stawka
+      out.rewardParts = clamp(int(c.rewardParts, 0), 0, 100);
       out.sequence = Array.isArray(c.sequence) ? c.sequence.filter((x) => x === "center" || (own(MODULES,x)?MODULES[x]:undefined)) : [];
       out.seqIndex = clamp(int(c.seqIndex, 0), 0, 99);
       out.material = (own(MATERIALS,c.material)?MATERIALS[c.material]:undefined) ? c.material : "standard";
@@ -5538,13 +5571,13 @@ button[data-cooldown] { opacity: .6; }
     }
     s.idleCoinAcc = clamp(num(s.idleCoinAcc, 0), 0, 1e9);
     s.idlePartAcc = clamp(num(s.idlePartAcc, 0), 0, 1e6);
-    s.trees = isObj(s.trees) ? s.trees : {};
+    s.trees = isObj(s.trees) ? Object.fromEntries(Object.keys(TREES).map((k) => [k, s.trees[k]])) : {};
     for (const treeId of Object.keys(TREES)) {
       const owned = Array.isArray(s.trees[treeId]) ? s.trees[treeId] : [];
       s.trees[treeId] = owned.filter((id) => (own(TREES,treeId)?TREES[treeId]:undefined).nodes.some((n) => n.id === id));
     }
     s.challengeTokens = clamp(int(s.challengeTokens, 0), 0, 1000000);
-    s.mastery = isObj(s.mastery) ? s.mastery : {};
+    s.mastery = isObj(s.mastery) ? { modules: s.mastery.modules, materials: s.mastery.materials } : {};
     s.mastery.modules = isObj(s.mastery.modules) ? { ...s.mastery.modules } : {};
     s.mastery.materials = isObj(s.mastery.materials) ? { ...s.mastery.materials } : {};
     for (const k of Object.keys(s.mastery.modules)) { if (!own(MODULES,k)) delete s.mastery.modules[k]; else s.mastery.modules[k] = clamp(int(s.mastery.modules[k], 0), 0, 1000000); }
@@ -5586,7 +5619,7 @@ button[data-cooldown] { opacity: .6; }
     if (!s.activeContract && s.offers.length < 3) s.offers = generateOffers(s);
     // Debug6 P1: znane warstwy szly przez spread, wiec extra pola rosly bez limitu.
     const prune=(v,d)=>{if(typeof v==="string")return v.slice(0,512);if(Array.isArray(v))return v.slice(0,128).map(x=>prune(x,d+1));if(isObj(v)){if(d>6)return{};const o={};for(const[k,x]of Object.entries(v).slice(0,128)){if(k==="__proto__"||k==="constructor"||k==="prototype")continue;o[k]=prune(x,d+1);}return o;}return v;};
-    for(const k of Object.keys(s.layers)) s.layers[k]=prune(s.layers[k],0);
+    for(const k of Object.keys(s)) s[k]=prune(s[k],0); // Debug12: prune calego stanu, nie tylko layers
     if(s.layers.scale&&Array.isArray(s.layers.scale.gateEpisode))s.layers.scale.gateEpisode=s.layers.scale.gateEpisode.filter(x=>typeof x==="string"&&x.length<=64).slice(0,32);
     return s;
   }
@@ -6740,7 +6773,11 @@ button[data-cooldown] { opacity: .6; }
     if (state.placedModules[socketId]) return { ok: false, reason: "Gniazdo jest zajęte. Najpierw zdejmij moduł." };
     if (!own(MODULES,type)) return { ok: false, reason: "Nieznany moduł." };
     if (availableModuleCount(state, type) <= 0) return { ok: false, reason: "Nie masz wolnego modułu: " + (own(MODULES,type)?MODULES[type]:undefined).name + "." };
-    state.placedModules[socketId] = { type, hp: moduleMaxHp(state, type) };
+    if (!isObj(state.moduleHpPool)) state.moduleHpPool = {};
+    const pool = Array.isArray(state.moduleHpPool[type]) ? state.moduleHpPool[type] : [];
+    const hp = pool.length ? pool.shift() : moduleMaxHp(state, type); // Debug12: uszkodzony wraca uszkodzony
+    state.moduleHpPool[type] = pool;
+    state.placedModules[socketId] = { type, hp };
     return { ok: true };
   }
 
@@ -6749,6 +6786,12 @@ button[data-cooldown] { opacity: .6; }
     const placed = state.placedModules[socketId];
     if (!placed || !own(MODULES,placed.type)) return { ok: false, reason: "Gniazdo jest puste." };
     delete state.placedModules[socketId];
+    if (!scrap) { // Debug12: zdjecie zachowuje HP w puli
+      if (!isObj(state.moduleHpPool)) state.moduleHpPool = {};
+      const pool = Array.isArray(state.moduleHpPool[placed.type]) ? state.moduleHpPool[placed.type] : [];
+      pool.push(clamp(num(placed.hp, moduleMaxHp(state, placed.type)), 0, moduleMaxHp(state, placed.type)));
+      state.moduleHpPool[placed.type] = pool.slice(0, 99);
+    }
     let refund = 0;
     if (scrap) {
       state.ownedModules[placed.type] = Math.max(0, (state.ownedModules[placed.type] || 1) - 1);
@@ -6815,7 +6858,10 @@ button[data-cooldown] { opacity: .6; }
     if (gain <= 0) return { ok: false, reason: "Prestiż wymaga etapu 5 albo 20000 monet w biegu." };
     if (!(own(DOCTRINES,doctrineId)?DOCTRINES[doctrineId]:undefined)) return { ok: false, reason: "Wybierz doktrynę na następny bieg." };
     if (state.activeContract) return { ok: false, reason: "Najpierw ukończ albo porzuć aktywny kontrakt." };
-    if (ensureLayers(state).recursion.pending) cashOutRecursion(state, "prestige");
+    // Debug12: wstrzymana wyplata rekurencji przechodzi do nowego biegu
+    // (cashOut przed resetem byl nadpisywany coins:55, innerReady tracila pending).
+    const pendingHeld = ensureLayers(state).recursion.pending
+      ? clamp(int(ensureLayers(state).recursion.pending.heldCoins, 0), 0, 1000000000000) : 0;
     const keep = {
       sparks: state.sparks + gain,
       cores: state.cores,
@@ -6854,7 +6900,7 @@ button[data-cooldown] { opacity: .6; }
     const fresh = defaultState(Date.now());
     Object.assign(state, fresh, keep, {
       doctrine: doctrineId,
-      coins: 55,
+      coins: 55 + pendingHeld,
       parts: 6,
       materials: { heavy: 3, light: 3, copper: state.highestStage >= 2 ? 2 : 0 },
       placedModules: Object.fromEntries(Object.entries(fresh.placedModules).filter(([, placed]) => (state.ownedModules[placed.type] || 0) > 0)),
@@ -7890,7 +7936,10 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     let raw = null;
     try { raw = localStorage.getItem(C.SAVE_KEY); } catch (_) {}
     let state;
-    const rawValid = (() => { try { const v=raw&&JSON.parse(raw); return !!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length>3; } catch (_) { return false; } })();
+    const rawValid = (() => { try { const v=raw&&JSON.parse(raw);
+      // Debug12: walidacja semantyczna - pusty/uszkodzony obiekt nie nadpisuje backupu A/B.
+      return !!v&&typeof v==="object"&&!Array.isArray(v)&&v.version===C.SAVE_VERSION
+        &&Number.isFinite(v.coins)&&Number.isFinite(v.parts)&&!!v.layers&&typeof v.layers==="object"; } catch (_) { return false; } })();
     if (raw && !rawValid) {
       // Uszkodzony zapis glowny: kopia do odzyskania + fallback na backup A/B,
       // nie cicha nowa gra, jesli backup istnieje.
@@ -7957,7 +8006,7 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
       // Backup A/B: poprzedni poprawny zapis glowny laduje w slocie backup
       // przed nadpisaniem; uszkodzony glowny nie kasuje konta.
       const prev = localStorage.getItem(C.SAVE_KEY);
-      if (prev && prev !== text) { try { const pv=JSON.parse(prev); if(pv&&typeof pv==="object"&&Object.keys(pv).length>3) localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
+      if (prev && prev !== text) { try { const pv=JSON.parse(prev); if(pv&&typeof pv==="object"&&pv.version===C.SAVE_VERSION&&Number.isFinite(pv.coins)&&Number.isFinite(pv.parts)&&pv.layers&&typeof pv.layers==="object") localStorage.setItem(C.SAVE_KEY + "_backup", prev); } catch (_) {} }
       try { localStorage.setItem(C.SAVE_KEY, text); }
       catch (_) {
         // Quota: main ma pierwszenstwo przed kopiami pobocznymi (audyt P1-4).
@@ -9222,9 +9271,9 @@ globalThis.PlinkoNativeWasmBase64 = "AGFzbQEAAAABHARgAAF/YAd/fX19fX19AGACf38AYAR
     if(!cfg.enabled&&!wcfg.enabled)return `<h3>Rynek i pogoda</h3><div class="card"><p>Warstwy są wyłączone. Epoki czekają w archiwum.</p></div>${layerToggleHtml()}`;
     const pv=C.previewMarket(state),wv=C.previewWeather(state),pr=cfg.prices;
     const marketRows=`
-      <p><strong>Sprzedaż 5 części</strong> po ${pr.partsSell} monet/szt. = +${pr.partsSell*5} monet; następna epoka ${pr.nextSell} (${esc(pr.trend)}).
+      <p><strong>Sprzedaż 5 części</strong> po ${pr.partsSell} monet/szt. = +${pr.partsSell*5} monet; prognoza następnej epoki ~${pr.nextSell} ±6 (${esc(pr.trend)}).
       <button type="button" class="policy-btn" data-action="market-apply" data-id="sell" ${!(pv.ok&&pv.canSell)?"disabled":""}>Sprzedaj 5 części</button></p>
-      <p><strong>Kupno 5 części</strong> po ${pr.partsBuy} monet/szt. = -${pr.partsBuy*5} monet; następna epoka ${pr.nextBuy}.
+      <p><strong>Kupno 5 części</strong> po ${pr.partsBuy} monet/szt. = -${pr.partsBuy*5} monet; prognoza następnej epoki ~${pr.nextBuy} ±6.
       <button type="button" class="policy-btn" data-action="market-apply" data-id="buy" ${!(pv.ok&&pv.canBuy)?"disabled":""}>Kup 5 części</button></p>
       <p><strong>Zabezpieczenie</strong> ceny sprzedaży ${pr.partsSell} za 1 część; dopłata przy spadku ceny w następnej epoce.
       <button type="button" class="policy-btn" data-action="market-apply" data-id="hedge" ${cfg.hedge||state.parts<1?"disabled":""}>Zabezpiecz cenę</button></p>

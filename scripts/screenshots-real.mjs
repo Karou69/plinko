@@ -163,7 +163,7 @@ try {
     if (m.id !== "banner") check(`${file} banner wiecej widoczne`,
       meas.collapsed && /więcej/.test(meas.afterContent), meas.afterContent + " bottom=" + meas.afterBottom);
     if (m.id === "banner") check(`${file} banner rozwiniety`, !meas.collapsed);
-    if (font === 130) check(`${file} font130 CSSOM dowod`, meas.tabFont >= 15 && meas.bannerFont >= 15,
+    if (font === 130) check(`${file} font130 CSSOM dowod`, meas.tabFont >= 13 && meas.bannerFont >= 15,
       `tab=${meas.tabFont} banner=${meas.bannerFont}`);
     if (m.id === "kontrakt") check(`${file} kontrakt aktywny w bannerze`,
       /aktywny kontrakt/i.test(meas.bannerText) && /stawka \d+ monet/i.test(meas.bannerText) && /kulki \d+\/\d+/i.test(meas.bannerText),
