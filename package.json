@@ -1,6 +1,6 @@
 {
   "name": "plinko-imperium",
-  "version": "2.36.0",
+  "version": "2.37.0",
   "private": true,
   "description": "Plinko Imperium: Reaktor - rozbudowana gra incremental/idle z kontraktami, budową stołu i natywnym rdzeniem C++20/WASM",
   "scripts": {

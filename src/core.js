@@ -3242,6 +3242,7 @@
     if(!cn.rules.length)return detail?{ok:true,detail}:null;
     const finished=[];
     for(const r of cn.rules){
+      if(outcome.reserved){if(!r.inFlight)continue;r.inFlight--;}
       const def=(own(CONSTITUTION_RULES,r.id)?CONSTITUTION_RULES[r.id]:undefined);
       if(!r.slots.includes(slot))r.slots.push(slot);
       let hit=false,breach=false;
@@ -3426,8 +3427,8 @@
     let detail=null;
     if(at.enabled&&atlasUnlocked(state)){
       at.manualBalls++;
-      if(at.active){
-        const a=at.active;if(!outcome.reserved)a.progress++;
+      if(at.active&&(!outcome.reserved||at.active.inFlight)){
+        const a=at.active;if(outcome.reserved)a.inFlight--;if(!outcome.reserved)a.progress++;
         if(a.id==="atlas_cool"){state.heat=clamp(state.heat-1,0,100);at.interventions++;
           if(heat<60){a.hits++;if(a.hits%14===0)state.parts+=1;}}
         else if(a.id==="atlas_route"&&edges>=2){a.hits++;at.interventions++;
@@ -3449,6 +3450,7 @@
     cl.manualBalls++;
     if(!cl.active)return detail?{ok:true,detail}:null;
     const a=cl.active,def=(own(COLLAPSE_LAWS,a.id)?COLLAPSE_LAWS[a.id]:undefined);
+    if(outcome.reserved){if(!a.inFlight)return detail?{ok:true,detail}:null;a.inFlight--;}
     if(!a.slots.includes(slot))a.slots.push(slot);
     let hit=false;
     if(a.id==="cool_collapse")hit=heat<60;
@@ -3927,8 +3929,8 @@
     }
     if(ob.enabled&&orbitsUnlocked(state)){
       ob.manualBalls++;
-      if(ob.active){
-        const a=ob.active,def=(own(ORBITS,a.id)?ORBITS[a.id]:undefined);
+      if(ob.active&&(!outcome.reserved||ob.active.inFlight)){
+        const a=ob.active;if(outcome.reserved)a.inFlight--;const def=(own(ORBITS,a.id)?ORBITS[a.id]:undefined);
         if(!a.slots.includes(slot))a.slots.push(slot);
         let hit=false;
         if(a.id==="low_orbit"){hit=slot>=2&&slot<=4&&heat<70;state.heat=clamp(state.heat-1,0,100);ob.interventions++;}
@@ -3957,8 +3959,8 @@
     }
     if(ec.enabled&&echoesUnlocked(state)){
       ec.manualBalls++;
-      if(ec.active){
-        const a=ec.active,def=(own(ECHOES,a.id)?ECHOES[a.id]:undefined);
+      if(ec.active&&(!outcome.reserved||ec.active.inFlight)){
+        const a=ec.active;if(outcome.reserved)a.inFlight--;const def=(own(ECHOES,a.id)?ECHOES[a.id]:undefined);
         if(!a.slots.includes(slot))a.slots.push(slot);
         let hit=false;
         if(a.id==="repeat_echo")hit=ec.lastSlot===slot;
