@@ -490,7 +490,7 @@
       condition:"kulka ląduje w tym samym slocie co poprzednia",
       desc:"Echo pamięta poprzedni slot: powtarzalność jest celem."},
     diversity_echo:{id:"diversity_echo",name:"Echo różnorodności",glyph:"✦",target:6,
-      condition:"różne sloty w serii (cel 5 z 7)",
+      condition:"różne sloty w serii (cel 6 z 7)",
       desc:"Echo odwiedza cały stół, monokultura nie wraca."},
     chain_echo:{id:"chain_echo",name:"Echo łańcucha",glyph:"⛓",target:5,
       condition:"kulka spełnia warunek Łańcucha Rezonansu",
@@ -638,7 +638,7 @@
         manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false,lastTrade:null},
       weather:{enabled:true,unlockedEver:false,forecast:null,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Pogoda otworzy się z rynkiem: prognoza epoki i następnej przed serią, postawa zmienia ryzyko, odmowa bez kary.",
-        archived:null,epoch:0,ballsLeft:35,stance:"none",refused:0,epochFailed:false,
+        archived:null,epoch:0,ballsLeft:35,stance:"none",refused:0,epochFailed:false,manualBallsAtDecision:-999,
         manualBalls:0,manualBallsAtRefuse:-999,awaitingRecovery:false},
       orbits:{enabled:true,unlockedEver:false,active:null,decisions:0,interventions:0,
         failures:0,recoveries:0,lastOutcome:"Orbity otworzą się po transakcji rynku, 2 decyzjach pogody, po 12 prestiżach albo przy 4000 Iskrach. Orbita zmienia ryzyko serii na 35 ręcznych kulek.",
@@ -1101,6 +1101,9 @@
     out.atlas.awaitingRecovery=!!at.awaitingRecovery;
     out.atlas.archived=isObj(at.archived)?{entries:cleanEntries(at.archived.entries),
       active:cleanAtlasActive(at.archived.active)}:null;
+    if(out.atlas.archived&&out.atlas.archived.active&&
+      !out.atlas.archived.entries.includes(out.atlas.archived.active.id))
+      out.atlas.archived.active=null;
     out.atlas.lastOutcome=typeof at.lastOutcome==="string"?at.lastOutcome.slice(0,340):base.atlas.lastOutcome;
     const mk=isObj(raw&&raw.market)?raw.market:{};
     out.market={...base.market,...mk};
@@ -1110,18 +1113,22 @@
       out.market[k]=clamp(int(mk[k],0),0,1000000000);
     out.market.ballsLeft=clamp(int(mk.ballsLeft,35),0,35);
     out.market.tradesLeft=clamp(int(mk.tradesLeft,3),0,3);
-    out.market.hedge=isObj(mk.hedge)?{price:clamp(int(mk.hedge.price,0),0,999),
-      epoch:clamp(int(mk.hedge.epoch,0),0,1000000000)}:null;
-    out.market.lastTrade=isObj(mk.lastTrade)&&["sell","buy"].includes(mk.lastTrade.kind)?
-      {kind:mk.lastTrade.kind,price:clamp(int(mk.lastTrade.price,0),0,999),
-       epoch:clamp(int(mk.lastTrade.epoch,0),0,1000000000)}:null;
+    // Debug10: hedge/lastTrade tylko z prawdziwa cena swojej epoki;
+    // importowana cena 999 placila ~3k monet za darmo przy zmianie epoki.
+    const cleanHedge=(h,epoch)=>isObj(h)&&int(h.epoch,-1)===epoch&&
+      int(h.price,-1)===marketPriceAt(epoch).sell?{price:marketPriceAt(epoch).sell,epoch}:null;
+    out.market.hedge=cleanHedge(mk.hedge,out.market.epoch);
+    out.market.lastTrade=isObj(mk.lastTrade)&&["sell","buy"].includes(mk.lastTrade.kind)&&
+      int(mk.lastTrade.epoch,-1)>=0&&int(mk.lastTrade.epoch,-1)<=out.market.epoch&&
+      int(mk.lastTrade.price,-1)===marketPriceAt(int(mk.lastTrade.epoch,0))[mk.lastTrade.kind]?
+      {kind:mk.lastTrade.kind,price:int(mk.lastTrade.price,0),
+       epoch:int(mk.lastTrade.epoch,0)}:null;
     out.market.manualBallsAtRefuse=clamp(int(mk.manualBallsAtRefuse,-999),-999,1000000000);
     out.market.awaitingRecovery=!!mk.awaitingRecovery;
     out.market.archived=isObj(mk.archived)?{epoch:clamp(int(mk.archived.epoch,0),0,1000000000),
       ballsLeft:clamp(int(mk.archived.ballsLeft,35),1,35),
       tradesLeft:clamp(int(mk.archived.tradesLeft,3),0,3),
-      hedge:isObj(mk.archived.hedge)?{price:clamp(int(mk.archived.hedge.price,0),0,999),
-        epoch:clamp(int(mk.archived.hedge.epoch,0),0,1000000000)}:null}:null;
+      hedge:cleanHedge(mk.archived.hedge,clamp(int(mk.archived.epoch,0),0,1000000000))}:null;
     out.market.lastOutcome=typeof mk.lastOutcome==="string"?mk.lastOutcome.slice(0,340):base.market.lastOutcome;
     const wt=isObj(raw&&raw.weather)?raw.weather:{};
     out.weather={...base.weather,...wt};
@@ -1133,6 +1140,7 @@
     out.weather.stance=out.weather.enabled&&own(WEATHER_STANCES,wt.stance)?wt.stance:"none";
     out.weather.epochFailed=!!wt.epochFailed;
     out.weather.manualBallsAtRefuse=clamp(int(wt.manualBallsAtRefuse,-999),-999,1000000000);
+    out.weather.manualBallsAtDecision=clamp(int(wt.manualBallsAtDecision,-999),-999,1000000000);
     out.weather.awaitingRecovery=!!wt.awaitingRecovery;
     out.weather.archived=isObj(wt.archived)?{epoch:clamp(int(wt.archived.epoch,0),0,1000000000),
       ballsLeft:clamp(int(wt.archived.ballsLeft,35),1,35),
@@ -3441,8 +3449,12 @@
       if(fulfilled){
         cl.collapses++;state.parts+=8;
         if(layers.constitution.enabled)layers.constitution.legitimacy=clamp(layers.constitution.legitimacy+2,0,99);
-        const isNew=!at.entries.includes(def.entry);
-        if(at.enabled&&isNew)at.entries.push(def.entry);
+        const isNew=!at.entries.includes(def.entry)&&
+          !(at.archived&&at.archived.entries.includes(def.entry));
+        // Debug10: wpis odkryty przy wylaczonym atlasie trafia do archiwum,
+        // inaczej re-enable nadpisywal entries i odkrycie znikalo.
+        if(isNew){if(at.archived&&!at.enabled)at.archived.entries.push(def.entry);
+          else at.entries.push(def.entry);}
         let recovered=false;
         if(cl.awaitingRecovery){cl.recoveries++;cl.awaitingRecovery=false;recovered=true;}
         cl.lastOutcome=`${def.name} spełniony: ${a.hits}/${def.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
@@ -3516,7 +3528,7 @@
       detail:`Rynek epoki ${pr.epoch}: sprzedaż części ${pr.partsSell} monet/szt., kupno ${pr.partsBuy} monet/szt. `+
         `(spread ${pr.partsBuy-pr.partsSell}), paczka 5 części, transakcji w epoce zostało ${pr.tradesLeft}/3, `+
         `epoka kończy się za ${pr.ballsLeft} ręcznych kulek. Następna epoka: sprzedaż ${pr.nextSell}, kupno ${pr.nextBuy} (trend: ${pr.trend}). `+
-        `Zabezpieczenie kosztuje 1 część i przy zmianie epoki płaci różnicę, jeśli cena sprzedaży spadnie. `+
+        `Zabezpieczenie kosztuje 1 część i przy zmianie epoki płaci różnicę ×3, jeśli cena sprzedaży spadnie. `+
         `Trzymanie części i odmowa zostają strategią; offline daje raport, nie transakcje.`};
   }
   function applyMarketChoice(state,choice){
@@ -3526,7 +3538,7 @@
     const raw=typeof choice==="string"?choice:choice&&(choice.action||choice.id)||"";
     const pr=marketPrices(state);mk.prices=pr;
     if(raw==="refuse"||raw==="hold"||raw==="manual"){
-      if(mk.manualBalls-mk.manualBallsAtRefuse<35&&mk.refused>0&&mk.tradesLeft===3)
+      if(mk.manualBalls-mk.manualBallsAtRefuse<35&&mk.refused>0)
         return{ok:false,reason:"Trzymanie części już zapisane na tę epokę: bez spamu decyzji."};
       mk.decisions++;mk.refused++;mk.unlockedEver=true;mk.manualBallsAtRefuse=mk.manualBalls;
       mk.lastOutcome=`Rynek: trzymasz części w epoce ${pr.epoch} (sprzedaż ${pr.partsSell}, następna ${pr.nextSell}). Bez kary.`;
@@ -3580,8 +3592,10 @@
     return{ok:true,forecast:fc,current:cur,next,
       detail:`Pogoda epoki ${fc.epoch}: ${cur.glyph} ${cur.name} — ${cur.desc} Ryzyko: ${cur.risk}. `+
         `Epoka kończy się za ${fc.ballsLeft} ręcznych kulek; następna: ${next.glyph} ${next.name}. `+
-        `Postawy: schronienie 4 części (-2% ciepła/kulkę, +1 część co 10), jazda za darmo (+4% ciepła, w burzy/fali +1 część co 18), `+
-        `kotwica 3 części (-1% ciepła, +1 Odłamek co 10), brak postawy bez kary. Automatyka i offline nie farmią pogody.`};
+        `Postawy: `+WEATHER_STANCE_IDS.filter(id=>id!=="none").map(id=>{
+          const d=WEATHER_STANCES[id];
+          return `${d.name.toLowerCase()} ${d.cost.parts?d.cost.parts+" części":"za darmo"} (${d.effect})`;}).join(", ")+
+        `, brak postawy bez kary. Automatyka i offline nie farmią pogody.`};
   }
   function applyWeatherChoice(state,choice){
     const layers=ensureLayers(state),wt=layers.weather;
@@ -3598,8 +3612,14 @@
     }
     if(state.parts<def.cost.parts)return{ok:false,reason:`Postawa ${def.name} kosztuje ${def.cost.parts} części. Masz ${state.parts}.`};
     state.parts-=def.cost.parts;
-    wt.stance=id;wt.decisions++;wt.unlockedEver=true;
-    if(id==="none"){wt.refused++;wt.manualBallsAtRefuse=wt.manualBalls;}
+    wt.stance=id;wt.unlockedEver=true;
+    // Debug10: darmowy cykl ride<->none farmil decyzje i odblokowywal P14
+    // bez kulki. Zmiana postawy zawsze wolna (nie wiezi w ride), ale
+    // decyzja/odmowa liczy sie raz na 35 recznych kulek.
+    if(wt.manualBalls-(wt.manualBallsAtDecision==null?-999:wt.manualBallsAtDecision)>=35){
+      wt.decisions++;wt.manualBallsAtDecision=wt.manualBalls;
+      if(id==="none"){wt.refused++;wt.manualBallsAtRefuse=wt.manualBalls;}
+    }
     const pv=previewWeather(state);
     wt.lastOutcome=`Pogoda: postawa ${def.name} (${def.effect}). ${pv.detail}`;
     emitEvent(state,"weather.stance","player",wt.lastOutcome);
@@ -3980,8 +4000,8 @@
       detail:`${def.glyph} ${def.name}: REGUŁA ${def.condition}, cel ${target} trafień w 35 ręcznych kulkach`+
         `${br.targetRelief?` (obniżony o ${br.targetRelief} po porażce — informacja zwrotna Regulatora)`:""}. `+
         `${def.desc} Prognoza ok. ${forecast}%. Koszt przyjęcia: ${cost.parts} części i ${cost.precedent} Precedensów. `+
-        `Nagroda: +8 części, +3 Precedensy, +2 Legitymacji. Interwencje w serii: wentylacja 3 części (-12% ciepła, maks. 3), `+
-        `kotwica 2 Precedensy (+2 trafienia, raz), skupienie 3 części (następne trafienie liczy się podwójnie). `+
+        `Nagroda: +${id==="edge_tax"||id==="diversity_audit"?12:8} części, +3 Precedensy, +2 Legitymacji. Interwencje w serii: wentylacja 3 części (-12% ciepła, maks. 3), `+
+        `kotwica 2 Precedensy (+2 trafienia, raz), skupienie 3 części (następne trafienie liczy się podwójnie${id==="diversity_audit"?"; w audycie różnorodności niedostępne, bo trafienia to różne sloty":""}). `+
         `Odmowa bez kary i powrót później; porażka bez kasowania buildu, cel spada o 2 przy powrocie. Offline nie wygrywa bossa.`};
   }
   function applyBossRegulator(state,choice){
@@ -4015,6 +4035,7 @@
         br.decisions++;br.interventions++;
         br.lastOutcome=`Interwencja Regulatora: kotwica +2 trafienia (${a.hits}/${a.target}). Seria ${a.progress}/35.`;
       }else if(kind==="focus"){
+        if(a.id==="diversity_audit")return{ok:false,reason:"Skupienie nie działa w audycie różnorodności: trafienia to różne sloty, nie pojedyncze trafienie. Użyj kotwicy albo wentylacji."};
         if(a.focus>=1)return{ok:false,reason:"Skupienie Regulatora już czeka na następne trafienie."};
         if(state.parts<3)return{ok:false,reason:`Skupienie kosztuje 3 części. Masz ${state.parts}.`};
         state.parts-=3;a.focus=1;
@@ -4064,7 +4085,7 @@
       if(br.awaitingRecovery){br.recoveries++;br.awaitingRecovery=false;recovered=true;}
       br.targetRelief=0;
       br.lastOutcome=`Regulator pokonany (${def.name}): ${a.hits}/${a.target} trafień (prognoza ${Math.round(a.forecast)}%). `+
-        `+8 części, +3 Precedensy, +2 Legitymacji.${recovered?" Powrót po porażce zaliczony.":""}`;
+        `+${a.id==="edge_tax"||a.id==="diversity_audit"?12:8} części, +3 Precedensy, +2 Legitymacji.${recovered?" Powrót po porażce zaliczony.":""}`;
       emitEvent(state,"bossRegulator.won","bossRegulator",br.lastOutcome);
     }else{
       br.failures++;br.awaitingRecovery=true;

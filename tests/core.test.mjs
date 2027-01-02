@@ -2674,3 +2674,46 @@ test("Debug9: ubezpieczenie+pocieszenie cap 75% stawki, samo pocieszenie 50%", (
   assert.equal(mk(true), 750);
   assert.equal(mk(false), 500);
 });
+
+test("Debug10: P12-P14/boss spam decyzji, preview=kod, atlas/hedge sanitize", () => {
+  const rich = () => { const s = C.defaultState(0); s.prestiges = 20; s.sparks = 99999;
+    s.parts = 500; s.coins = 100000; s.layers.contractClauses.precedent = 100; return s; };
+  // darmowy cykl ride<->none nie farmi decyzji ani nie odblokowuje P14
+  const w = rich(); w.prestiges = 0; w.sparks = 0; w.layers.collapse.collapses = 1;
+  for (let i = 0; i < 20; i++) { C.applyWeatherChoice(w, "ride"); C.applyWeatherChoice(w, "none"); }
+  assert.equal(w.layers.weather.decisions, 1);
+  assert.equal(w.layers.weather.refused, 0, "pierwsza decyzja to ride, none w tym samym oknie bez odmowy");
+  assert.equal(C.orbitsUnlocked(w), false, "cykl postaw bez kulki nie odblokowuje orbit");
+  assert.equal(w.layers.weather.stance, "none", "zmiana postawy nadal wolna, gracz nie uwieziony w ride");
+  // spam odmow rynku takze po transakcji
+  const m = rich(); assert.equal(C.applyMarketChoice(m, "sell").ok, true);
+  for (let i = 0; i < 20; i++) C.applyMarketChoice(m, "refuse");
+  assert.equal(m.layers.market.refused, 1);
+  // preview pogody/hedge/bossa zgodne z kodem
+  const pv = C.previewWeather(rich()).detail;
+  assert.match(pv, /schronienie 3 części/); assert.match(pv, /kotwica 2 części/);
+  assert.match(pv, /\+5% ciepła \/ kulkę; w burzy\/fali \+1 część co 24/);
+  assert.match(C.previewMarket(rich()).detail, /różnicę ×3/);
+  assert.match(C.previewBossRegulator(rich(), "diversity_audit").detail, /Nagroda: \+12 części/);
+  assert.match(C.previewBossRegulator(rich(), "narrow_center").detail, /Nagroda: \+8 części/);
+  assert.match(C.previewEcho(rich(), "diversity_echo").detail, /cel 6 z 7.*cel 6 trafień/);
+  // focus w audycie roznorodnosci odrzucany bez kosztu
+  const b = rich(); C.applyBossRegulator(b, "diversity_audit");
+  const bp = b.parts;
+  assert.equal(C.applyBossRegulator(b, "intervene:focus").ok, false);
+  assert.equal(b.parts, bp);
+  // wpis atlasu odkryty przy wylaczonym atlasie nie znika po re-enable
+  const a = rich(); C.applyCollapse(a, "diversity_collapse");
+  C.setLayerEnabled(a, "atlas", false);
+  for (let i = 0; i < 35; i++) C.settleBall(a, { coins: 0, slotIndex: i % 7, events: [],
+    material: "standard", heatAtSettle: 50, automated: false });
+  C.setLayerEnabled(a, "atlas", true);
+  assert.deepEqual(a.layers.atlas.entries, ["atlas_diversity"]);
+  // importowany hedge z falszywa cena kasowany, prawdziwy zostaje
+  const h = rich(); C.applyMarketChoice(h, "hedge");
+  const good = C.sanitizeState(JSON.parse(JSON.stringify(h)), 0);
+  assert.ok(good.layers.market.hedge, "prawdziwy hedge przezywa sanitize");
+  const fake = JSON.parse(JSON.stringify(h));
+  fake.layers.market.hedge = { price: 999, epoch: fake.layers.market.epoch };
+  assert.equal(C.sanitizeState(fake, 0).layers.market.hedge, null);
+});
